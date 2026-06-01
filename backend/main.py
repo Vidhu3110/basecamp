@@ -2220,6 +2220,44 @@ def delete_flashcard(card_id: int, uid: int = Depends(verify_token)):
     conn.execute("DELETE FROM flashcards WHERE id=? AND user_id=?", (card_id, uid))
     conn.commit(); conn.close()
 
+class FlashcardSummaryRequest(BaseModel):
+    cards: list  # list of {front, back, tags}
+
+@app.post("/api/flashcards/summarize")
+async def summarize_flashcards(body: FlashcardSummaryRequest, uid: int = Depends(verify_token)):
+    """Generate an AI summary of key points from the given flashcards."""
+    if not body.cards:
+        raise HTTPException(status_code=400, detail="No cards provided")
+
+    _, ai_url, api_key, ai_model, env_name = _resolve_ai_cfg(None, None)
+    if not api_key and env_name:
+        raise HTTPException(status_code=503, detail=f"{env_name} not configured")
+
+    card_text = "\n".join([
+        f"Q: {c.get('front','')}\nA: {c.get('back','')}" + (f"\nTags: {c.get('tags','')}" if c.get('tags') else "")
+        for c in body.cards[:50]  # cap at 50
+    ])
+
+    messages = [
+        {"role": "system", "content": "You are a study assistant. Summarize the key points, patterns, and insights from these flashcards in a clear, concise, structured way using bullet points and sections. Highlight the most important concepts and any patterns you notice."},
+        {"role": "user", "content": f"Here are my flashcards:\n\n{card_text}\n\nPlease provide a structured summary of key points and insights."}
+    ]
+
+    payload = {"model": ai_model, "messages": messages, "max_tokens": 1024, "temperature": 0.5}
+
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(
+            ai_url,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json=payload, timeout=60.0
+        )
+
+    if resp.status_code != 200:
+        detail = resp.json().get("error", {}).get("message", "AI API error")
+        raise HTTPException(status_code=502, detail=detail)
+
+    return {"summary": resp.json()["choices"][0]["message"]["content"]}
+
 # ─── PREP CHECKLIST ──────────────────────────────────────────────────────────
 
 class PrepBody(BaseModel):
