@@ -1,0 +1,37 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      }
+    }
+  },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Core React — rarely changes, gets its own long-lived cache chunk
+          'react-vendor': ['react', 'react-dom'],
+          // Monaco editor is massive (~2MB) — isolate so other chunks aren't invalidated
+          'editor':       ['@monaco-editor/react'],
+          // Markdown rendering
+          'markdown':     ['react-markdown', 'remark-gfm'],
+          // Icon library — large but stable
+          'icons':        ['lucide-react'],
+        },
+      },
+    },
+  },
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'lucide-react'],
+  },
+})
