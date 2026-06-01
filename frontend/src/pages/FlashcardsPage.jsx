@@ -17,13 +17,54 @@ function AISummaryText({ text }) {
         if (line.startsWith('- ') || line.startsWith('• ')) return (
           <div key={i} style={{ display: 'flex', gap: 8, margin: '3px 0', paddingLeft: 4 }}>
             <span style={{ color: '#8b5cf6', marginTop: 2, flexShrink: 0 }}>▸</span>
-            <span>{line.slice(2)}</span>
+            <span><InlineCode text={line.slice(2)} /></span>
           </div>
         )
         if (line.trim() === '') return <div key={i} style={{ height: 6 }} />
-        return <p key={i} style={{ margin: '3px 0' }}>{line}</p>
+        return <p key={i} style={{ margin: '3px 0' }}><InlineCode text={line} /></p>
       })}
     </div>
+  )
+}
+
+/* ─── renders text with `inline code` and ```code blocks``` support ─── */
+function CardText({ text }) {
+  if (!text) return null
+  // split on triple-backtick blocks first
+  const blockParts = text.split(/(```[\s\S]*?```)/g)
+  return (
+    <>
+      {blockParts.map((part, i) => {
+        if (part.startsWith('```') && part.endsWith('```')) {
+          const inner = part.slice(3, -3).replace(/^\w+\n/, '') // strip optional lang hint
+          return (
+            <pre key={i} style={{
+              background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(139,92,246,0.25)',
+              borderRadius: 10, padding: '12px 14px', overflowX: 'auto', textAlign: 'left',
+              fontSize: '0.82rem', lineHeight: 1.6, fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
+              color: '#e2e8f0', margin: '10px 0', whiteSpace: 'pre'
+            }}>{inner.trim()}</pre>
+          )
+        }
+        return <InlineCode key={i} text={part} />
+      })}
+    </>
+  )
+}
+
+/* ─── renders inline `code` spans ─── */
+function InlineCode({ text }) {
+  if (!text) return null
+  const parts = text.split(/(`[^`]+`)/g)
+  if (parts.length === 1) return <>{text}</>
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.startsWith('`') && p.endsWith('`') && p.length > 2
+          ? <code key={i} style={{ background: 'rgba(139,92,246,0.2)', color: '#c4b5fd', padding: '1px 6px', borderRadius: 5, fontSize: '0.85em', fontFamily: "'JetBrains Mono', 'Fira Code', monospace" }}>{p.slice(1, -1)}</code>
+          : <span key={i}>{p}</span>
+      )}
+    </>
   )
 }
 
@@ -91,12 +132,13 @@ export default function FlashcardsPage() {
   }
 
   const generateSummary = async () => {
-    if (cards.length === 0) return
+    const toSummarise = filtered.length > 0 ? filtered : cards
+    if (toSummarise.length === 0) return
     setSummaryLoading(true)
     setShowSummary(true)
     setSummary('')
     try {
-      const res = await api.post('/flashcards/summarize', { cards })
+      const res = await api.post('/flashcards/summarize', { cards: toSummarise })
       if (res.ok) {
         const data = await res.json()
         setSummary(data.summary)
@@ -195,7 +237,7 @@ export default function FlashcardsPage() {
         <div style={{
           position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
           backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 200, padding: 16
+          justifyContent: 'center', zIndex: 1100, padding: 16
         }}>
           <div style={{
             background: 'var(--bg-2)', border: '1px solid rgba(139,92,246,0.3)',
@@ -246,7 +288,7 @@ export default function FlashcardsPage() {
         <div style={{
           position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
           backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 200, padding: 16
+          justifyContent: 'center', zIndex: 1100, padding: 16
         }}>
           <div style={{
             background: 'var(--bg-2)', border: '1px solid rgba(168,85,247,0.35)',
@@ -257,7 +299,12 @@ export default function FlashcardsPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Sparkles size={18} style={{ color: '#a855f7' }} />
-                <h3 style={{ fontWeight: 700, color: 'var(--text)', fontSize: '1rem' }}>AI Key Points Summary</h3>
+                <div>
+                  <h3 style={{ fontWeight: 700, color: 'var(--text)', fontSize: '1rem' }}>AI Key Points Summary</h3>
+                  <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                    Based on {filtered.length > 0 ? filtered.length : cards.length} {filter !== 'all' ? `"${filter}"` : ''} cards
+                  </p>
+                </div>
               </div>
               <button onClick={() => setShowSummary(false)} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}>
                 <X size={15} />
@@ -343,7 +390,9 @@ export default function FlashcardsPage() {
                         boxShadow: '0 8px 32px rgba(124,58,237,0.15)'
                       }}>
                         <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#a78bfa', textTransform: 'uppercase', letterSpacing: '0.1em', background: 'rgba(139,92,246,0.15)', padding: '4px 12px', borderRadius: 99 }}>❓ Question</span>
-                        <p style={{ fontSize: '1.1rem', color: 'var(--text)', lineHeight: 1.65, fontWeight: 500 }}>{card.front}</p>
+                        <div style={{ fontSize: '1.05rem', color: 'var(--text)', lineHeight: 1.65, fontWeight: 500, textAlign: 'center' }}>
+                          <CardText text={card.front} />
+                        </div>
                         {card.tags && (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                             {card.tags.split(',').map(t => (
@@ -364,7 +413,9 @@ export default function FlashcardsPage() {
                         boxShadow: '0 8px 32px rgba(16,185,129,0.1)'
                       }}>
                         <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.1em', background: 'rgba(16,185,129,0.12)', padding: '4px 12px', borderRadius: 99 }}>✅ Answer</span>
-                        <p style={{ fontSize: '1.05rem', color: 'var(--text)', lineHeight: 1.65 }}>{card.back}</p>
+                        <div style={{ fontSize: '1.05rem', color: 'var(--text)', lineHeight: 1.65, textAlign: 'center' }}>
+                          <CardText text={card.back} />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -419,8 +470,12 @@ export default function FlashcardsPage() {
                       onMouseLeave={e => e.currentTarget.style.opacity = 0.45}
                     ><X size={13} /></button>
                   </div>
-                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text)', marginBottom: 8, lineHeight: 1.4 }}>{c.front}</p>
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', borderTop: '1px solid rgba(139,92,246,0.1)', paddingTop: 8, lineHeight: 1.5 }}>{c.back}</p>
+                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text)', marginBottom: 8, lineHeight: 1.4 }}>
+                    <CardText text={c.front} />
+                  </p>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', borderTop: '1px solid rgba(139,92,246,0.1)', paddingTop: 8, lineHeight: 1.5 }}>
+                    <CardText text={c.back} />
+                  </div>
                   {c.tags && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
                       {c.tags.split(',').map(t => (
