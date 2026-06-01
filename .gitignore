@@ -24,6 +24,8 @@ node_modules/
 dist/
 .cache/
 *.local
+package-lock.json
+frontend/package-lock.json
 
 # ── macOS ─────────────────────────────────────────────────────────────────────
 .DS_Store
