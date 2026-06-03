@@ -138,10 +138,9 @@ function PageModal({ initial, onSave, onClose }) {
                 }}>
                   {EMOJI_OPTIONS.map(e=>(
                     <button key={e} onClick={()=>{setEmoji(e);setShowPick(false)}}
-                      style={{fontSize:'1.3rem',background:'none',border:'none',cursor:'pointer',
+                      style={{fontSize:'1.3rem',border:'none',cursor:'pointer',
                         borderRadius:6,padding:'3px',transition:'background 0.1s',
-                        background:emoji===e?'var(--glass-hover)':'transparent'}}>{e}</button>
-                  ))}
+                        background:emoji===e?'var(--accent-light)':'transparent'}}>{e}</button>                  ))}
                 </div>
               )}
             </div>

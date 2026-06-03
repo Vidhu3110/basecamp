@@ -101,141 +101,125 @@ export default function ProfilePage() {
   ] : []
 
   return (
-    <div className="page-enter" style={{ maxWidth: 720, margin: '0 auto', padding: '24px 20px 40px' }}>
+    <div className="page-enter mx-auto flex max-w-[1180px] flex-col gap-5 pb-10">
+      <section className="relative overflow-hidden rounded-3xl border border-border shadow-[var(--glass-shadow-lg)]">
+        <div className="absolute inset-0" style={{ background: grad }} />
+        <div className="absolute inset-0 opacity-45" style={{
+          backgroundImage: 'linear-gradient(rgba(255,255,255,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.14) 1px, transparent 1px)',
+          backgroundSize: '34px 34px',
+        }} />
+        <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-white/10" />
+        <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-white/10" />
 
-      {/* ── HERO CARD ── */}
-      <div style={{
-        borderRadius: 20, overflow: 'hidden', marginBottom: 20,
-        border: '1px solid var(--glass-border-subtle)',
-        boxShadow: 'var(--glass-shadow-lg)',
-      }}>
-        {/* Banner */}
-        <div style={{ height: 130, background: grad, position: 'relative' }}>
-          <div style={{
-            position: 'absolute', inset: 0,
-            backgroundImage: 'radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px)',
-            backgroundSize: '20px 20px',
-          }} />
-          <div style={{
-            position: 'absolute', width: 140, height: 140, borderRadius: '50%',
-            background: 'rgba(255,255,255,0.07)', top: -40, right: -30,
-          }} />
-          <div style={{
-            position: 'absolute', width: 80, height: 80, borderRadius: '50%',
-            background: 'rgba(255,255,255,0.05)', bottom: -20, left: '40%',
-          }} />
-          {/* Edit / Save button */}
-          <div style={{ position: 'absolute', top: 12, right: 12, display: 'flex', gap: 8 }}>
-            {editing && (
-              <button onClick={() => setEditing(false)} style={{
-                display: 'flex', alignItems: 'center', gap: 5,
-                padding: '6px 12px', borderRadius: 8,
-                background: 'rgba(0,0,0,0.22)', backdropFilter: 'blur(12px)',
-                border: '1px solid rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.8)',
-                fontSize: '0.78rem', cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                <X size={12} /> Cancel
+        <div className="relative z-10 flex min-h-[280px] flex-col justify-between gap-8 p-6 text-white md:p-8">
+          <div className="flex items-start justify-between gap-4">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/15 px-3 py-1.5 text-xs font-bold uppercase tracking-widest backdrop-blur-xl">
+              <User size={13} />
+              My Profile
+            </div>
+            <div className="flex gap-2">
+              {editing && (
+                <button onClick={() => setEditing(false)} className="btn border-white/20 bg-black/20 text-white hover:bg-black/30">
+                  <X size={14} /> Cancel
+                </button>
+              )}
+              <button
+                onClick={() => editing ? saveProfile() : setEditing(true)}
+                disabled={saving}
+                className="btn bg-white text-[#00111c] hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {saving ? <Loader2 size={14} className="animate-spin" />
+                  : saved ? <Check size={14} />
+                  : editing ? <Save size={14} />
+                  : <Edit3 size={14} />}
+                {saving ? 'Saving...' : saved ? 'Saved' : editing ? 'Save changes' : 'Edit profile'}
               </button>
-            )}
-            <button
-              onClick={() => editing ? saveProfile() : setEditing(true)}
-              disabled={saving}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 5,
-                padding: '6px 14px', borderRadius: 8,
-                background: editing ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.28)',
-                backdropFilter: 'blur(12px)',
-                border: '1px solid rgba(255,255,255,0.3)',
-                color: editing ? '#1a0040' : '#fff',
-                fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                boxShadow: editing ? '0 2px 12px rgba(0,0,0,0.2)' : 'none',
-                transition: 'all 0.15s',
-              }}>
-              {saving ? <Loader2 size={12} className="animate-spin" />
-                : saved ? <Check size={12} />
-                : editing ? <Save size={12} />
-                : <Edit3 size={12} />}
-              {saving ? 'Saving…' : saved ? 'Saved!' : editing ? 'Save changes' : 'Edit profile'}
-            </button>
+            </div>
           </div>
-        </div>
 
-        {/* Profile body */}
-        <div style={{ background: 'var(--surface)', padding: '0 24px 28px' }}>
-          {/* Avatar + name row */}
-          <div style={{ display: 'flex', alignItems: 'flex-end', marginTop: -44, marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-            <div style={{
-              width: 86, height: 86, borderRadius: '50%', background: grad,
-              border: '4px solid var(--surface)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '1.7rem', fontWeight: 800, color: '#fff',
-              flexShrink: 0, boxShadow: '0 6px 24px rgba(0,0,0,0.22)',
-              letterSpacing: '-0.03em',
-            }}>{initials}</div>
-            <div style={{ paddingBottom: 6 }}>
-              <h1 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em', lineHeight: 1.2 }}>
-                {user?.username}
-              </h1>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3, flexWrap: 'wrap' }}>
-                {profile?.role && (
-                  <span style={{
-                    fontSize: '0.72rem', fontWeight: 600, padding: '2px 8px', borderRadius: 99,
-                    background: 'var(--accent-light)', color: 'var(--accent)',
-                    border: '1px solid var(--glass-border-subtle)',
-                  }}>{profile.role}</span>
-                )}
-                {joined && (
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}>
-                    <Calendar size={10} /> Joined {joined}
-                  </span>
-                )}
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div className="flex items-end gap-4">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-3xl border-4 border-white/25 bg-black/20 text-3xl font-black shadow-[0_22px_55px_rgba(0,0,0,0.24)] backdrop-blur-xl">
+                {initials}
+              </div>
+              <div className="pb-1">
+                <h1 className="text-4xl font-semibold leading-none tracking-tight md:text-5xl">{user?.username}</h1>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {(editing ? form.role : profile?.role) && (
+                    <span className="rounded-full border border-white/20 bg-white/15 px-3 py-1 text-xs font-bold backdrop-blur-xl">
+                      {editing ? form.role : profile.role}
+                    </span>
+                  )}
+                  {joined && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/15 px-3 py-1 text-xs font-semibold backdrop-blur-xl">
+                      <Calendar size={12} /> Joined {joined}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Social links (view mode) */}
-          {!editing && (profile?.github || profile?.linkedin || profile?.website) && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-              {[
-                { key: 'github',   icon: Github,   href: profile.github },
-                { key: 'linkedin', icon: Linkedin, href: profile.linkedin },
-                { key: 'website',  icon: Globe,    href: profile.website },
-              ].filter(l => l.href).map(({ key, icon: Icon, href }) => (
-                <a key={key}
-                  href={href.startsWith('http') ? href : `https://${href}`}
-                  target="_blank" rel="noreferrer"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 5,
-                    padding: '5px 11px', borderRadius: 99,
-                    background: 'var(--glass)', border: '1px solid var(--glass-border-subtle)',
-                    color: 'var(--text-muted)', fontSize: '0.78rem', textDecoration: 'none',
-                    fontWeight: 500, transition: 'all 0.15s',
-                  }}
-                  onMouseEnter={e => { e.currentTarget.style.color = 'var(--accent)'; e.currentTarget.style.borderColor = 'var(--accent)' }}
-                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.borderColor = 'var(--glass-border-subtle)' }}
-                >
-                  <Icon size={12} />
-                  {href.replace(/https?:\/\//, '').replace(/\/$/, '')}
-                  <ArrowUpRight size={10} />
-                </a>
+            <div className="grid grid-cols-3 gap-2 rounded-2xl border border-white/15 bg-black/15 p-2 backdrop-blur-xl">
+              {statCards.slice(0, 3).map(({ label, value, icon: Icon }) => (
+                <div key={label} className="min-w-[88px] rounded-xl bg-white/10 p-3 text-center">
+                  <Icon size={16} className="mx-auto mb-2 opacity-80" />
+                  <div className="text-xl font-semibold leading-none">{value}</div>
+                  <div className="mt-1 text-[0.65rem] font-semibold text-white/70">{label}</div>
+                </div>
               ))}
             </div>
-          )}
+          </div>
+        </div>
+      </section>
 
-          {/* Bio (view mode) */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+        <div className="card flex flex-col gap-5">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Identity</div>
+            <h2 className="mt-1 text-xl font-semibold text-foreground">About</h2>
+          </div>
+
           {!editing && (
-            <p style={{
-              fontSize: '0.88rem',
-              color: profile?.bio ? 'var(--text-muted)' : 'var(--text-muted-2)',
-              lineHeight: 1.7, fontStyle: profile?.bio ? 'normal' : 'italic',
-            }}>
-              {profile?.bio || 'No bio yet — click Edit profile to add one.'}
-            </p>
+            <>
+              <p className={`text-sm leading-7 ${profile?.bio ? 'text-foreground-muted' : 'italic text-foreground-muted'}`}>
+                {profile?.bio || 'No bio yet. Add a short intro so your dashboard feels more personal.'}
+              </p>
+
+              {(profile?.github || profile?.linkedin || profile?.website) ? (
+                <div className="flex flex-col gap-2">
+                  {[
+                    { key: 'github', icon: Github, href: profile.github, label: 'GitHub' },
+                    { key: 'linkedin', icon: Linkedin, href: profile.linkedin, label: 'LinkedIn' },
+                    { key: 'website', icon: Globe, href: profile.website, label: 'Website' },
+                  ].filter(l => l.href).map(({ key, icon: Icon, href, label }) => (
+                    <a
+                      key={key}
+                      href={href.startsWith('http') ? href : `https://${href}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-3 rounded-2xl border border-border bg-[var(--glass)] p-3 text-sm font-semibold text-foreground transition hover:border-border-strong"
+                    >
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-light text-[var(--accent)]">
+                        <Icon size={16} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div>{label}</div>
+                        <div className="truncate text-xs font-medium text-foreground-muted">{href.replace(/https?:\/\//, '').replace(/\/$/, '')}</div>
+                      </div>
+                      <ArrowUpRight size={15} className="text-foreground-muted" />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-border bg-[var(--glass)] p-4 text-sm text-foreground-muted">
+                  No profile links yet.
+                </div>
+              )}
+            </>
           )}
 
-          {/* ── EDIT FORM ── */}
           {editing && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 4 }}>
+            <div className="flex flex-col gap-5">
               <Field label="Avatar colour" icon={Palette}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {AVATAR_GRADIENTS.map(g => (
@@ -253,17 +237,12 @@ export default function ProfilePage() {
               </Field>
 
               <Field label="Role" icon={Briefcase}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div className="flex flex-wrap gap-2">
                   {ROLES.map(r => (
                     <button key={r} onClick={() => setForm(f => ({ ...f, role: r }))}
-                      style={{
-                        padding: '5px 12px', borderRadius: 99, fontSize: '0.78rem', cursor: 'pointer',
-                        background: form.role === r ? grad : 'var(--glass)',
-                        border: form.role === r ? '1.5px solid transparent' : '1.5px solid var(--glass-border-subtle)',
-                        color: form.role === r ? '#fff' : 'var(--text-muted)',
-                        fontWeight: form.role === r ? 600 : 400, fontFamily: 'inherit',
-                        transition: 'all 0.15s',
-                      }}>{r}</button>
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${form.role === r ? 'border-transparent text-white' : 'border-border bg-[var(--glass)] text-foreground-muted hover:text-foreground'}`}
+                      style={form.role === r ? { background: grad } : undefined}
+                    >{r}</button>
                   ))}
                 </div>
               </Field>
@@ -274,14 +253,7 @@ export default function ProfilePage() {
                   onChange={e => setForm(f => ({ ...f, bio: e.target.value }))}
                   placeholder="A short intro about yourself…"
                   rows={3}
-                  style={{
-                    width: '100%', resize: 'vertical', padding: '10px 13px', borderRadius: 10,
-                    background: 'var(--glass)', border: '1.5px solid var(--glass-border-subtle)',
-                    color: 'var(--text)', fontSize: '0.875rem', fontFamily: 'inherit', outline: 'none',
-                    lineHeight: 1.65, transition: 'border-color 0.15s',
-                  }}
-                  onFocus={e => e.target.style.borderColor = 'var(--accent)'}
-                  onBlur={e => e.target.style.borderColor = 'var(--glass-border-subtle)'}
+                  className="input min-h-[112px] resize-y leading-7"
                 />
               </Field>
 
@@ -306,8 +278,6 @@ export default function ProfilePage() {
                         placeholder={placeholder}
                         className="input"
                         style={{ flex: 1 }}
-                        onFocus={e => e.target.style.borderColor = 'var(--accent)'}
-                        onBlur={e => e.target.style.borderColor = 'var(--glass-border-subtle)'}
                       />
                     </div>
                   ))}
@@ -316,72 +286,62 @@ export default function ProfilePage() {
             </div>
           )}
         </div>
-      </div>
 
-      {/* ── STATS ── */}
-      {stats && statCards.length > 0 && (
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-            <div style={{
-              width: 28, height: 28, borderRadius: 8,
-              background: 'var(--accent-light)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Zap size={14} style={{ color: 'var(--accent)' }} />
-            </div>
-            <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text)', letterSpacing: '-0.02em' }}>Activity snapshot</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(105px, 1fr))', gap: 10 }}>
+        <div className="flex flex-col gap-5">
+          {stats && statCards.length > 0 && (
+            <div className="card">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Activity</div>
+                  <h2 className="mt-1 text-xl font-semibold text-foreground">Snapshot</h2>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent-light text-[var(--accent)]">
+                  <Zap size={18} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {statCards.map(({ label, value, icon: Icon, color, bg }, i) => (
-              <div key={label} className="glass-card"
-                style={{
-                  padding: '18px 14px 16px', textAlign: 'center',
-                  animation: `fadeUp 0.3s cubic-bezier(0.22,1,0.36,1) ${i * 40}ms both`,
-                }}>
+              <div key={label} className="rounded-2xl border border-border bg-[var(--glass)] p-4"
+                style={{ animation: `pageEnter 0.3s cubic-bezier(0.22,1,0.36,1) ${i * 35}ms both` }}>
                 <div style={{
-                  width: 40, height: 40, borderRadius: 12, margin: '0 auto 12px',
+                  width: 40, height: 40, borderRadius: 14, marginBottom: 14,
                   background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Icon size={18} style={{ color }} />
                 </div>
-                <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.04em', lineHeight: 1 }}>{value}</div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 5, fontWeight: 500 }}>{label}</div>
+                <div className="text-3xl font-semibold leading-none tracking-tight text-foreground">{value}</div>
+                <div className="mt-1 text-xs font-semibold text-foreground-muted">{label}</div>
               </div>
             ))}
+              </div>
+            </div>
+          )}
+
+          <div className="card overflow-hidden p-0">
+            <div className="flex items-center gap-3 border-b border-border bg-[var(--glass)] px-5 py-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-light text-[var(--accent)]">
+                <User size={16} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-foreground">Account details</div>
+                <div className="text-xs text-foreground-muted">Private workspace identity</div>
+              </div>
+            </div>
+            <div>
+              {[
+                { label: 'Username', value: user?.username },
+                { label: 'Role', value: profile?.role || 'Not set' },
+                { label: 'Member since', value: joined },
+              ].filter(r => r.value).map(({ label, value }, i, arr) => (
+                <div key={label} className={`flex items-center justify-between gap-4 px-5 py-4 ${i < arr.length - 1 ? 'border-b border-border' : ''}`}>
+                  <span className="text-sm font-medium text-foreground-muted">{label}</span>
+                  <span className="text-right text-sm font-semibold text-foreground">{value}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      )}
-
-      {/* ── ACCOUNT INFO ── */}
-      <div style={{
-        borderRadius: 16, overflow: 'hidden',
-        border: '1px solid var(--glass-border-subtle)',
-        boxShadow: 'var(--glass-shadow)',
-      }}>
-        <div style={{
-          padding: '14px 20px', borderBottom: '1px solid var(--glass-border-subtle)',
-          background: 'var(--glass)', backdropFilter: 'blur(20px)',
-          display: 'flex', alignItems: 'center', gap: 8,
-        }}>
-          <User size={14} style={{ color: 'var(--accent)' }} />
-          <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text)', letterSpacing: '-0.02em' }}>Account details</span>
-        </div>
-        <div style={{ background: 'var(--surface)' }}>
-          {[
-            { label: 'Username',     value: user?.username },
-            { label: 'Member since', value: joined },
-          ].filter(r => r.value).map(({ label, value }, i, arr) => (
-            <div key={label} style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '13px 20px',
-              borderBottom: i < arr.length - 1 ? '1px solid var(--glass-border-subtle)' : 'none',
-            }}>
-              <span style={{ fontSize: '0.83rem', color: 'var(--text-muted)', fontWeight: 500 }}>{label}</span>
-              <span style={{ fontSize: '0.83rem', color: 'var(--text)', fontWeight: 600 }}>{value}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
+      </section>
     </div>
   )
 }

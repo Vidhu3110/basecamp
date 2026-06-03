@@ -64,21 +64,32 @@ const PAGE_LABELS = {
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
 const PageLoader = memo(() => (
-  <div style={{
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    height: '60vh', color: 'var(--text-muted)', fontSize: '0.85rem',
-    gap: 10,
-  }}>
-    <div style={{
-      width: 18, height: 18, borderRadius: '50%',
-      border: '2px solid var(--glass-border)',
-      borderTopColor: 'var(--accent)',
-      animation: 'spin 0.7s linear infinite',
-    }} />
+  <div className="flex items-center justify-center h-[60vh] text-foreground-muted text-sm gap-2">
+    <div className="w-5 h-5 rounded-full border-2 border-border border-t-accent animate-spin" />
     Loading…
-    <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
   </div>
 ))
+
+const TopbarClock = memo(() => {
+  const [now, setNow] = useState(new Date())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div className="hidden md:flex items-center gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] px-3 py-1.5 text-xs font-semibold text-foreground-muted backdrop-blur-xl">
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
+      <span className="font-mono text-foreground tracking-normal">
+        {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </span>
+      <span className="font-mono text-[var(--accent)] tracking-normal">
+        {now.toLocaleTimeString([], { second: '2-digit' })}
+      </span>
+    </div>
+  )
+})
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -144,8 +155,8 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div style={{color:'var(--text-muted)', fontSize:'0.875rem'}}>Loading…</div>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-foreground-muted text-sm">Loading…</div>
       </div>
     )
   }
@@ -157,35 +168,35 @@ export default function App() {
 
   // ── Shared top bar (used in both normal + fullscreen) ──────────────────────
   const TopBar = (
-    <div className="top-bar">
+    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 bg-[var(--surface)] backdrop-blur-2xl border-b border-border sticky top-0 z-40 shadow-[0_12px_42px_rgba(0,0,0,0.08)]">
       {/* Back */}
       <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
         style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
-        <ArrowLeft size={14} />
+        <ArrowLeft size={16} />
       </button>
 
       {/* Forward */}
       <button onClick={goForward} disabled={historyIndex >= history.length - 1} title="Go forward (⌘])" className="icon-btn"
         style={{ opacity: historyIndex < history.length - 1 ? 1 : 0.28, cursor: historyIndex < history.length - 1 ? 'pointer' : 'default' }}>
-        <ArrowRight size={14} />
+        <ArrowRight size={16} />
       </button>
 
       {/* Breadcrumb trail */}
       {historyIndex > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', color: 'var(--text-muted)', overflow: 'hidden' }}>
-          <button onClick={goBack} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent)', fontSize: '0.72rem', fontWeight: 500, whiteSpace: 'nowrap', fontFamily: 'inherit' }}>
+        <div className="flex items-center gap-1.5 text-xs text-foreground-muted overflow-hidden ml-1">
+          <button onClick={goBack} className="bg-transparent border-none cursor-pointer text-foreground font-medium whitespace-nowrap hover:underline">
             {PAGE_LABELS[history[historyIndex - 1]]}
           </button>
-          <ChevronLeft size={10} style={{ opacity: 0.4, flexShrink: 0 }} />
+          <ChevronLeft size={12} className="opacity-40 shrink-0" />
         </div>
       )}
 
       {/* Current page label */}
-      <span style={{ fontWeight: 700, fontSize: '0.875rem', color: 'var(--text)', whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>
+      <span className="font-semibold text-sm text-foreground whitespace-nowrap ml-1">
         {pageLabel}
       </span>
 
-      <div style={{ flex: 1 }} />
+      <div className="flex-1" />
 
       {/* Search */}
       <SearchBar onNavigate={(type) => {
@@ -193,11 +204,13 @@ export default function App() {
         if (map[type]) navigate(map[type])
       }} />
 
+      <TopbarClock />
+
       {/* Fullscreen toggle */}
       <button onClick={() => setIsFullscreen(v => !v)}
         title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F11)'}
-        className={`icon-btn ${isFullscreen ? 'active' : ''}`}>
-        {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        className={`icon-btn ${isFullscreen ? 'bg-accent-light text-foreground' : ''}`}>
+        {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
       </button>
     </div>
   )
@@ -205,10 +218,10 @@ export default function App() {
   // ── Fullscreen overlay ─────────────────────────────────────────────────────
   if (isFullscreen) {
     return (
-      <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', flexDirection: 'column', background: 'var(--bg)', overflow: 'hidden' }}>
+      <div className="fixed inset-0 z-50 flex flex-col bg-background overflow-hidden">
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
         {TopBar}
-        <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <div key={active} className="page-enter">
@@ -224,30 +237,17 @@ export default function App() {
 
   // ── Normal layout ──────────────────────────────────────────────────────────
   return (
-    <div style={{display:'flex', minHeight:'100vh'}}>
+    <div className="flex min-h-screen bg-background text-foreground">
       <Sidebar active={active} setActive={navigate} open={sidebarOpen} setOpen={setSidebarOpen} />
       <MobileTopbar active={active} setOpen={setSidebarOpen} />
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
-      <main style={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        minHeight: '100vh',
-        paddingTop: '56px',
-        transition: 'margin-left 0.22s cubic-bezier(0.4,0,0.2,1)',
-      }}>
-        <style>{`
-          @media (min-width: 1024px) {
-            main { margin-left: var(--sidebar-w); padding-top: 0; }
-          }
-        `}</style>
-
+      <main className="flex-1 flex flex-col min-h-screen pt-[56px] lg:pt-0 lg:ml-[var(--sidebar-w)] transition-[margin] duration-200 ease-out">
         {/* Persistent top bar */}
         {TopBar}
 
-        <div style={{flex:1, maxWidth:'1280px', width:'100%', margin:'0 auto', padding:'20px 20px 40px'}}>
+        <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 md:p-8 pb-12">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <div key={active} className="page-enter">

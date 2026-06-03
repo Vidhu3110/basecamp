@@ -4,38 +4,32 @@ import {
   CheckSquare, Code2, FileText, Bookmark, Mail,
   ArrowRight, Sparkles, Target, BookOpen, TrendingUp,
   NotebookText, SquareTerminal, Timer, CalendarDays,
-  BookMarked, FlameIcon, Trophy, ClipboardList, Zap
+  BookMarked, FlameIcon, Trophy, ClipboardList, Zap, Clock
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 
 function StatCard({ label, value, max, icon: Icon, color, page, setActive }) {
   const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0
   return (
-    <button onClick={() => setActive(page)} style={{
-      textAlign: 'left', padding: '20px', cursor: 'pointer', border: '1px solid rgba(139,92,246,0.15)',
-      borderRadius: 16, background: 'rgba(139,92,246,0.05)',
-      backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)',
-      transition: 'all 0.2s', width: '100%',
-    }}
-    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(139,92,246,0.1)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.3)'; e.currentTarget.style.transform = 'translateY(-2px)' }}
-    onMouseLeave={e => { e.currentTarget.style.background = 'rgba(139,92,246,0.05)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.15)'; e.currentTarget.style.transform = 'translateY(0)' }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <div style={{ width: 38, height: 38, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `${color}22` }}>
-          <Icon size={17} style={{ color }} />
+    <button onClick={() => setActive(page)} className="group rounded-2xl border border-border bg-[var(--glass)] p-4 text-left shadow-[var(--glass-shadow)] backdrop-blur-2xl transition-all hover:-translate-y-0.5 hover:border-[var(--color)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color)]" style={{'--color': color}}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-[var(--color)]/10 text-[var(--color)]">
+          <Icon size={17} />
         </div>
-        <ArrowRight size={13} style={{ color: 'var(--text-muted)', opacity: 0.4 }} />
+        <ArrowRight size={14} className="text-foreground-muted opacity-0 group-hover:opacity-100 group-hover:text-[var(--color)] transition-all transform group-hover:translate-x-1" />
       </div>
-      <p style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '-0.04em', color: 'var(--text)', lineHeight: 1 }}>
-        {max !== null ? `${value}` : value}
-      </p>
+      <div className="flex items-baseline gap-1 mt-5">
+        <p className="text-3xl font-semibold tracking-tight text-foreground leading-none">
+          {max !== null ? value : value}
+        </p>
+        {max !== null && max > 0 && (
+          <p className="text-sm font-medium text-foreground-muted">/{max}</p>
+        )}
+      </div>
+      <p className="text-xs font-semibold text-foreground-muted mt-1 uppercase tracking-wider">{label}</p>
       {max !== null && max > 0 && (
-        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>{value}/{max}</p>
-      )}
-      <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 6 }}>{label}</p>
-      {max !== null && max > 0 && (
-        <div style={{ height: 3, borderRadius: 99, background: 'rgba(139,92,246,0.12)', overflow: 'hidden', marginTop: 10 }}>
-          <div style={{ height: '100%', width: `${pct}%`, borderRadius: 99, background: `linear-gradient(90deg, ${color}, ${color}cc)`, transition: 'width 1.2s ease' }} />
+        <div className="h-1 w-full rounded-full bg-border mt-4 overflow-hidden">
+          <div className="h-full rounded-full bg-[var(--color)] transition-all duration-1000 ease-out" style={{ width: `${pct}%` }} />
         </div>
       )}
     </button>
@@ -47,12 +41,40 @@ function ProgressRing({ value, max, color, size = 80, stroke = 7 }) {
   const r = (size - stroke) / 2
   const circ = 2 * Math.PI * r
   return (
-    <svg width={size} height={size} style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}>
-      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="rgba(139,92,246,0.12)" strokeWidth={stroke} />
+    <svg width={size} height={size} className="transform -rotate-90 shrink-0">
+      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="currentColor" className="text-border" strokeWidth={stroke} />
       <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke}
         strokeDasharray={`${circ * pct} ${circ}`} strokeLinecap="round"
-        style={{ transition: 'stroke-dasharray 1.2s cubic-bezier(0.4,0,0.2,1)', filter: `drop-shadow(0 0 6px ${color}88)` }} />
+        className="transition-all duration-1000 ease-out drop-shadow-sm" />
     </svg>
+  )
+}
+
+function DigitalClock() {
+  const [now, setNow] = useState(new Date())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div className="rounded-2xl border border-border bg-[var(--glass)] p-5 shadow-[var(--glass-shadow)] backdrop-blur-2xl">
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-foreground-muted">
+          <Clock size={14} className="text-[var(--accent)]" />
+          Local Time
+        </div>
+        <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.75)]" />
+      </div>
+      <div className="font-mono text-5xl md:text-6xl font-semibold leading-none tracking-normal text-foreground">
+        {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-3 text-sm text-foreground-muted">
+        <span>{now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span>
+        <span className="font-mono text-xs">{now.toLocaleTimeString([], { second: '2-digit' })}s</span>
+      </div>
+    </div>
   )
 }
 
@@ -87,219 +109,223 @@ export default function HomePage({ setActive }) {
   const todoTotal = Object.values(stats?.todos || {}).reduce((a, b) => a + b, 0)
   const overallPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
 
-  const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#06d6a0' }
+  const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
 
   const QUICK_LINKS = [
     { label: 'LeetCode',      icon: Code2,          page: 'leetcode',  color: '#f59e0b' },
     { label: 'System Design', icon: BookOpen,        page: 'hld',       color: '#8b5cf6' },
-    { label: 'Kanban',        icon: CheckSquare,     page: 'todos',     color: '#06d6a0' },
+    { label: 'Kanban',        icon: CheckSquare,     page: 'todos',     color: '#10b981' },
     { label: 'Notes',         icon: FileText,        page: 'notes',     color: '#3b82f6' },
     { label: 'Emails',        icon: Mail,            page: 'gmail',     color: '#ec4899' },
-    { label: 'Notion',        icon: NotebookText,    page: 'notion',    color: '#94a3b8' },
+    { label: 'Notion',        icon: NotebookText,    page: 'notion',    color: '#64748b' },
     { label: 'Code Editor',   icon: SquareTerminal,  page: 'editor',    color: '#06b6d4' },
     { label: 'Bookmarks',     icon: Bookmark,        page: 'bookmarks', color: '#f97316' },
     { label: 'Pomodoro',      icon: Timer,           page: 'pomodoro',  color: '#ef4444' },
     { label: 'Habits',        icon: FlameIcon,       page: 'habits',    color: '#f59e0b' },
     { label: 'Goals',         icon: Trophy,          page: 'goals',     color: '#8b5cf6' },
-    { label: 'Prep Checklist',icon: ClipboardList,   page: 'prep',      color: '#06d6a0' },
+    { label: 'Prep Checklist',icon: ClipboardList,   page: 'prep',      color: '#10b981' },
   ]
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px', paddingBottom: 24 }}>
+  const todayKey = new Date().toISOString().split('T')[0]
+  const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
+  const nextTask = todos[0]
+  const nextBlock = todayBlocks[0]
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
 
-      {/* ── HERO ── */}
-      <div style={{
-        borderRadius: 20, padding: '28px 28px',
-        background: 'linear-gradient(135deg, rgba(124,58,237,0.18) 0%, rgba(168,85,247,0.1) 50%, rgba(236,72,153,0.08) 100%)',
-        border: '1px solid rgba(139,92,246,0.2)',
-        position: 'relative', overflow: 'hidden',
-      }}>
-        {/* decorative glow */}
-        <div style={{ position: 'absolute', top: -40, right: -40, width: 200, height: 200, borderRadius: '50%', background: 'radial-gradient(circle, rgba(168,85,247,0.2) 0%, transparent 70%)', pointerEvents: 'none' }} />
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, position: 'relative' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#06d6a0', display: 'inline-block', boxShadow: '0 0 10px #06d6a0' }} />
-              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                Base Camp · Online
-              </span>
-            </div>
-            <h1 style={{ fontWeight: 800, fontSize: 'clamp(1.5rem, 3vw, 2.2rem)', letterSpacing: '-0.04em', color: 'var(--text)', lineHeight: 1.1 }}>
-              {greeting}, {user?.username} 👋
-            </h1>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: 6 }}>
-              {new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-            </p>
-          </div>
-          {/* LC Ring */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 20px', borderRadius: 14, background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(139,92,246,0.2)', flexShrink: 0 }}>
-            <div style={{ position: 'relative' }}>
-              <ProgressRing value={lcSolved} max={lcTotal || 1} color="#8b5cf6" size={68} stroke={6} />
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', transform: 'rotate(0deg)' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#a78bfa' }}>{overallPct}%</span>
-              </div>
-            </div>
+  return (
+    <div className="flex flex-col gap-5 pb-6">
+      <section className="grid grid-cols-1 xl:grid-cols-[1.35fr_0.65fr] gap-5">
+        <div className="relative overflow-hidden rounded-3xl border border-border p-6 md:p-8 shadow-[var(--glass-shadow-lg)]"
+          style={{ background: 'linear-gradient(135deg, rgba(var(--accent-rgb),0.13), var(--card) 46%, rgba(45,255,191,0.08))' }}>
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent opacity-70" />
+          <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full border border-[var(--glass-border)] opacity-30" />
+          <div className="relative z-10 flex min-h-[260px] flex-col justify-between gap-10">
             <div>
-              <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#a78bfa', letterSpacing: '-0.04em', lineHeight: 1 }}>{lcSolved}<span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 500 }}>/{lcTotal}</span></div>
-              <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 2 }}>LC Solved</div>
+              <div className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-foreground-muted">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.8)]" />
+                Base Camp
+              </div>
+              <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-foreground md:text-6xl">
+                {greeting}, {user?.username}
+              </h1>
+              <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-foreground-muted md:text-base">
+                {dateLabel}. Your workspace is organized around what needs attention now, what is moving, and what can wait.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <button onClick={() => nextTask ? setActive('todos') : setActive('todos')} className="rounded-2xl border border-border bg-[var(--glass)] p-4 text-left backdrop-blur-xl transition hover:border-border-strong">
+                <div className="mb-2 text-xs font-bold uppercase tracking-widest text-foreground-muted">Next Task</div>
+                <div className="truncate text-sm font-semibold text-foreground">{nextTask?.title || 'No active tasks'}</div>
+                <div className="mt-1 text-xs text-foreground-muted">{nextTask ? nextTask.priority : 'Kanban is clear'}</div>
+              </button>
+              <button onClick={() => setActive('timetable')} className="rounded-2xl border border-border bg-[var(--glass)] p-4 text-left backdrop-blur-xl transition hover:border-border-strong">
+                <div className="mb-2 text-xs font-bold uppercase tracking-widest text-foreground-muted">Next Block</div>
+                <div className="truncate text-sm font-semibold text-foreground">{nextBlock?.title || 'Open schedule'}</div>
+                <div className="mt-1 text-xs text-foreground-muted">{nextBlock ? `${nextBlock.start_time} - ${nextBlock.end_time}` : 'No blocks today'}</div>
+              </button>
+              <button onClick={() => setActive('habits')} className="rounded-2xl border border-border bg-[var(--glass)] p-4 text-left backdrop-blur-xl transition hover:border-border-strong">
+                <div className="mb-2 text-xs font-bold uppercase tracking-widest text-foreground-muted">Habits</div>
+                <div className="text-sm font-semibold text-foreground">{habitsLogged}/{habitsData.habits.length} complete</div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
+                  <div className="h-full rounded-full bg-emerald-400" style={{ width: `${habitsData.habits.length ? (habitsLogged / habitsData.habits.length) * 100 : 0}%` }} />
+                </div>
+              </button>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ── STAT CARDS ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12 }}>
-        <StatCard label="Interview Emails" value={stats?.interview_emails || 0} max={null} icon={Mail} color="#ec4899" page="gmail" setActive={setActive} />
+        <DigitalClock />
+      </section>
+
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <StatCard label="Emails" value={stats?.interview_emails || 0} max={null} icon={Mail} color="#ec4899" page="gmail" setActive={setActive} />
         <StatCard label="LC Solved" value={lcSolved} max={lcTotal} icon={Code2} color="#8b5cf6" page="leetcode" setActive={setActive} />
-        <StatCard label="Tasks Done" value={todoDone} max={todoTotal} icon={CheckSquare} color="#06d6a0" page="todos" setActive={setActive} />
+        <StatCard label="Tasks Done" value={todoDone} max={todoTotal} icon={CheckSquare} color="#10b981" page="todos" setActive={setActive} />
         <StatCard label="Notes" value={stats?.notes || 0} max={null} icon={FileText} color="#3b82f6" page="notes" setActive={setActive} />
         <StatCard label="Bookmarks" value={stats?.bookmarks || 0} max={null} icon={Bookmark} color="#f97316" page="bookmarks" setActive={setActive} />
-      </div>
+      </section>
 
-      {/* ── MAIN GRID ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-
-        {/* Active Tasks */}
-        <div style={{ borderRadius: 16, padding: 20, background: 'rgba(139,92,246,0.05)', border: '1px solid rgba(139,92,246,0.15)', backdropFilter: 'blur(20px)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(6,214,160,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Target size={14} style={{ color: '#06d6a0' }} />
-              </div>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Active Tasks</span>
+      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[0.95fr_1.05fr]">
+        <div className="card flex flex-col gap-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Today</div>
+              <h2 className="mt-1 text-xl font-semibold text-foreground">Priority Stack</h2>
             </div>
-            <button onClick={() => setActive('todos')} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}>
-              All <ArrowRight size={12} />
-            </button>
+            <button onClick={() => setActive('todos')} className="btn btn-glass text-xs">Open Kanban <ArrowRight size={13} /></button>
           </div>
+
           {todos.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '28px 0', color: 'var(--text-muted)' }}>
-              <CheckSquare size={24} style={{ margin: '0 auto 8px', opacity: 0.3 }} />
-              <p style={{ fontSize: '0.82rem' }}>All clear!</p>
+            <div className="rounded-2xl border border-border bg-[var(--glass)] p-8 text-center text-sm font-medium text-foreground-muted">
+              All clear. No active tasks.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {todos.map(t => (
-                <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(139,92,246,0.1)' }}>
-                  <div style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, background: priorityColor[t.priority] || '#64748b', boxShadow: `0 0 6px ${priorityColor[t.priority] || '#64748b'}66` }} />
-                  <span style={{ fontSize: '0.82rem', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }}>{t.title}</span>
-                  <span style={{ fontSize: '0.68rem', padding: '2px 8px', borderRadius: 99, background: 'rgba(139,92,246,0.12)', color: '#a78bfa', fontWeight: 600 }}>{t.status}</span>
+            <div className="flex flex-col gap-2">
+              {todos.map((t, i) => (
+                <div key={t.id} className="flex items-center gap-3 rounded-2xl border border-border bg-[var(--glass)] p-3.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-background/60 text-xs font-semibold text-foreground-muted">{i + 1}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-foreground">{t.title}</div>
+                    <div className="mt-0.5 text-xs text-foreground-muted">{t.status}</div>
+                  </div>
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: priorityColor[t.priority] || '#64748b' }} />
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* LeetCode Breakdown */}
-        <div style={{ borderRadius: 16, padding: 20, background: 'rgba(139,92,246,0.05)', border: '1px solid rgba(139,92,246,0.15)', backdropFilter: 'blur(20px)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(139,92,246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <TrendingUp size={14} style={{ color: '#8b5cf6' }} />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="card flex flex-col">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Progress</div>
+                <h2 className="mt-1 text-xl font-semibold text-foreground">LeetCode</h2>
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>LeetCode</span>
+              <button onClick={() => setActive('leetcode')} className="icon-btn"><ArrowRight size={15} /></button>
             </div>
-            <button onClick={() => setActive('leetcode')} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}>
-              View <ArrowRight size={12} />
-            </button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16 }}>
-            <div style={{ position: 'relative' }}>
-              <ProgressRing value={lcSolved} max={lcTotal || 1} color="#8b5cf6" size={80} stroke={7} />
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#a78bfa', lineHeight: 1 }}>{lcSolved}</span>
-                <span style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>done</span>
-              </div>
-            </div>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {[
-                { key: 'done',        label: 'Solved',      color: '#06d6a0' },
-                { key: 'in_progress', label: 'In Progress', color: '#f59e0b' },
-                { key: 'todo',        label: 'Todo',        color: '#94a3b8' },
-              ].map(({ key, label, color }) => (
-                <div key={key}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 3 }}>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{label}</span>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color }}>{stats?.leetcode?.[key] || 0}</span>
-                  </div>
-                  <div style={{ height: 3, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${lcTotal > 0 ? ((stats?.leetcode?.[key] || 0) / lcTotal) * 100 : 0}%`, background: color, borderRadius: 99, transition: 'width 1.2s ease' }} />
-                  </div>
+            <div className="flex items-center gap-6">
+              <div className="relative shrink-0">
+                <ProgressRing value={lcSolved} max={lcTotal || 1} color="var(--accent)" size={96} stroke={8} />
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-xl font-semibold text-foreground leading-none">{overallPct}%</span>
+                  <span className="mt-0.5 text-[0.65rem] font-bold uppercase tracking-wider text-foreground-muted">done</span>
                 </div>
-              ))}
+              </div>
+              <div className="flex-1 space-y-3">
+                {[
+                  { key: 'done', label: 'Solved', color: '#10b981' },
+                  { key: 'in_progress', label: 'In Progress', color: '#f59e0b' },
+                  { key: 'todo', label: 'Todo', color: '#64748b' },
+                ].map(({ key, label, color }) => (
+                  <div key={key}>
+                    <div className="mb-1.5 flex items-end justify-between">
+                      <span className="text-xs font-medium text-foreground-muted">{label}</span>
+                      <span className="text-xs font-bold" style={{ color }}>{stats?.leetcode?.[key] || 0}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-border">
+                      <div className="h-full rounded-full" style={{ width: `${lcTotal > 0 ? ((stats?.leetcode?.[key] || 0) / lcTotal) * 100 : 0}%`, backgroundColor: color }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* ── TODAY'S SCHEDULE + HABITS ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-
-        {/* Today's Timetable */}
-        <div style={{ borderRadius: 16, padding: 20, background: 'rgba(139,92,246,0.05)', border: '1px solid rgba(139,92,246,0.15)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(139,92,246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CalendarDays size={14} style={{ color: '#8b5cf6' }} />
+          <button onClick={() => setActive('ai')} className="group card flex flex-col justify-between text-left">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-3)] text-[#00111c] shadow-[0_18px_42px_rgba(var(--accent-rgb),0.25)]">
+                <Sparkles size={20} />
               </div>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Today's Schedule</span>
+              <Zap size={17} className="text-foreground-muted transition group-hover:text-foreground" />
             </div>
-            <button onClick={() => setActive('timetable')} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}>
-              Edit <ArrowRight size={12} />
-            </button>
+            <div className="mt-8">
+              <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Assistant</div>
+              <h2 className="mt-1 text-xl font-semibold text-foreground">Ask Base Camp</h2>
+              <p className="mt-2 text-sm leading-6 text-foreground-muted">Briefings, task planning, prep strategy, code review, and dashboard actions.</p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="card flex flex-col">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Calendar</div>
+              <h2 className="mt-1 text-xl font-semibold text-foreground">Schedule</h2>
+            </div>
+            <button onClick={() => setActive('timetable')} className="btn btn-glass text-xs">Edit <ArrowRight size={13} /></button>
           </div>
           {todayBlocks.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              No blocks today — <button onClick={() => setActive('timetable')} style={{ color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>add one</button>
+            <div className="rounded-2xl border border-border bg-[var(--glass)] p-8 text-center text-sm font-medium text-foreground-muted">
+              No blocks today.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="flex flex-col gap-2">
               {todayBlocks.map(b => (
-                <div key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(0,0,0,0.2)', borderLeft: `3px solid ${b.color || '#8b5cf6'}` }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '0.82rem', color: 'var(--text)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.title}</div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{b.start_time} – {b.end_time}</div>
+                <div key={b.id} className="flex items-center gap-3 rounded-2xl border border-border bg-[var(--glass)] p-3.5">
+                  <div className="h-10 w-1 rounded-full" style={{ backgroundColor: b.color || '#3b82f6' }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-foreground">{b.title}</div>
+                    <div className="mt-0.5 text-xs text-foreground-muted">{b.start_time} - {b.end_time}</div>
                   </div>
-                  <span style={{ fontSize: '0.65rem', padding: '2px 7px', borderRadius: 99, background: `${b.color || '#8b5cf6'}22`, color: b.color || '#8b5cf6', fontWeight: 600, flexShrink: 0 }}>{b.category}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[0.65rem] font-bold" style={{ backgroundColor: `${b.color || '#3b82f6'}20`, color: b.color || '#3b82f6' }}>{b.category}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {/* Habits Today */}
-        <div style={{ borderRadius: 16, padding: 20, background: 'rgba(139,92,246,0.05)', border: '1px solid rgba(139,92,246,0.15)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(245,158,11,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <FlameIcon size={14} style={{ color: '#f59e0b' }} />
-              </div>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>Habits Today</span>
+        <div className="card flex flex-col">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Streaks</div>
+              <h2 className="mt-1 text-xl font-semibold text-foreground">Habits</h2>
             </div>
-            <button onClick={() => setActive('habits')} style={{ display: 'flex', alignItems: 'center', gap: 3, fontSize: '0.78rem', color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}>
-              All <ArrowRight size={12} />
-            </button>
+            <button onClick={() => setActive('habits')} className="btn btn-glass text-xs">Open <ArrowRight size={13} /></button>
           </div>
           {habitsData.habits.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              No habits yet — <button onClick={() => setActive('habits')} style={{ color: '#8b5cf6', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>add one</button>
+            <div className="rounded-2xl border border-border bg-[var(--glass)] p-8 text-center text-sm font-medium text-foreground-muted">
+              No habits yet.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="flex flex-col gap-2">
               {habitsData.habits.slice(0, 5).map(h => {
-                const today = new Date().toISOString().split('T')[0]
-                const logged = (habitsData.logs[h.id] || []).includes(today)
-                // compute streak
+                const logged = (habitsData.logs[h.id] || []).includes(todayKey)
                 let streak = 0
                 const d = new Date()
-                while ((habitsData.logs[h.id] || []).includes(d.toISOString().split('T')[0])) { streak++; d.setDate(d.getDate()-1) }
+                while ((habitsData.logs[h.id] || []).includes(d.toISOString().split('T')[0])) { streak++; d.setDate(d.getDate() - 1) }
                 return (
-                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(139,92,246,0.1)', opacity: logged ? 1 : 0.7 }}>
-                    <span style={{ fontSize: '1rem' }}>{h.emoji}</span>
-                    <span style={{ flex: 1, fontSize: '0.82rem', color: 'var(--text)', fontWeight: 500 }}>{h.name}</span>
-                    {streak > 0 && <span style={{ fontSize: '0.68rem', color: '#f59e0b', fontWeight: 700 }}>🔥{streak}</span>}
-                    <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${logged ? h.color || '#8b5cf6' : 'rgba(139,92,246,0.2)'}`, background: logged ? h.color || '#8b5cf6' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      {logged && <span style={{ fontSize: '0.55rem', color: '#fff', fontWeight: 800 }}>✓</span>}
+                  <div key={h.id} className="flex items-center gap-3 rounded-2xl border border-border bg-[var(--glass)] p-3.5">
+                    <span className="text-lg shrink-0">{h.emoji}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className={`truncate text-sm font-semibold ${logged ? 'text-foreground-muted line-through' : 'text-foreground'}`}>{h.name}</div>
+                      <div className="mt-0.5 text-xs text-foreground-muted">{streak > 0 ? `${streak} day streak` : 'No streak yet'}</div>
+                    </div>
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2" style={{ backgroundColor: logged ? (h.color || '#10b981') : 'transparent', borderColor: logged ? (h.color || '#10b981') : 'var(--border-strong)' }}>
+                      {logged && <CheckSquare size={12} className="text-[#00111c]" strokeWidth={4} />}
                     </div>
                   </div>
                 )
@@ -307,61 +333,24 @@ export default function HomePage({ setActive }) {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* ── QUICK ACCESS ── */}
-      <div>
-        <h3 style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 12 }}>Quick Access</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 10 }}>
+      <section>
+        <div className="mb-3 flex items-center justify-between px-1">
+          <h3 className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Quick Access</h3>
+          <span className="text-xs text-foreground-muted">Everything one tap away</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
           {QUICK_LINKS.map(({ label, icon: Icon, page, color }) => (
-            <button key={page} onClick={() => setActive(page)} style={{
-              padding: '14px 10px', borderRadius: 14, cursor: 'pointer',
-              border: '1px solid rgba(139,92,246,0.12)',
-              background: 'rgba(139,92,246,0.04)',
-              backdropFilter: 'blur(20px)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8,
-              transition: 'all 0.2s',
-            }}
-            onMouseEnter={e => { e.currentTarget.style.background = `${color}15`; e.currentTarget.style.borderColor = `${color}44`; e.currentTarget.style.transform = 'translateY(-3px)' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'rgba(139,92,246,0.04)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.12)'; e.currentTarget.style.transform = 'translateY(0)' }}
-            >
-              <div style={{ width: 36, height: 36, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: `${color}22` }}>
-                <Icon size={17} style={{ color }} />
+            <button key={page} onClick={() => setActive(page)} className="group flex items-center gap-3 rounded-2xl border border-border bg-[var(--glass)] p-3 text-left backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-border-strong">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color)]/10 text-[var(--color)]" style={{'--color': color}}>
+                <Icon size={18} />
               </div>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.3 }}>{label}</span>
+              <span className="min-w-0 truncate text-sm font-semibold text-foreground">{label}</span>
             </button>
           ))}
         </div>
-      </div>
-
-      {/* ── AI CTA ── */}
-      <button onClick={() => setActive('ai')} style={{
-        width: '100%', padding: '20px 24px',
-        borderRadius: 16, cursor: 'pointer', border: 'none',
-        background: 'linear-gradient(135deg, rgba(124,58,237,0.25) 0%, rgba(168,85,247,0.15) 50%, rgba(236,72,153,0.12) 100%)',
-        backdropFilter: 'blur(20px)',
-        border: '1px solid rgba(139,92,246,0.3)',
-        boxShadow: '0 0 40px rgba(124,58,237,0.15)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        transition: 'all 0.2s',
-      }}
-      onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 0 60px rgba(124,58,237,0.3)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.5)' }}
-      onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 0 40px rgba(124,58,237,0.15)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.3)' }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 13, background: 'linear-gradient(135deg, #7c3aed, #ec4899)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 20px rgba(124,58,237,0.4)' }}>
-            <Sparkles size={20} color="#fff" />
-          </div>
-          <div style={{ textAlign: 'left' }}>
-            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>AI Assistant</div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>Ask anything — prep, code review, strategies</div>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '0.68rem', fontWeight: 600, padding: '3px 8px', borderRadius: 99, background: 'rgba(6,214,160,0.15)', color: '#06d6a0', border: '1px solid rgba(6,214,160,0.2)' }}>Always on</span>
-          <Zap size={16} style={{ color: '#a78bfa' }} />
-        </div>
-      </button>
+      </section>
     </div>
   )
 }

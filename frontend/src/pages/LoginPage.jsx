@@ -1,48 +1,52 @@
-import { useState, useEffect } from 'react'
+import { useMemo, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
-import { Eye, EyeOff, User, Lock, Sparkles } from 'lucide-react'
+import { Eye, EyeOff, User, Lock, Sparkles, ShieldCheck, Cpu, Radar } from 'lucide-react'
 
-// Animated stars background
-function Stars({ count = 120 }) {
-  const stars = Array.from({ length: count }, (_, i) => ({
+function OrbitGrid() {
+  const points = useMemo(() => Array.from({ length: 72 }, (_, i) => ({
     id: i,
-    x: Math.random() * 100,
-    y: Math.random() * 70,
-    size: Math.random() * 2.2 + 0.4,
-    opacity: Math.random() * 0.7 + 0.3,
-    delay: Math.random() * 4,
-    dur: Math.random() * 3 + 2,
-  }))
+    x: (i * 37) % 100,
+    y: (i * 61) % 100,
+    delay: (i % 9) * 0.35,
+  })), [])
+
   return (
-    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-      {stars.map(s => (
-        <circle key={s.id} cx={`${s.x}%`} cy={`${s.y}%`} r={s.size} fill="white">
-          <animate attributeName="opacity"
-            values={`${s.opacity};${Math.min(s.opacity + 0.4, 1)};${s.opacity}`}
-            dur={`${s.dur}s`} repeatCount="indefinite" begin={`${s.delay}s`} />
-        </circle>
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      <div className="absolute inset-0 opacity-50" style={{
+        backgroundImage: 'linear-gradient(rgba(0,213,255,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(181,108,255,0.11) 1px, transparent 1px)',
+        backgroundSize: '54px 54px',
+        maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 82%)',
+      }} />
+      {points.map(p => (
+        <span
+          key={p.id}
+          className="absolute h-1 w-1 rounded-full bg-cyan-200"
+          style={{
+            left: `${p.x}%`,
+            top: `${p.y}%`,
+            opacity: 0.22,
+            animation: `loginPulse 4.2s ease-in-out ${p.delay}s infinite`,
+            boxShadow: '0 0 16px rgba(103,232,249,0.8)',
+          }}
+        />
       ))}
-    </svg>
+    </div>
   )
 }
 
-// Mountain + forest silhouette
-function Scenery() {
+function Skyline() {
   return (
-    <svg viewBox="0 0 1440 320" preserveAspectRatio="none"
-      style={{ position: 'absolute', bottom: 0, left: 0, right: 0, width: '100%', height: '260px' }}>
-      {/* Back mountains */}
-      <path d="M0,320 L0,180 L120,100 L240,160 L360,80 L480,140 L600,60 L720,130 L840,70 L960,140 L1080,50 L1200,120 L1320,90 L1440,150 L1440,320 Z"
-        fill="#2d1b69" opacity="0.8"/>
-      {/* Mid mountains */}
-      <path d="M0,320 L0,240 L80,180 L160,220 L280,150 L400,200 L520,130 L640,190 L760,120 L880,180 L1000,110 L1120,170 L1240,140 L1360,200 L1440,160 L1440,320 Z"
-        fill="#1a0e45" opacity="0.9"/>
-      {/* Forest layer */}
-      <path d="M0,320 L0,280 L30,260 L60,275 L90,250 L120,268 L150,245 L180,262 L210,240 L240,258 L270,238 L300,255 L330,235 L360,252 L390,232 L420,250 L450,228 L480,248 L510,230 L540,248 L570,225 L600,245 L630,220 L660,242 L690,218 L720,238 L750,215 L780,235 L810,212 L840,232 L870,210 L900,228 L930,208 L960,226 L990,205 L1020,225 L1050,202 L1080,220 L1110,200 L1140,218 L1170,198 L1200,218 L1230,195 L1260,215 L1290,198 L1320,218 L1350,200 L1380,220 L1410,205 L1440,222 L1440,320 Z"
-        fill="#0d0730"/>
-      {/* Dark foreground */}
-      <path d="M0,320 L0,305 L40,290 L80,300 L120,285 L160,298 L200,282 L240,295 L280,278 L320,292 L360,275 L400,290 L440,272 L480,288 L520,270 L560,285 L600,268 L640,284 L680,265 L720,282 L760,264 L800,280 L840,262 L880,278 L920,260 L960,276 L1000,258 L1040,275 L1080,256 L1120,272 L1160,255 L1200,272 L1240,254 L1280,270 L1320,254 L1360,272 L1400,258 L1440,275 L1440,320 Z"
-        fill="#07041a"/>
+    <svg className="absolute inset-x-0 bottom-0 h-[34vh] min-h-[210px] w-full pointer-events-none" viewBox="0 0 1440 360" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="cityGlow" x1="0" x2="1">
+          <stop offset="0" stopColor="#00d5ff" stopOpacity="0.18" />
+          <stop offset="0.55" stopColor="#b56cff" stopOpacity="0.22" />
+          <stop offset="1" stopColor="#2dffbf" stopOpacity="0.14" />
+        </linearGradient>
+      </defs>
+      <path d="M0 255H58V164h42v91h54V117h58v138h44V84h54v171h52V142h46v113h66V96h70v159h46V134h54v121h58V66h66v189h48V122h60v133h72V98h56v157h54V151h48v104h56V74h64v181h58V118h46v137h62V161h46v94h62v105H0z" fill="#030711" />
+      <path d="M0 253H58V164h42v89h54V117h58v136h44V84h54v169h52V142h46v111h66V96h70v157h46V134h54v119h58V66h66v187h48V122h60v131h72V98h56v155h54V151h48v102h56V74h64v179h58V118h46v135h62V161h46v92h62" fill="none" stroke="url(#cityGlow)" strokeWidth="2" />
+      <path d="M0 296C180 275 306 322 500 294C700 265 832 315 1032 286C1190 263 1284 276 1440 250V360H0z" fill="#02040a" />
     </svg>
   )
 }
@@ -56,17 +60,6 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [sparkles, setSparkles] = useState([])
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setSparkles(prev => [
-        ...prev.slice(-8),
-        { id: Date.now(), x: Math.random() * 100, y: Math.random() * 100, size: Math.random() * 6 + 4 }
-      ])
-    }, 600)
-    return () => clearInterval(interval)
-  }, [])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -83,214 +76,160 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      position: 'relative',
-      overflow: 'hidden',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '20px',
-      background: 'linear-gradient(170deg, #0f0730 0%, #1a0945 25%, #2d1369 50%, #1a0945 75%, #0a0520 100%)',
-    }}>
-      {/* Stars */}
-      <Stars count={140} />
+    <div className="min-h-screen relative overflow-hidden bg-[#02040a] text-white flex items-center justify-center px-5 py-8">
+      <OrbitGrid />
+      <Skyline />
 
-      {/* Floating sparkle orbs */}
-      {sparkles.map(s => (
-        <div key={s.id} style={{
-          position: 'absolute', left: `${s.x}%`, top: `${s.y}%`,
-          width: s.size, height: s.size, borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(167,139,250,0.9), rgba(196,181,253,0.4))',
-          animation: 'sparkFade 1.8s ease-out forwards',
-          pointerEvents: 'none', zIndex: 1,
-        }} />
-      ))}
-
-      {/* Glowing orbs */}
-      <div style={{
-        position: 'absolute', top: '10%', left: '15%',
-        width: 300, height: 300, borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(124,58,237,0.25) 0%, transparent 70%)',
-        filter: 'blur(20px)', pointerEvents: 'none',
-      }} />
-      <div style={{
-        position: 'absolute', bottom: '25%', right: '10%',
-        width: 250, height: 250, borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(168,85,247,0.2) 0%, transparent 70%)',
-        filter: 'blur(20px)', pointerEvents: 'none',
-      }} />
-
-      {/* Scenery */}
-      <Scenery />
-
-      {/* Login Card */}
-      <div style={{
-        position: 'relative', zIndex: 10,
-        width: '100%', maxWidth: '400px',
-        animation: 'fadeUp 0.5s cubic-bezier(0.4,0,0.2,1) forwards',
-      }}>
-        {/* Logo */}
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div style={{
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: '60px', height: '60px', borderRadius: '20px', marginBottom: '14px',
-            background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-            boxShadow: '0 8px 32px rgba(124,58,237,0.5), 0 0 60px rgba(124,58,237,0.2)',
-          }}>
-            <Sparkles size={28} color="#fff" />
+      <div className="relative z-10 grid w-full max-w-6xl grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-6 items-stretch">
+        <section className="hidden lg:flex min-h-[620px] rounded-2xl border border-cyan-200/15 bg-white/[0.045] backdrop-blur-2xl shadow-[0_32px_120px_rgba(0,0,0,0.55)] overflow-hidden relative p-8 flex-col justify-between">
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300 to-transparent" />
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-200/20 bg-cyan-200/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-cyan-100">
+              <Radar size={14} /> 2090 Ops Layer
+            </div>
+            <h1 className="mt-7 max-w-xl text-5xl font-black leading-[0.95] tracking-tight">
+              Base Camp
+              <span className="block text-transparent bg-clip-text bg-gradient-to-r from-cyan-200 via-fuchsia-200 to-emerald-200">
+                Command Deck
+              </span>
+            </h1>
+            <p className="mt-5 max-w-lg text-sm leading-6 text-slate-300">
+              A high-signal cockpit for prep, code, habits, notes, AI, and the next mission in your queue.
+            </p>
           </div>
-          <h1 style={{ fontWeight: 800, fontSize: '2rem', letterSpacing: '-0.04em', color: '#f0eeff', lineHeight: 1 }}>
-            Base Camp
-          </h1>
-          <p style={{ fontSize: '0.875rem', color: 'rgba(196,181,253,0.7)', marginTop: '6px' }}>
-            Your personal ops dashboard
-          </p>
-        </div>
 
-        {/* Glass Card */}
-        <div style={{
-          background: 'rgba(255,255,255,0.06)',
-          backdropFilter: 'blur(32px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-          border: '1px solid rgba(139,92,246,0.3)',
-          borderRadius: '24px',
-          padding: '32px',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.05) inset',
-        }}>
-          {/* Mode tabs */}
-          <div style={{
-            display: 'flex', gap: '4px', padding: '4px',
-            background: 'rgba(0,0,0,0.25)', borderRadius: '12px',
-            marginBottom: '24px', border: '1px solid rgba(139,92,246,0.15)',
-          }}>
-            {['login','register'].map(m => (
-              <button key={m} onClick={() => setMode(m)} style={{
-                flex: 1, padding: '10px', borderRadius: '9px', fontSize: '0.875rem',
-                fontWeight: 600, cursor: 'pointer', border: 'none', transition: 'all 0.2s',
-                background: mode === m ? 'linear-gradient(135deg, #7c3aed, #a855f7)' : 'transparent',
-                color: mode === m ? '#fff' : 'rgba(196,181,253,0.6)',
-                boxShadow: mode === m ? '0 4px 16px rgba(124,58,237,0.4)' : 'none',
-                textTransform: 'capitalize', letterSpacing: '-0.01em',
-              }}>{m === 'login' ? 'Sign In' : 'Register'}</button>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              ['Focus', 'Live task routing', Cpu],
+              ['Secure', 'Token session', ShieldCheck],
+              ['AI Core', 'Tool-aware assistant', Sparkles],
+            ].map(([label, value, Icon]) => (
+              <div key={label} className="rounded-xl border border-white/10 bg-white/[0.055] p-4 backdrop-blur-xl">
+                <Icon size={18} className="text-cyan-200" />
+                <div className="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">{label}</div>
+                <div className="mt-1 text-sm font-semibold text-white">{value}</div>
+              </div>
             ))}
           </div>
+        </section>
 
-          <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* Username */}
-            <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'rgba(196,181,253,0.7)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Username
-              </label>
-              <div style={{ position: 'relative' }}>
-                <User size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'rgba(139,92,246,0.6)' }} />
-                <input
-                  value={username} onChange={e => setUsername(e.target.value)}
-                  placeholder="Enter username" autoFocus required
-                  style={{
-                    width: '100%', padding: '12px 14px 12px 42px',
-                    borderRadius: '12px', border: '1px solid rgba(139,92,246,0.25)',
-                    background: 'rgba(139,92,246,0.08)', color: '#f0eeff',
-                    fontSize: '0.9rem', outline: 'none', transition: 'all 0.2s',
-                    fontFamily: 'inherit',
-                  }}
-                  onFocus={e => { e.target.style.borderColor = 'rgba(139,92,246,0.6)'; e.target.style.boxShadow = '0 0 0 3px rgba(139,92,246,0.15)' }}
-                  onBlur={e => { e.target.style.borderColor = 'rgba(139,92,246,0.25)'; e.target.style.boxShadow = 'none' }}
-                />
+        <section className="relative min-h-[620px] rounded-2xl border border-cyan-200/15 bg-white/[0.07] backdrop-blur-2xl shadow-[0_32px_120px_rgba(0,0,0,0.55)] overflow-hidden">
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-fuchsia-300 to-transparent" />
+          <div className="relative p-6 sm:p-8">
+            <div className="mb-8 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-300 via-blue-400 to-emerald-300 text-[#00111c] shadow-[0_0_42px_rgba(34,211,238,0.35)]">
+                  <Sparkles size={20} />
+                </div>
+                <div>
+                  <div className="text-lg font-black tracking-tight">Base Camp</div>
+                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Access Node</div>
+                </div>
+              </div>
+              <div className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-xs font-bold text-emerald-200">
+                Online
               </div>
             </div>
 
-            {/* Password */}
-            <div>
-              <label style={{ fontSize: '0.72rem', fontWeight: 600, color: 'rgba(196,181,253,0.7)', letterSpacing: '0.06em', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>
-                Password
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Lock size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'rgba(139,92,246,0.6)' }} />
-                <input
-                  type={showPw ? 'text' : 'password'}
-                  value={password} onChange={e => setPassword(e.target.value)}
-                  placeholder="Enter password" required
-                  style={{
-                    width: '100%', padding: '12px 44px 12px 42px',
-                    borderRadius: '12px', border: '1px solid rgba(139,92,246,0.25)',
-                    background: 'rgba(139,92,246,0.08)', color: '#f0eeff',
-                    fontSize: '0.9rem', outline: 'none', transition: 'all 0.2s',
-                    fontFamily: 'inherit',
-                  }}
-                  onFocus={e => { e.target.style.borderColor = 'rgba(139,92,246,0.6)'; e.target.style.boxShadow = '0 0 0 3px rgba(139,92,246,0.15)' }}
-                  onBlur={e => { e.target.style.borderColor = 'rgba(139,92,246,0.25)'; e.target.style.boxShadow = 'none' }}
-                />
-                <button type="button" onClick={() => setShowPw(!showPw)} style={{
-                  position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-                  background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(196,181,253,0.5)', padding: 4,
-                }}>
-                  {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
+            <div className="mb-7">
+              <h2 className="text-3xl font-black tracking-tight">{mode === 'login' ? 'Welcome back' : 'Create access'}</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-300">
+                {mode === 'login' ? 'Sign in to resume your dashboard state.' : 'Register a new dashboard profile.'}
+              </p>
             </div>
 
-            {/* Remember / Forgot */}
-            {mode === 'login' && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.82rem', color: 'rgba(196,181,253,0.7)' }}>
-                  <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}
-                    style={{ accentColor: '#8b5cf6', width: 14, height: 14 }} />
-                  Remember me
-                </label>
-                <button type="button" style={{ background: 'none', border: 'none', fontSize: '0.82rem', color: 'rgba(139,92,246,0.8)', cursor: 'pointer', fontWeight: 500 }}>
-                  Forgot password?
+            <div className="mb-6 grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/25 p-1.5">
+              {['login', 'register'].map(m => (
+                <button
+                  key={m}
+                  onClick={() => { setMode(m); setError('') }}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-bold capitalize transition-all ${mode === m ? 'bg-gradient-to-r from-cyan-300 to-emerald-300 text-[#00111c] shadow-[0_10px_32px_rgba(34,211,238,0.24)]' : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
+                >
+                  {m === 'login' ? 'Sign In' : 'Register'}
                 </button>
-              </div>
-            )}
+              ))}
+            </div>
 
-            {/* Error */}
-            {error && (
-              <div style={{
-                padding: '10px 14px', borderRadius: '10px',
-                background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)',
-                color: '#f87171', fontSize: '0.82rem',
-              }}>⚠ {error}</div>
-            )}
-
-            {/* Submit */}
-            <button type="submit" disabled={loading} style={{
-              width: '100%', padding: '14px',
-              borderRadius: '12px', border: 'none', cursor: loading ? 'not-allowed' : 'pointer',
-              background: loading ? 'rgba(139,92,246,0.4)' : 'linear-gradient(135deg, #7c3aed 0%, #a855f7 50%, #7c3aed 100%)',
-              backgroundSize: '200% 100%',
-              color: '#fff', fontSize: '1rem', fontWeight: 700,
-              letterSpacing: '-0.01em',
-              boxShadow: loading ? 'none' : '0 8px 32px rgba(124,58,237,0.45)',
-              transition: 'all 0.2s',
-              fontFamily: 'inherit',
-            }}>
-              {loading ? (
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <span style={{ width: 16, height: 16, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-                  {mode === 'login' ? 'Signing in...' : 'Creating...'}
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <label className="block">
+                <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Username</span>
+                <span className="relative block">
+                  <User size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-cyan-200/70" />
+                  <input
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
+                    placeholder="Enter username"
+                    autoFocus
+                    required
+                    className="w-full rounded-xl border border-cyan-200/15 bg-black/30 px-11 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/60 focus:ring-4 focus:ring-cyan-300/10"
+                  />
                 </span>
-              ) : (mode === 'login' ? 'Sign In' : 'Create Account')}
-            </button>
-          </form>
+              </label>
 
-          {/* Switch mode */}
-          <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.85rem', color: 'rgba(196,181,253,0.6)' }}>
-            {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
-            <button onClick={() => setMode(mode === 'login' ? 'register' : 'login')} style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              color: '#a78bfa', fontWeight: 700, fontSize: '0.85rem',
-            }}>
-              {mode === 'login' ? 'Register' : 'Sign In'}
-            </button>
-          </p>
-        </div>
+              <label className="block">
+                <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Password</span>
+                <span className="relative block">
+                  <Lock size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-cyan-200/70" />
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder="Enter password"
+                    required
+                    className="w-full rounded-xl border border-cyan-200/15 bg-black/30 px-11 py-3 pr-12 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-200/60 focus:ring-4 focus:ring-cyan-300/10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw(v => !v)}
+                    className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
+                    title={showPw ? 'Hide password' : 'Show password'}
+                  >
+                    {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </span>
+              </label>
+
+              {mode === 'login' && (
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <label className="flex items-center gap-2 text-slate-400">
+                    <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="h-4 w-4 accent-cyan-300" />
+                    Remember me
+                  </label>
+                  <button type="button" className="font-semibold text-cyan-200 hover:text-white">Forgot password?</button>
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-xl border border-red-300/20 bg-red-400/10 px-4 py-3 text-sm text-red-100">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-300 via-blue-300 to-emerald-300 px-4 py-3.5 text-sm font-black text-[#00111c] shadow-[0_18px_48px_rgba(34,211,238,0.28)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loading && <span className="h-4 w-4 rounded-full border-2 border-[#00111c]/25 border-t-[#00111c] animate-spin" />}
+                {loading ? (mode === 'login' ? 'Signing in...' : 'Creating...') : (mode === 'login' ? 'Enter Dashboard' : 'Create Account')}
+              </button>
+            </form>
+
+            <p className="mt-6 text-center text-sm text-slate-400">
+              {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
+              <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }} className="font-bold text-cyan-200 hover:text-white">
+                {mode === 'login' ? 'Register' : 'Sign in'}
+              </button>
+            </p>
+          </div>
+        </section>
       </div>
 
       <style>{`
-        @keyframes sparkFade { 0% { opacity:1; transform:scale(0) } 50% { opacity:0.8; transform:scale(1) } 100% { opacity:0; transform:scale(1.5) translateY(-20px) } }
-        @keyframes spin { to { transform: rotate(360deg) } }
-        @keyframes fadeUp { from { opacity:0; transform:translateY(20px) } to { opacity:1; transform:translateY(0) } }
+        @keyframes loginPulse {
+          0%, 100% { opacity: 0.12; transform: scale(0.85); }
+          50% { opacity: 0.5; transform: scale(1.4); }
+        }
       `}</style>
     </div>
   )

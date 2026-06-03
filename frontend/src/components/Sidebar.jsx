@@ -62,7 +62,7 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
 
   // Sync CSS variable so main content adjusts width
   useEffect(() => {
-    document.documentElement.style.setProperty('--sidebar-w', collapsed ? '60px' : '228px')
+    document.documentElement.style.setProperty('--sidebar-w', collapsed ? '64px' : '240px')
     localStorage.setItem('sidebar_collapsed', String(collapsed))
   }, [collapsed])
 
@@ -84,45 +84,26 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
     <>
       {/* Mobile overlay */}
       {open && (
-        <div className="fixed inset-0 z-40 lg:hidden"
-             style={{backdropFilter:'blur(4px)', background:'rgba(0,0,0,0.28)'}}
+        <div className="fixed inset-0 z-40 lg:hidden bg-black/30 backdrop-blur-sm transition-opacity"
              onClick={() => setOpen(false)} />
       )}
 
       <aside
-        className={`fixed top-0 left-0 h-screen z-50 flex flex-col
+        className={`fixed top-0 left-0 h-screen z-50 flex flex-col bg-[var(--surface)] border-r border-border backdrop-blur-2xl shadow-[18px_0_70px_rgba(0,0,0,0.14)]
           ${open ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
         style={{
-          width: collapsed ? '60px' : '228px',
-          transition: 'width 0.22s cubic-bezier(0.4,0,0.2,1), transform 0.3s ease-out',
-          background: 'var(--glass)',
-          backdropFilter: 'blur(40px) saturate(200%)',
-          WebkitBackdropFilter: 'blur(40px) saturate(200%)',
-          borderRight: '1px solid var(--glass-border-subtle)',
-          boxShadow: '2px 0 20px rgba(0,0,0,0.06)',
-          overflow: 'hidden',
+          width: collapsed ? '64px' : '240px',
+          transition: 'width 0.2s ease-out, transform 0.3s ease-in-out',
         }}>
 
         {/* Logo row */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'space-between',
-          padding: collapsed ? '18px 0 14px' : '16px 12px 14px 16px',
-          flexShrink: 0,
-          transition: 'padding 0.22s',
-        }}>
-          <div style={{display:'flex', alignItems:'center', gap:9, overflow:'hidden', minWidth:0}}>
-            <div style={{
-              width:32, height:32, borderRadius:10, flexShrink:0,
-              display:'flex', alignItems:'center', justifyContent:'center',
-              background:'linear-gradient(135deg, var(--accent), var(--accent-2))',
-              boxShadow:'0 2px 12px var(--accent-glow)',
-            }}>
-              <Tent size={15} color="#fff" />
+        <div className={`flex items-center shrink-0 transition-all duration-200 ${collapsed ? 'justify-center py-4' : 'justify-between px-4 py-4'}`}>
+          <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
+            <div className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-[#00111c] shadow-[0_0_26px_rgba(var(--accent-rgb),0.32)]" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }}>
+              <Tent size={16} />
             </div>
             {!collapsed && (
-              <span style={{fontWeight:800, fontSize:'0.96rem', letterSpacing:'-0.03em', color:'var(--text)', whiteSpace:'nowrap'}}>
+              <span className="font-bold text-[0.95rem] text-foreground whitespace-nowrap">
                 Base Camp
               </span>
             )}
@@ -130,43 +111,35 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
 
           {/* Desktop collapse button */}
           {!collapsed && (
-            <button onClick={() => setCollapsed(true)} className="icon-btn hidden lg:flex" title="Collapse sidebar" style={{flexShrink:0}}>
-              <PanelLeftClose size={13} />
+            <button onClick={() => setCollapsed(true)} className="hidden lg:flex items-center justify-center w-7 h-7 rounded-md text-foreground-muted hover:text-foreground hover:bg-accent-light transition-colors shrink-0" title="Collapse sidebar">
+              <PanelLeftClose size={15} />
             </button>
           )}
           {/* Mobile close */}
           {!collapsed && (
-            <button onClick={() => setOpen(false)} className="icon-btn flex lg:hidden" style={{flexShrink:0}}>
-              <X size={15} />
+            <button onClick={() => setOpen(false)} className="flex lg:hidden items-center justify-center w-7 h-7 rounded-md text-foreground-muted hover:text-foreground hover:bg-accent-light transition-colors shrink-0">
+              <X size={16} />
             </button>
           )}
         </div>
 
         {/* Expand button (collapsed mode only) */}
         {collapsed && (
-          <div style={{display:'flex', justifyContent:'center', marginBottom:6, flexShrink:0}}>
-            <button onClick={() => setCollapsed(false)} className="icon-btn" title="Expand sidebar">
-              <PanelLeftOpen size={13} />
+          <div className="flex justify-center mb-2 shrink-0">
+            <button onClick={() => setCollapsed(false)} className="flex items-center justify-center w-8 h-8 rounded-md text-foreground-muted hover:text-foreground hover:bg-accent-light transition-colors" title="Expand sidebar">
+              <PanelLeftOpen size={16} />
             </button>
           </div>
         )}
 
         {/* User pill — click navigates to profile */}
         {collapsed ? (
-          <div style={{display:'flex', justifyContent:'center', marginBottom:10, flexShrink:0}}>
+          <div className="flex justify-center mb-4 shrink-0">
             <button
               onClick={() => { setActive('profile'); setOpen(false) }}
               title={`${user?.username} — View Profile`}
-              style={{
-                width:30, height:30, borderRadius:'50%',
-                display:'flex', alignItems:'center', justifyContent:'center',
-                fontSize:'0.7rem', fontWeight:800,
-                background:'linear-gradient(135deg, var(--accent), var(--accent-2))',
-                color:'#fff', cursor:'pointer', border:'none',
-                transition:'box-shadow 0.15s, transform 0.15s',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.boxShadow='0 0 0 3px var(--accent-glow)'; e.currentTarget.style.transform='scale(1.08)' }}
-              onMouseLeave={e => { e.currentTarget.style.boxShadow='none'; e.currentTarget.style.transform='scale(1)' }}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.28)] hover:scale-105 transition-transform"
+              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }}
             >
               {user?.username?.[0]?.toUpperCase()}
             </button>
@@ -174,61 +147,42 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
         ) : (
           <button
             onClick={() => { setActive('profile'); setOpen(false) }}
-            style={{
-              margin:'0 10px 10px', padding:'9px 10px', borderRadius:10,
-              display:'flex', alignItems:'center', gap:9, width:'calc(100% - 20px)',
-              background: active === 'profile' ? 'var(--accent-light)' : 'var(--glass)',
-              border: active === 'profile' ? '1px solid var(--glass-border-strong)' : '1px solid var(--glass-border-subtle)',
-              flexShrink:0, overflow:'hidden', cursor:'pointer',
-              transition:'all 0.15s ease', textAlign:'left',
-            }}
-            onMouseEnter={e => { if (active !== 'profile') e.currentTarget.style.background='var(--glass-hover)' }}
-            onMouseLeave={e => { if (active !== 'profile') e.currentTarget.style.background='var(--glass)' }}
+            className={`mx-3 mb-4 p-2 rounded-xl flex items-center gap-3 shrink-0 overflow-hidden text-left transition-colors border
+              ${active === 'profile' ? 'bg-accent-light border-border-strong' : 'bg-transparent border-transparent hover:bg-accent-light hover:border-border'}`}
           >
-            <div style={{
-              width:28, height:28, borderRadius:'50%', flexShrink:0,
-              display:'flex', alignItems:'center', justifyContent:'center',
-              fontSize:'0.68rem', fontWeight:800,
-              background:'linear-gradient(135deg, var(--accent), var(--accent-2))', color:'#fff',
-            }}>
+            <div className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-xs font-bold text-[#00111c]" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }}>
               {user?.username?.[0]?.toUpperCase()}
             </div>
-            <div style={{minWidth:0, flex:1, overflow:'hidden'}}>
-              <p style={{fontSize:'0.78rem', fontWeight:600, color:'var(--text)', letterSpacing:'-0.01em', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[0.8rem] font-semibold text-foreground tracking-tight truncate">
                 {user?.username}
               </p>
-              <p style={{fontSize:'0.67rem', color:'var(--text-muted)'}}>Engineer · View profile</p>
+              <p className="text-[0.7rem] text-foreground-muted truncate">Engineer · View profile</p>
             </div>
           </button>
         )}
 
         {/* Nav */}
-        <nav style={{flex:1, overflowY:'auto', overflowX:'hidden', paddingBottom:8}}>
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden pb-4 scrollbar-hide">
           {collapsed ? (
             /* Icon-only list */
-            <div style={{display:'flex', flexDirection:'column', alignItems:'center', gap:2, padding:'0 8px'}}>
+            <div className="flex flex-col items-center gap-1.5 px-2">
               {GROUPS.flatMap(g => g.items).map(item => (
                 <button
                   key={item.id}
                   onClick={() => { setActive(item.id); setOpen(false) }}
                   title={item.label}
-                  style={{
-                    width:36, height:36, borderRadius:7,
-                    display:'flex', alignItems:'center', justifyContent:'center',
-                    cursor:'pointer', border:'none', transition:'all 0.14s ease',
-                    background: active === item.id ? 'var(--accent-light)' : 'transparent',
-                    color: active === item.id ? 'var(--accent)' : 'var(--text-muted)',
-                  }}
-                  onMouseEnter={e => { if (active !== item.id) { e.currentTarget.style.background='var(--glass)'; e.currentTarget.style.color='var(--text)' } }}
-                  onMouseLeave={e => { if (active !== item.id) { e.currentTarget.style.background='transparent'; e.currentTarget.style.color='var(--text-muted)' } }}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors
+                    ${active === item.id ? 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.24)]' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
+                  style={active === item.id ? { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' } : undefined}
                 >
-                  <item.icon size={16} />
+                  <item.icon size={18} />
                 </button>
               ))}
             </div>
           ) : (
             /* Full grouped nav */
-            <div style={{padding:'0 10px', display:'flex', flexDirection:'column', gap:1}}>
+            <div className="px-3 flex flex-col gap-1">
               {GROUPS.map((group, gi) => {
                 const isOpen = openGroups.has(gi)
                 const hasActive = group.items.some(it => it.id === active)
@@ -236,39 +190,33 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
                   <div key={group.label}>
                     <button
                       onClick={() => toggleGroup(gi)}
-                      style={{
-                        width:'100%', display:'flex', alignItems:'center', justifyContent:'space-between',
-                        padding:'5px 10px', borderRadius:6, background:'none', border:'none',
-                        cursor:'pointer', marginTop: gi > 0 ? 6 : 2,
-                      }}
-                      onMouseEnter={e => e.currentTarget.style.background='var(--glass)'}
-                      onMouseLeave={e => e.currentTarget.style.background='none'}
+                      className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md transition-colors ${gi > 0 ? 'mt-2' : 'mt-1'} hover:bg-accent-light`}
                     >
-                      <span style={{
-                        fontSize:'0.62rem', fontWeight:700, letterSpacing:'0.07em',
-                        color: hasActive ? 'var(--accent)' : 'var(--text-muted-2)',
-                      }}>{group.label}</span>
+                      <span className={`text-[0.65rem] font-bold tracking-widest ${hasActive ? 'text-foreground' : 'text-foreground-muted'}`}>
+                        {group.label}
+                      </span>
                       {isOpen
-                        ? <ChevronDown size={10} style={{color:'var(--text-muted-2)'}} />
-                        : <ChevronRight size={10} style={{color:'var(--text-muted-2)'}} />
+                        ? <ChevronDown size={12} className="text-foreground-muted" />
+                        : <ChevronRight size={12} className="text-foreground-muted" />
                       }
                     </button>
 
                     {isOpen && (
-                      <div style={{display:'flex', flexDirection:'column', gap:1, marginTop:1}}>
+                      <div className="flex flex-col gap-0.5 mt-1">
                         {group.items.map(item => (
                           <button key={item.id}
                             onClick={() => { setActive(item.id); setOpen(false) }}
-                            className={`nav-item ${active === item.id ? 'active' : ''}`}>
-                            <item.icon size={15} className="nav-icon" style={{flexShrink:0}} />
-                            <span style={{overflow:'hidden', textOverflow:'ellipsis'}}>{item.label}</span>
+                            className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[0.85rem] font-medium transition-colors text-left
+                              ${active === item.id ? 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.18)]' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
+                            style={active === item.id ? { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' } : undefined}
+                          >
+                            <item.icon size={16} className="shrink-0" />
+                            <span className="truncate flex-1">{item.label}</span>
                             {item.badge && (
-                              <span style={{
-                                marginLeft:'auto', fontSize:'0.6rem', fontWeight:700, flexShrink:0,
-                                background:'linear-gradient(135deg,var(--accent),var(--accent-2))',
-                                WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent',
-                                letterSpacing:'0.04em',
-                              }}>{item.badge}</span>
+                              <span className={`text-[0.65rem] font-bold shrink-0 px-1.5 rounded-sm
+                                ${active === item.id ? 'bg-black/15 text-[#00111c]' : 'bg-foreground/10 text-foreground'}`}>
+                                {item.badge}
+                              </span>
                             )}
                           </button>
                         ))}
@@ -283,31 +231,22 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
 
         {/* Footer */}
         {collapsed ? (
-          <div style={{
-            display:'flex', flexDirection:'column', alignItems:'center', gap:3,
-            padding:'10px 0 12px', borderTop:'1px solid var(--glass-border-subtle)', flexShrink:0,
-          }}>
+          <div className="flex flex-col items-center gap-2 py-3 border-t border-border shrink-0">
             <button onClick={toggleTheme} title={`${THEME_LABEL[theme]} Mode`}
-              style={{width:34,height:34,borderRadius:7,display:'flex',alignItems:'center',justifyContent:'center',
-                background:'transparent',border:'none',cursor:'pointer',color:'var(--text-muted)',transition:'all 0.14s'}}
-              onMouseEnter={e=>{e.currentTarget.style.background='var(--glass)';e.currentTarget.style.color='var(--text)'}}
-              onMouseLeave={e=>{e.currentTarget.style.background='transparent';e.currentTarget.style.color='var(--text-muted)'}}
-            ><ThemeIcon size={15} /></button>
+              className="w-10 h-10 rounded-lg flex items-center justify-center text-foreground-muted hover:bg-accent-light hover:text-foreground transition-colors"
+            ><ThemeIcon size={16} /></button>
             <button onClick={logout} title="Sign Out"
-              style={{width:34,height:34,borderRadius:7,display:'flex',alignItems:'center',justifyContent:'center',
-                background:'transparent',border:'none',cursor:'pointer',color:'var(--accent-danger)',transition:'all 0.14s'}}
-              onMouseEnter={e=>e.currentTarget.style.background='rgba(220,38,38,0.08)'}
-              onMouseLeave={e=>e.currentTarget.style.background='transparent'}
-            ><LogOut size={15} /></button>
+              className="w-10 h-10 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+            ><LogOut size={16} /></button>
           </div>
         ) : (
-          <div style={{padding:'8px 10px 12px', borderTop:'1px solid var(--glass-border-subtle)', display:'flex', flexDirection:'column', gap:1, flexShrink:0}}>
-            <button onClick={toggleTheme} className="nav-item">
-              <ThemeIcon size={15} />
+          <div className="px-3 py-3 border-t border-border flex flex-col gap-1 shrink-0">
+            <button onClick={toggleTheme} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[0.85rem] font-medium text-foreground-muted hover:bg-accent-light hover:text-foreground transition-colors">
+              <ThemeIcon size={16} />
               <span>{THEME_LABEL[theme]} Mode</span>
             </button>
-            <button onClick={logout} className="nav-item" style={{color:'var(--accent-danger)'}}>
-              <LogOut size={15} />
+            <button onClick={logout} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[0.85rem] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
+              <LogOut size={16} />
               <span>Sign Out</span>
             </button>
           </div>
@@ -321,18 +260,11 @@ export function MobileTopbar({ active, setOpen }) {
   const allItems = GROUPS.flatMap(g => g.items)
   const current = allItems.find(it => it.id === active)
   return (
-    <div className="lg:hidden fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-4"
-         style={{
-           height: '56px',
-           background: 'var(--glass)',
-           backdropFilter: 'blur(30px) saturate(180%)',
-           WebkitBackdropFilter: 'blur(30px) saturate(180%)',
-           borderBottom: '1px solid var(--glass-border-subtle)',
-         }}>
-      <span style={{fontWeight:600, fontSize:'1rem', letterSpacing:'-0.01em', color:'var(--text)'}}>
+    <div className="lg:hidden fixed top-0 left-0 right-0 z-30 flex items-center justify-between px-4 h-[var(--topbar-h)] bg-[var(--surface)] backdrop-blur-md border-b border-border">
+      <span className="font-bold text-[0.95rem] tracking-tight text-foreground">
         {current?.label || 'Base Camp'}
       </span>
-      <button onClick={() => setOpen(true)} style={{background:'none', border:'none', cursor:'pointer', color:'var(--text)', padding:'6px'}}>
+      <button onClick={() => setOpen(true)} className="p-1.5 text-foreground-muted hover:text-foreground transition-colors">
         <Menu size={20} />
       </button>
     </div>

@@ -24,16 +24,16 @@ function DigitalClock() {
       fontFamily: "'SF Mono','Fira Code',monospace",
       fontSize: '0.92rem', fontWeight: 600,
       color: 'var(--text-secondary)',
-      background: 'rgba(255,255,255,0.05)',
+      background: 'var(--glass)',
       border: '1px solid var(--glass-border)',
       borderRadius: 8, padding: '4px 10px', letterSpacing: '0.05em',
     }}>
-      <Clock size={13} style={{ color: '#AF52DE', flexShrink: 0 }} />
-      <span style={{ color: '#e2e8f0' }}>{pad(time.getHours())}</span>
-      <span style={{ color: '#AF52DE', opacity: time.getSeconds() % 2 === 0 ? 1 : 0.3 }}>:</span>
-      <span style={{ color: '#e2e8f0' }}>{pad(time.getMinutes())}</span>
-      <span style={{ color: '#AF52DE', opacity: time.getSeconds() % 2 === 0 ? 1 : 0.3 }}>:</span>
-      <span style={{ color: '#a855f7' }}>{pad(time.getSeconds())}</span>
+      <Clock size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+      <span style={{ color: 'var(--text)' }}>{pad(time.getHours())}</span>
+      <span style={{ color: 'var(--accent)', opacity: time.getSeconds() % 2 === 0 ? 1 : 0.3 }}>:</span>
+      <span style={{ color: 'var(--text)' }}>{pad(time.getMinutes())}</span>
+      <span style={{ color: 'var(--accent)', opacity: time.getSeconds() % 2 === 0 ? 1 : 0.3 }}>:</span>
+      <span style={{ color: 'var(--accent-3)' }}>{pad(time.getSeconds())}</span>
     </div>
   )
 }
@@ -487,7 +487,7 @@ export default function AIPage() {
     <div className="ai-page">
       <div className="ai-header">
         <div style={{ display:'flex', alignItems:'center', gap:'10px', flexWrap:'wrap' }}>
-          <Sparkles size={20} style={{ color:'#AF52DE' }} />
+          <Sparkles size={20} style={{ color:'var(--accent)' }} />
           <h2 style={{ margin:0, fontSize:'1.15rem', fontWeight:600 }}>AI Assistant</h2>
           <span className="ai-model-badge">{selectedModel || 'Select model'} · 15 tools</span>
           <DigitalClock />
@@ -504,7 +504,7 @@ export default function AIPage() {
             }}
             style={{
               background:'var(--glass)', color:'var(--text)', border:'1px solid var(--glass-border)',
-              borderRadius:8, padding:'6px 8px', fontSize:'0.78rem', minWidth:110,
+              borderRadius:10, padding:'7px 9px', fontSize:'0.78rem', minWidth:110,
             }}
           >
             {(modelsData?.providers || []).map(p => (
@@ -517,7 +517,7 @@ export default function AIPage() {
             onChange={(e) => setSelectedModel(e.target.value)}
             style={{
               background:'var(--glass)', color:'var(--text)', border:'1px solid var(--glass-border)',
-              borderRadius:8, padding:'6px 8px', fontSize:'0.78rem', minWidth:210,
+              borderRadius:10, padding:'7px 9px', fontSize:'0.78rem', minWidth:210,
             }}
           >
             {providerModels.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -525,7 +525,7 @@ export default function AIPage() {
 
           {localRec?.recommended && (
             <button
-              className="icon-btn"
+              className="btn btn-glass py-1.5 px-2.5 text-xs"
               title={`Use recommended local model (${localRec.recommended.model})`}
               onClick={() => {
                 setSelectedProvider(localRec.recommended.provider)
@@ -663,7 +663,7 @@ export default function AIPage() {
       <div className="ai-messages">
         {messages.length === 0 && (
           <div className="ai-welcome">
-            <Sparkles size={36} style={{ color:'#AF52DE', marginBottom:'12px' }}/>
+            <Sparkles size={36} style={{ color:'var(--accent)', marginBottom:'12px' }}/>
             <p style={{ color:'var(--text-secondary)', marginBottom:'24px', textAlign:'center', lineHeight:1.6 }}>
               I can read <em>and write</em> everything in your dashboard —<br/>
               tasks, habits, goals, journal, flashcards, prep checklist, notes, LeetCode &amp; more.<br/>

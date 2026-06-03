@@ -2,26 +2,112 @@ import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { Plus, Trash2, Tag, Folder, Search, Edit3, X, Save, Eye, Columns } from 'lucide-react'
+import { 
+  Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles
+} from 'lucide-react'
 
-const VIEW_MODES = { EDIT: 'edit', PREVIEW: 'preview', SPLIT: 'split' }
+// Relative time formatting helper
+function formatRelativeTime(dateString) {
+  if (!dateString) return ''
+  try {
+    const date = new Date(dateString)
+    const now = new Date()
+    const diffMs = now - date
+    const diffSec = Math.floor(diffMs / 1000)
+    const diffMin = Math.floor(diffSec / 60)
+    const diffHour = Math.floor(diffMin / 60)
+    const diffDay = Math.floor(diffHour / 24)
+
+    if (diffSec < 60) return 'Just now'
+    if (diffMin < 60) return `${diffMin}m ago`
+    if (diffHour < 24) return `${diffHour}h ago`
+    if (diffDay === 1) return 'Yesterday'
+    if (diffDay < 7) return `${diffDay}d ago`
+    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  } catch {
+    return ''
+  }
+}
 
 export default function NotesPage() {
   const toast = useToast()
   const [notes, setNotes] = useState([])
   const [selected, setSelected] = useState(null)
-  const [editing, setEditing] = useState(false)
-  const [editForm, setEditForm] = useState({})
-  const [viewMode, setViewMode] = useState(VIEW_MODES.SPLIT)
+  
+  // Apple Notes draft & autosave states
+  const [draft, setDraft] = useState({ title: '', content: '', folder: 'General', tags: [] })
+  const [syncStatus, setSyncStatus] = useState('saved') // 'saved', 'saving', 'error'
+  const [isEditing, setIsEditing] = useState(false)
   const [search, setSearch] = useState('')
   const [filterFolder, setFilterFolder] = useState('All')
   const [filterTag, setFilterTag] = useState('')
-  const [showNew, setShowNew] = useState(false)
-  const [newForm, setNewForm] = useState({ title: '', content: '', folder: 'General', tags: [] })
+  
+  // Folder creation
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  
+  // Tag creation input
   const [tagInput, setTagInput] = useState('')
-  const [saving, setSaving] = useState(false)
 
-  useEffect(() => { api.getNotes().then(setNotes) }, [])
+  // AI loading states
+  const [isGeneratingTitle, setIsGeneratingTitle] = useState(false)
+  const [isGeneratingTags, setIsGeneratingTags] = useState(false)
+
+  // Load all notes on mount
+  useEffect(() => {
+    api.getNotes().then(allNotes => {
+      setNotes(allNotes)
+      if (allNotes.length > 0) {
+        setSelected(allNotes[0])
+      }
+    })
+  }, [])
+
+  // Sync draft and editor state when selected note changes
+  useEffect(() => {
+    if (selected) {
+      setDraft({
+        title: selected.title || '',
+        content: selected.content || '',
+        folder: selected.folder || 'General',
+        tags: selected.tags || []
+      })
+      setIsEditing(false)
+    } else {
+      setDraft({ title: '', content: '', folder: 'General', tags: [] })
+      setIsEditing(false)
+    }
+  }, [selected])
+
+  // Debounced background autosave
+  useEffect(() => {
+    if (!selected) return
+
+    // Check if the current draft actually has differences from the selected note
+    const hasChanges = 
+      draft.title !== selected.title || 
+      draft.content !== selected.content || 
+      draft.folder !== selected.folder ||
+      JSON.stringify(draft.tags) !== JSON.stringify(selected.tags)
+      
+    if (!hasChanges) return
+
+    setSyncStatus('saving')
+    const timer = setTimeout(async () => {
+      try {
+        const updated = await api.updateNote(selected.id, draft)
+        // Update local list
+        setNotes(prev => prev.map(n => n.id === updated.id ? updated : n))
+        // Match selected reference to updated note (stops loop)
+        setSelected(updated)
+        setSyncStatus('saved')
+      } catch (err) {
+        setSyncStatus('error')
+      }
+    }, 800) // 800ms debounce
+
+    return () => clearTimeout(timer)
+  }, [draft, selected])
 
   const folders = ['All', ...new Set(notes.map(n => n.folder))]
   const allTags = [...new Set(notes.flatMap(n => n.tags))]
@@ -33,335 +119,647 @@ export default function NotesPage() {
     return matchSearch && matchFolder && matchTag
   })
 
-  const createNote = async () => {
-    if (!newForm.title.trim()) return
-    try {
-      const n = await api.createNote(newForm)
-      setNotes(prev => [n, ...prev])
-      setNewForm({ title: '', content: '', folder: 'General', tags: [] })
-      setShowNew(false)
-      setSelected(n)
-      toast.success(`Note "${n.title}" created`)
-    } catch { toast.error('Failed to create note') }
+  const handleDraftChange = (field, value) => {
+    setDraft(prev => ({ ...prev, [field]: value }))
   }
 
-  const saveEdit = async () => {
-    setSaving(true)
+  // AI chat API call helper
+  const callAi = async (prompt, systemPrompt = '') => {
+    const token = localStorage.getItem('dashboard_token')
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    }
+    const res = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: prompt }],
+        system: systemPrompt,
+        max_tokens: 150
+      })
+    })
+    if (!res.ok) {
+      throw new Error('AI request failed')
+    }
+    const data = await res.json()
+    return data.content
+  }
+
+  // AI Title Generator
+  const handleAutoTitle = async () => {
+    if (!draft.content?.trim()) {
+      toast.error('Please write some content first to generate a title.')
+      return
+    }
+    setIsGeneratingTitle(true)
     try {
-      const n = await api.updateNote(selected.id, editForm)
-      setNotes(prev => prev.map(x => x.id === n.id ? n : x))
+      const suggested = await callAi(
+        draft.content,
+        "You are a note organizing assistant. Generate a concise, clear title (maximum 5 words) for the following note content. Output ONLY the title itself, with no quotes, no labels, and no extra text."
+      )
+      const cleaned = suggested.trim().replace(/^["']|["']$/g, '')
+      handleDraftChange('title', cleaned)
+      toast.success('Title generated by AI')
+    } catch {
+      toast.error('AI failed to generate title')
+    } finally {
+      setIsGeneratingTitle(false)
+    }
+  }
+
+  // AI Tag Generator
+  const handleAutoTag = async () => {
+    if (!draft.content?.trim()) {
+      toast.error('Please write some content first to generate tags.')
+      return
+    }
+    setIsGeneratingTags(true)
+    try {
+      const suggested = await callAi(
+        draft.content,
+        "You are a tagging assistant. Output only a JSON array of 1 to 5 relevant lowercase tags (simple strings, no hashtags) for the following note content. Output nothing else but the raw JSON array (e.g., [\"react\", \"hooks\", \"state\"])."
+      )
+      
+      let parsedTags = []
+      
+      // 1. Try to extract and parse JSON array
+      const jsonMatch = suggested.match(/\[[\s\S]*\]/)
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0])
+          if (Array.isArray(parsed)) {
+            parsedTags = parsed.map(t => String(t).trim().toLowerCase()).filter(Boolean)
+          }
+        } catch (e) {
+          // Fall through to other parsing methods
+        }
+      }
+      
+      // 2. Fallback to comma-separated parsing if no array found
+      if (parsedTags.length === 0 && suggested.includes(',')) {
+        parsedTags = suggested
+          .split(',')
+          .map(t => t.replace(/["'#\-*]/g, '').trim().toLowerCase())
+          .filter(t => t && !t.includes('here are') && !t.includes('suggested') && t.length < 20)
+      }
+      
+      // 3. Fallback to line/bullet parsing if above fails
+      if (parsedTags.length === 0) {
+        parsedTags = suggested
+          .split(/\r?\n/)
+          .map(line => line.replace(/^[#\-\*\d\.\s]+/, '').replace(/["']/g, '').trim().toLowerCase())
+          .filter(t => t.length > 0 && t.length < 20 && !t.endsWith(':') && !t.includes('here are') && !t.includes('note'))
+      }
+
+      if (parsedTags.length > 0) {
+        const merged = [...new Set([...draft.tags, ...parsedTags.map(t => t.toLowerCase().trim())])]
+        handleDraftChange('tags', merged)
+        toast.success('Tags suggested by AI')
+      } else {
+        throw new Error('Could not parse any tags from the AI response')
+      }
+    } catch {
+      toast.error('AI failed to generate tags')
+    } finally {
+      setIsGeneratingTags(false)
+    }
+  }
+
+  // Create a note instantly in the active folder
+  const createNote = async () => {
+    try {
+      const activeFolder = filterFolder === 'All' ? 'General' : filterFolder
+      const n = await api.createNote({
+        title: 'New Note',
+        content: '',
+        folder: activeFolder,
+        tags: []
+      })
+      setNotes(prev => [n, ...prev])
       setSelected(n)
-      setEditing(false)
-      toast.success('Note saved')
-    } catch { toast.error('Failed to save') }
-    finally { setSaving(false) }
+      setIsEditing(true)
+      
+      // Auto-focus Title Input
+      setTimeout(() => {
+        const titleInput = document.querySelector('input[placeholder="Title"]')
+        if (titleInput) {
+          titleInput.focus()
+          titleInput.select()
+        }
+      }, 80)
+    } catch {
+      toast.error('Failed to create note')
+    }
+  }
+
+  const handleCreateFolder = async () => {
+    if (!newFolderName.trim()) return
+    const folderName = newFolderName.trim()
+    try {
+      const n = await api.createNote({
+        title: 'New Note',
+        content: '',
+        folder: folderName,
+        tags: []
+      })
+      setNotes(prev => [n, ...prev])
+      setFilterFolder(folderName)
+      setSelected(n)
+      setNewFolderName('')
+      setIsCreatingFolder(false)
+      setIsEditing(true)
+      toast.success(`Folder "${folderName}" created`)
+    } catch {
+      toast.error('Failed to create folder')
+    }
   }
 
   const deleteNote = async (id, title) => {
     try {
       await api.deleteNote(id)
-      setNotes(prev => prev.filter(x => x.id !== id))
-      if (selected?.id === id) setSelected(null)
+      const remaining = notes.filter(x => x.id !== id)
+      setNotes(remaining)
+      if (selected?.id === id) {
+        setSelected(remaining.length > 0 ? remaining[0] : null)
+      }
       toast.success(`"${title}" deleted`)
-    } catch { toast.error('Failed to delete note') }
-  }
-
-  const startEdit = () => {
-    setEditForm({ title: selected.title, content: selected.content, folder: selected.folder, tags: [...selected.tags] })
-    setEditing(true)
-  }
-
-  const addTag = (tags, setForm) => {
-    if (tagInput.trim() && !tags.includes(tagInput.trim())) {
-      setForm(f => ({...f, tags: [...f.tags, tagInput.trim()]}))
-      setTagInput('')
+    } catch {
+      toast.error('Failed to delete note')
     }
   }
 
-  const previewContent = editing ? editForm.content : selected?.content
+  const handleDeleteFolder = async (folderName) => {
+    const noteCount = notes.filter(n => n.folder === folderName).length
+    const msg = `Are you sure you want to delete the folder "${folderName}" and all ${noteCount} note${noteCount === 1 ? '' : 's'} inside it?`
+    if (!window.confirm(msg)) return
+
+    try {
+      const notesToDelete = notes.filter(n => n.folder === folderName)
+      await Promise.all(notesToDelete.map(n => api.deleteNote(n.id)))
+      
+      const remainingNotes = notes.filter(n => n.folder !== folderName)
+      setNotes(remainingNotes)
+      
+      if (filterFolder === folderName) {
+        setFilterFolder('All')
+      }
+      
+      if (selected?.folder === folderName) {
+        setSelected(remainingNotes.length > 0 ? remainingNotes[0] : null)
+      }
+      
+      toast.success(`Folder "${folderName}" deleted`)
+    } catch {
+      toast.error('Failed to delete folder')
+    }
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Escape' || (e.metaKey && e.key === 'Enter')) {
+      setIsEditing(false)
+    }
+  }
+
+  // Focus textarea when clicking to edit
+  useEffect(() => {
+    if (isEditing) {
+      const textarea = document.getElementById('note-editor-textarea')
+      if (textarea) {
+        textarea.focus()
+        const len = textarea.value.length
+        textarea.setSelectionRange(len, len)
+      }
+    }
+  }, [isEditing])
 
   return (
-    <div className="fade-in flex gap-4" style={{height: 'calc(100vh - 120px)'}}>
-      {/* Left panel */}
-      <div className="w-72 flex flex-col gap-3 flex-shrink-0">
-        {/* Search + New */}
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{color: 'var(--text-muted)'}} />
-            <input className="input pl-8 text-sm" placeholder="Search notes…"
-                   value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <button className="btn btn-primary px-3" onClick={() => setShowNew(true)}>
-            <Plus size={15} />
-          </button>
-        </div>
-
-        {/* Folders */}
-        <div className="glass" style={{padding: '12px'}}>
-          <p className="text-xs font-semibold mb-2" style={{color: 'var(--text-muted)', letterSpacing: '0.08em'}}>FOLDERS</p>
+    <div className="fade-in flex gap-4 w-full h-full relative" style={{height: 'calc(100vh - 120px)'}}>
+      
+      {/* COLUMN 1: Folders Sidebar */}
+      <div 
+        className="w-48 shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full"
+        style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
+      >
+        <div className="flex-1 space-y-4">
           <div className="space-y-0.5">
-            {folders.map(f => (
-              <button key={f} onClick={() => setFilterFolder(f)}
-                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm text-left transition-colors"
-                      style={{
-                        background: filterFolder === f ? 'var(--accent-glow)' : 'transparent',
-                        color: filterFolder === f ? 'var(--accent)' : 'var(--text)',
-                        border: 'none', cursor: 'pointer'
-                      }}>
-                <Folder size={13} />
-                <span className="flex-1">{f}</span>
-                <span className="text-xs" style={{color: 'var(--text-muted)'}}>
-                  {f === 'All' ? notes.length : notes.filter(n => n.folder === f).length}
-                </span>
-              </button>
-            ))}
+            <p className="text-[10px] font-bold tracking-wider uppercase px-2 mb-2 select-none" style={{ color: 'var(--text-muted-2)' }}>Folders</p>
+            {folders.map(f => {
+              const isActive = filterFolder === f
+              const Icon = isActive ? FolderOpen : Folder
+              return (
+                <div 
+                  key={f}
+                  className="w-full flex items-center justify-between rounded-lg group/folder"
+                  style={{
+                    background: isActive ? 'var(--accent-glow)' : 'transparent',
+                  }}
+                >
+                  <button 
+                    onClick={() => { setFilterFolder(f); setFilterTag(''); }}
+                    className="flex-1 flex items-center gap-2 px-2.5 py-1.5 text-xs text-left transition-all duration-150 font-medium"
+                    style={{
+                      color: isActive ? 'var(--text)' : 'var(--text-secondary)',
+                      border: '0',
+                      background: 'none',
+                      cursor: 'pointer'
+                    }}
+                    title={f}
+                  >
+                    {f === 'All' ? <FileText size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} /> : 
+                                   <Icon size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} />}
+                    <span className="flex-1 truncate text-left">{f}</span>
+                  </button>
+                  
+                  {f !== 'All' && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDeleteFolder(f); }}
+                      className="opacity-0 group-hover/folder:opacity-100 focus:opacity-100 transition-opacity p-1 text-muted hover:text-red-500 bg-transparent border-0 cursor-pointer mr-1.5 flex-shrink-0"
+                      title={`Delete Folder "${f}"`}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                  
+                  <span className="text-[10px] font-mono opacity-50 pr-2 select-none group-hover/folder:hidden flex-shrink-0">
+                    {f === 'All' ? notes.length : notes.filter(n => n.folder === f).length}
+                  </span>
+                </div>
+              )
+            })}
           </div>
+
+          {/* Tags sidebar list */}
+          {allTags.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-bold tracking-wider uppercase px-2 select-none" style={{ color: 'var(--text-muted-2)' }}>Tags</p>
+              <div className="flex flex-wrap gap-1 px-2">
+                {allTags.map(t => {
+                  const isActive = filterTag === t
+                  return (
+                    <button 
+                      key={t} 
+                      onClick={() => setFilterTag(isActive ? '' : t)}
+                      className="tag-pill text-[9px] cursor-pointer flex items-center gap-0.5 transition-all hover:-translate-y-0.5"
+                      style={{
+                        background: isActive ? 'var(--accent)' : 'var(--glass)',
+                        color: isActive ? '#fff' : 'var(--text-secondary)',
+                        border: `1px solid ${isActive ? 'var(--accent)' : 'var(--glass-border-subtle)'}`,
+                      }}
+                    >
+                      <Tag size={8} />
+                      <span className="truncate max-w-[80px]">{t}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Tags */}
-        {allTags.length > 0 && (
-          <div className="glass" style={{padding: '12px'}}>
-            <p className="text-xs font-semibold mb-2" style={{color: 'var(--text-muted)', letterSpacing: '0.08em'}}>TAGS</p>
-            <div className="flex flex-wrap gap-1.5">
-              {allTags.map(t => (
-                <button key={t} onClick={() => setFilterTag(filterTag === t ? '' : t)}
-                        className="tag-pill cursor-pointer"
-                        style={filterTag === t ? {background: 'var(--accent)', color: '#fff'} : {}}>
-                  <Tag size={10} /> {t}
-                </button>
-              ))}
+        {/* Create Folder button */}
+        <div className="pt-2 border-t flex-shrink-0" style={{ borderColor: 'var(--glass-border-subtle)' }}>
+          {isCreatingFolder ? (
+            <div className="flex gap-1 items-center px-1">
+              <input 
+                className="input text-[11px] py-1 px-1.5 flex-1" 
+                placeholder="Folder..." 
+                value={newFolderName}
+                onChange={e => setNewFolderName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') handleCreateFolder()
+                  if (e.key === 'Escape') setIsCreatingFolder(false)
+                }}
+                autoFocus
+              />
+              <button 
+                className="icon-btn w-6 h-6 hover:bg-accent-light" 
+                onClick={handleCreateFolder}
+                style={{ border: 0 }}
+              >
+                <Plus size={11} />
+              </button>
+              <button 
+                className="icon-btn w-6 h-6 hover:bg-red-500/10 text-red-500" 
+                onClick={() => setIsCreatingFolder(false)}
+                style={{ border: 0 }}
+              >
+                <X size={11} />
+              </button>
             </div>
-          </div>
-        )}
-
-        {/* Note list */}
-        <div className="flex-1 overflow-y-auto space-y-1.5">
-          {filtered.map(n => (
-            <div key={n.id}
-                 onClick={() => { setSelected(n); setEditing(false) }}
-                 className="p-3 rounded-xl cursor-pointer group transition-all"
-                 style={{
-                   background: selected?.id === n.id ? 'var(--accent-glow)' : 'var(--glass)',
-                   border: `1px solid ${selected?.id === n.id ? 'var(--accent)' : 'var(--glass-border-subtle)'}`,
-                 }}>
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-medium truncate flex-1" style={{color: 'var(--text)'}}>{n.title}</p>
-                <button onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
-                        className="opacity-0 group-hover:opacity-100 flex-shrink-0"
-                        style={{background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444'}}>
-                  <Trash2 size={12} />
-                </button>
-              </div>
-              <p className="text-xs mt-1 truncate" style={{color: 'var(--text-muted)'}}>{n.content?.slice(0,60) || 'No content'}</p>
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="text-xs" style={{color: 'var(--text-muted)'}}>{n.folder}</span>
-                {n.tags.slice(0,2).map(t => (
-                  <span key={t} className="tag-pill" style={{fontSize: '0.6rem', padding: '1px 5px'}}>{t}</span>
-                ))}
-              </div>
-            </div>
-          ))}
-          {filtered.length === 0 && (
-            <div className="text-center py-8 text-sm" style={{color: 'var(--text-muted)'}}>No notes found</div>
+          ) : (
+            <button 
+              onClick={() => setIsCreatingFolder(true)}
+              className="w-full flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] text-left text-accent hover:bg-accent-light transition-colors border-0 cursor-pointer font-bold uppercase tracking-wider"
+            >
+              <Plus size={11} />
+              <span>New Folder</span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Right panel */}
-      <div className="flex-1 card overflow-hidden flex flex-col" style={{padding: 0}}>
-        {showNew ? (
-          <div className="p-6 space-y-3 overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold" style={{fontFamily: 'Syne', color: 'var(--text)'}}>New Note</h3>
-              <button onClick={() => setShowNew(false)} style={{background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)'}}>
-                <X size={16} />
-              </button>
-            </div>
-            <input className="input" placeholder="Title" value={newForm.title}
-                   onChange={e => setNewForm(f => ({...f, title: e.target.value}))}
-                   onKeyDown={e => e.key === 'Enter' && createNote()} />
-            <input className="input" placeholder="Folder" value={newForm.folder}
-                   onChange={e => setNewForm(f => ({...f, folder: e.target.value}))} />
-            <div className="flex gap-2">
-              <input className="input" placeholder="Add tag + Enter" value={tagInput}
-                     onChange={e => setTagInput(e.target.value)}
-                     onKeyDown={e => e.key === 'Enter' && addTag(newForm.tags, setNewForm)} />
-              <button className="btn btn-ghost" onClick={() => addTag(newForm.tags, setNewForm)}>Add</button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {newForm.tags.map(t => (
-                <span key={t} className="tag-pill cursor-pointer"
-                      onClick={() => setNewForm(f => ({...f, tags: f.tags.filter(x => x !== t)}))}>
-                  {t} <X size={9} />
-                </span>
-              ))}
-            </div>
-            <textarea className="input font-mono text-sm" rows={12} placeholder="Write in markdown…"
-                      value={newForm.content}
-                      onChange={e => setNewForm(f => ({...f, content: e.target.value}))}
-                      style={{resize: 'vertical', fontFamily: 'JetBrains Mono, monospace'}} />
-            <div className="flex gap-2">
-              <button className="btn btn-primary" onClick={createNote}>Save Note</button>
-              <button className="btn btn-ghost" onClick={() => setShowNew(false)}>Cancel</button>
-            </div>
+      {/* COLUMN 2: Notes List */}
+      <div 
+        className="w-60 shrink-0 flex flex-col h-full"
+        style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
+      >
+        {/* Search & Compose header */}
+        <div className="flex items-center gap-2 p-2 pb-3 border-b flex-shrink-0" style={{ borderColor: 'var(--glass-border-subtle)' }}>
+          <div className="relative flex-1">
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+            <input 
+              className="input pl-7 text-[11px] py-1.5 w-full rounded-lg" 
+              placeholder="Search..." 
+              value={search} 
+              onChange={e => setSearch(e.target.value)} 
+            />
           </div>
+          <button 
+            className="icon-btn hover:bg-accent-light text-accent" 
+            onClick={createNote}
+            title="New Note"
+            style={{ border: 0 }}
+          >
+            <Edit3 size={15} />
+          </button>
+        </div>
 
-        ) : selected ? (
-          <div className="h-full flex flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b flex-shrink-0"
-                 style={{borderColor: 'var(--glass-border-subtle)'}}>
-              {editing ? (
-                <input className="input text-lg font-bold flex-1 mr-2" value={editForm.title}
-                       onChange={e => setEditForm(f => ({...f, title: e.target.value}))}
-                       style={{fontFamily: 'Syne, sans-serif'}} />
-              ) : (
-                <h3 className="text-lg font-bold truncate" style={{fontFamily: 'Syne, sans-serif', color: 'var(--text)'}}>
-                  {selected.title}
-                </h3>
-              )}
-              <div className="flex gap-1.5 ml-2 flex-shrink-0 items-center">
-                {/* View mode toggle */}
-                {[
-                  { mode: VIEW_MODES.EDIT,    label: 'Edit',    icon: Edit3 },
-                  { mode: VIEW_MODES.SPLIT,   label: 'Split',   icon: Columns },
-                  { mode: VIEW_MODES.PREVIEW, label: 'Preview', icon: Eye },
-                ].map(({ mode, label, icon: Icon }) => (
-                  <button key={mode}
-                    onClick={() => { setViewMode(mode); if (mode !== VIEW_MODES.PREVIEW && !editing) startEdit() }}
-                    className="btn btn-ghost py-1 px-2 text-xs"
-                    title={label}
-                    style={{
-                      opacity: viewMode === mode ? 1 : 0.4,
-                      background: viewMode === mode ? 'var(--accent-light)' : undefined,
-                      color: viewMode === mode ? 'var(--accent)' : undefined,
-                    }}>
-                    <Icon size={12} />
+        {/* Note Rows Feed */}
+        <div className="flex-1 overflow-y-auto divide-y divide-glass-border-subtle scrollbar-hide pr-1">
+          {filtered.map(n => {
+            const isSelected = selected?.id === n.id
+            const noteDate = formatRelativeTime(n.updated_at)
+            const cleanSnippet = (n.content || '').replace(/[#*`>_\-]/g, '').trim().slice(0, 50)
+            
+            return (
+              <div 
+                key={n.id}
+                onClick={() => setSelected(n)}
+                className="p-3.5 cursor-pointer relative group flex flex-col gap-1 transition-colors duration-150"
+                style={{
+                  background: isSelected ? 'var(--accent-glow)' : 'transparent',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span 
+                    className="text-[12px] font-semibold truncate flex-1"
+                    style={{ color: isSelected ? 'var(--text)' : 'var(--text-secondary)' }}
+                  >
+                    {n.title || 'New Note'}
+                  </span>
+                  <button 
+                    onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity duration-150 text-muted hover:text-red-500 bg-transparent border-0 cursor-pointer p-0"
+                    title="Delete Note"
+                  >
+                    <Trash2 size={11} />
                   </button>
-                ))}
-                <div style={{width:'1px', height:'16px', background:'var(--glass-border-subtle)', margin:'0 4px'}} />
-                {editing ? (
-                  <>
-                    <button className="btn btn-primary py-1.5 px-3 text-xs" onClick={saveEdit} disabled={saving}>
-                      <Save size={13} /> {saving ? 'Saving…' : 'Save'}
-                    </button>
-                    <button className="btn btn-ghost py-1.5 px-3 text-xs" onClick={() => setEditing(false)}>
-                      Cancel
-                    </button>
-                  </>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10.5px] overflow-hidden whitespace-nowrap text-ellipsis">
+                  <span className="text-foreground-muted font-medium flex-shrink-0">{noteDate}</span>
+                  <span className="text-muted opacity-80 truncate flex-1">{cleanSnippet || 'No additional text'}</span>
+                </div>
+              </div>
+            )
+          })}
+          {filtered.length === 0 && (
+            <div className="text-center py-12 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              No notes
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* COLUMN 3: Editor Pad Workspace */}
+      <div className="flex-1 flex flex-col h-full bg-[var(--surface)] overflow-hidden rounded-r-2xl">
+        {selected ? (
+          <div className="h-full flex flex-col overflow-hidden">
+            
+            {/* Editor Workspace Header */}
+            <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--glass-border-subtle)' }}>
+              
+              {/* Folder Suggestion Input */}
+              <div className="flex items-center gap-1 text-[11px] text-muted-2">
+                <Folder size={11} className="text-accent" />
+                <input 
+                  list="folder-list-datalist"
+                  value={draft.folder}
+                  onChange={e => handleDraftChange('folder', e.target.value)}
+                  className="bg-transparent border-none outline-none font-medium text-foreground-muted w-24 focus:text-foreground text-[11px]"
+                  placeholder="Folder"
+                />
+                <datalist id="folder-list-datalist">
+                  {folders.filter(f => f !== 'All').map(f => (
+                    <option key={f} value={f} />
+                  ))}
+                </datalist>
+              </div>
+
+              {/* Sync Status Badge */}
+              <div className="text-[10px] text-muted-2 font-mono select-none">
+                {syncStatus === 'saving' && <span className="animate-pulse text-accent">Saving...</span>}
+                {syncStatus === 'saved' && <span className="opacity-50">Saved</span>}
+                {syncStatus === 'error' && <span className="text-red-500">Sync Error</span>}
+              </div>
+
+              {/* View/Edit Mode Buttons */}
+              <div className="flex items-center">
+                {isEditing ? (
+                  <button 
+                    onClick={() => setIsEditing(false)}
+                    className="text-[11px] font-bold text-accent hover:text-accent-hover bg-transparent border-0 cursor-pointer"
+                  >
+                    Done
+                  </button>
                 ) : (
-                  <button className="btn btn-ghost py-1.5 px-3 text-xs" onClick={startEdit}>
-                    <Edit3 size={13} /> Edit
+                  <button 
+                    onClick={() => setIsEditing(true)}
+                    className="text-[11px] font-semibold text-muted hover:text-accent bg-transparent border-0 cursor-pointer"
+                  >
+                    Edit Note
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Meta row */}
-            {editing ? (
-              <div className="px-4 py-2 border-b flex gap-2 flex-wrap flex-shrink-0"
-                   style={{borderColor: 'var(--glass-border-subtle)'}}>
-                <input className="input text-xs w-32" placeholder="Folder" value={editForm.folder}
-                       onChange={e => setEditForm(f => ({...f, folder: e.target.value}))} />
-                <input className="input text-xs flex-1" placeholder="Add tag + Enter" value={tagInput}
-                       onChange={e => setTagInput(e.target.value)}
-                       onKeyDown={e => e.key === 'Enter' && addTag(editForm.tags, setEditForm)} />
-                {editForm.tags?.map(t => (
-                  <span key={t} className="tag-pill cursor-pointer"
-                        onClick={() => setEditForm(f => ({...f, tags: f.tags.filter(x => x !== t)}))}>
-                    {t} <X size={9} />
+            {/* Note Canvas Sheet */}
+            <div className="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-3 scrollbar-hide">
+              {/* Note Title */}
+              <div className="flex items-center gap-2 group/title w-full">
+                <input 
+                  type="text"
+                  className="flex-1 bg-transparent border-none outline-none text-2xl font-bold tracking-tight text-foreground font-sans placeholder-opacity-30 p-0 focus:ring-0"
+                  placeholder="Title"
+                  value={draft.title}
+                  onChange={e => handleDraftChange('title', e.target.value)}
+                  onFocus={() => setIsEditing(true)}
+                />
+                {isEditing && (
+                  <button
+                    onClick={handleAutoTitle}
+                    disabled={isGeneratingTitle}
+                    className="icon-btn w-6 h-6 hover:bg-accent-light text-accent transition-all cursor-pointer p-0 opacity-40 hover:opacity-100"
+                    title="Generate Title with AI"
+                    style={{ border: 0, background: 'none' }}
+                  >
+                    <Sparkles size={12} className={isGeneratingTitle ? "animate-spin text-accent" : ""} />
+                  </button>
+                )}
+              </div>
+
+              {/* Tags inline selector */}
+              <div className="flex flex-wrap items-center gap-1.5 py-1">
+                {draft.tags?.map(t => (
+                  <span 
+                    key={t} 
+                    className="tag-pill text-[9.5px] bg-accent-light text-accent flex items-center gap-0.5 border-0 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
+                    onClick={() => handleDraftChange('tags', draft.tags.filter(x => x !== t))}
+                    title="Remove tag"
+                  >
+                    #{t}
                   </span>
                 ))}
+                <input 
+                  className="bg-transparent border-0 outline-none text-[9.5px] text-muted-2 w-20 py-0.5 pl-1 focus:ring-0" 
+                  placeholder="+ tag..."
+                  value={tagInput}
+                  onChange={e => setTagInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && tagInput.trim()) {
+                      const cleanTag = tagInput.trim()
+                      if (!draft.tags.includes(cleanTag)) {
+                        handleDraftChange('tags', [...draft.tags, cleanTag])
+                      }
+                      setTagInput('')
+                    }
+                  }} 
+                />
+                <button
+                  onClick={handleAutoTag}
+                  disabled={isGeneratingTags}
+                  className="p-1 rounded text-accent hover:bg-accent-light flex items-center justify-center cursor-pointer"
+                  title="Generate tags with AI"
+                  style={{ border: 0, background: 'none' }}
+                >
+                  <Sparkles size={10} className={isGeneratingTags ? "animate-spin" : ""} />
+                </button>
               </div>
-            ) : (
-              <div className="px-4 py-2 border-b flex items-center gap-3 flex-wrap flex-shrink-0"
-                   style={{borderColor: 'var(--glass-border-subtle)'}}>
-                <span className="flex items-center gap-1 text-xs" style={{color: 'var(--text-muted)'}}>
-                  <Folder size={12} /> {selected.folder}
-                </span>
-                {selected.tags.map(t => (
-                  <span key={t} className="tag-pill"><Tag size={9} /> {t}</span>
-                ))}
-                <span className="text-xs ml-auto" style={{color: 'var(--text-muted)'}}>
-                  Updated {new Date(selected.updated_at).toLocaleDateString('en-IN')}
-                </span>
-              </div>
-            )}
 
-            {/* Content — edit / split / preview */}
-            <div style={{display:'flex', flex:1, overflow:'hidden'}}>
-              {/* Editor pane */}
-              {(viewMode === VIEW_MODES.EDIT || viewMode === VIEW_MODES.SPLIT) && (
-                <div style={{flex:1, overflow:'hidden', borderRight: viewMode === VIEW_MODES.SPLIT ? '1px solid var(--glass-border-subtle)' : 'none'}}>
-                  {editing ? (
-                    <textarea
-                      value={editForm.content}
-                      onChange={e => setEditForm(f => ({...f, content: e.target.value}))}
-                      autoFocus
-                      style={{
-                        width:'100%', height:'100%', resize:'none',
-                        border:'none', outline:'none', background:'transparent',
-                        color:'var(--text)', fontFamily:'JetBrains Mono, Menlo, monospace',
-                        fontSize:'0.82rem', lineHeight:1.75, padding:'20px',
-                        boxSizing:'border-box',
-                      }}
-                    />
+              {/* Editor Textarea / Preview toggle */}
+              {isEditing ? (
+                <textarea 
+                  id="note-editor-textarea"
+                  className="w-full flex-1 bg-transparent border-0 resize-none outline-none font-sans text-sm leading-relaxed text-foreground p-0 focus:ring-0 focus:outline-none"
+                  placeholder="Start typing..."
+                  value={draft.content}
+                  onChange={e => handleDraftChange('content', e.target.value)}
+                  onKeyDown={handleKeyDown}
+                />
+              ) : (
+                <div 
+                  onClick={() => setIsEditing(true)}
+                  className="w-full flex-1 md-preview cursor-text min-h-[500px]"
+                >
+                  {draft.content ? (
+                    <ReactMarkdown>{draft.content}</ReactMarkdown>
                   ) : (
-                    <div style={{height:'100%', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:'8px', color:'var(--text-muted)', padding:'20px'}}>
-                      <Edit3 size={20} />
-                      <p style={{fontSize:'0.85rem'}}>Click <strong>Edit</strong> to write</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Preview pane */}
-              {(viewMode === VIEW_MODES.PREVIEW || viewMode === VIEW_MODES.SPLIT) && (
-                <div style={{flex:1, overflowY:'auto', padding:'20px'}}>
-                  {previewContent ? (
-                    <div className="md-preview">
-                      <ReactMarkdown>{previewContent}</ReactMarkdown>
-                    </div>
-                  ) : (
-                    <p style={{color:'var(--text-muted)', fontSize:'0.85rem', fontStyle:'italic'}}>
-                      {editing ? 'Start typing to see the preview…' : 'No content yet.'}
-                    </p>
+                    <p className="text-muted italic text-[11px] select-none opacity-40">Start typing here...</p>
                   )}
                 </div>
               )}
             </div>
-          </div>
+            
+            {/* Note Canvas Footer */}
+            {!isEditing && (
+              <div 
+                className="px-6 py-2 flex items-center gap-1 select-none text-[10px] text-muted-2 flex-shrink-0"
+                style={{ borderTop: '1px solid var(--glass-border-subtle)' }}
+              >
+                <Calendar size={9} />
+                <span>Updated {new Date(selected.updated_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+              </div>
+            )}
 
+          </div>
         ) : (
-          <div className="h-full flex flex-col items-center justify-center gap-3"
-               style={{color: 'var(--text-muted)'}}>
-            <Edit3 size={32} />
-            <p className="font-medium">Select a note or create one</p>
-            <button className="btn btn-primary" onClick={() => setShowNew(true)}>
-              <Plus size={15} /> New Note
+          /* Empty Workspace */
+          <div className="h-full flex flex-col items-center justify-center gap-3 p-8 text-center bg-transparent select-none">
+            <div className="w-12 h-12 rounded-full bg-accent-light flex items-center justify-center text-accent">
+              <Clock size={20} />
+            </div>
+            <div className="max-w-xs">
+              <h3 className="font-bold text-xs text-foreground tracking-tight">No Note Selected</h3>
+              <p className="text-[10px] text-muted-2 mt-1 leading-relaxed">
+                Select a note from the list, or create one instantly to start writing.
+              </p>
+            </div>
+            <button 
+              className="btn btn-secondary py-1.5 px-3 text-[10px] flex items-center gap-1 rounded-lg mt-1" 
+              onClick={createNote}
+            >
+              <Plus size={11} /> Create Note
             </button>
           </div>
         )}
       </div>
 
-      {/* Markdown preview styles */}
+      {/* Custom markdown and paper-like text styling */}
       <style>{`
-        .md-preview { color:var(--text); font-size:0.88rem; line-height:1.8; }
-        .md-preview h1,.md-preview h2,.md-preview h3,.md-preview h4 { font-weight:700; letter-spacing:-0.03em; margin:1.4em 0 0.5em; color:var(--text); }
-        .md-preview h1{font-size:1.5rem} .md-preview h2{font-size:1.2rem} .md-preview h3{font-size:1rem}
-        .md-preview p{margin:0.6em 0}
-        .md-preview ul,.md-preview ol{padding-left:1.5em;margin:0.5em 0}
-        .md-preview li{margin:0.25em 0}
-        .md-preview code{background:var(--accent-light);color:var(--accent);padding:2px 6px;border-radius:5px;font-family:'JetBrains Mono',monospace;font-size:0.82em}
-        .md-preview pre{background:var(--glass);border:1px solid var(--glass-border-subtle);border-radius:10px;padding:14px;overflow-x:auto;margin:1em 0}
-        .md-preview pre code{background:none;color:var(--text);padding:0}
-        .md-preview blockquote{border-left:3px solid var(--accent);padding-left:12px;margin:0.8em 0;color:var(--text-muted);font-style:italic}
-        .md-preview hr{border:none;border-top:1px solid var(--glass-border-subtle);margin:1.5em 0}
-        .md-preview a{color:var(--accent);text-decoration:none} .md-preview a:hover{text-decoration:underline}
-        .md-preview strong{font-weight:700;color:var(--text)}
-        .md-preview table{border-collapse:collapse;width:100%;margin:1em 0}
-        .md-preview th,.md-preview td{border:1px solid var(--glass-border-subtle);padding:7px 12px;text-align:left}
-        .md-preview th{background:var(--glass);font-weight:600}
+        .md-preview { 
+          color: var(--text-secondary); 
+          font-size: 0.84rem; 
+          line-height: 1.8; 
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .md-preview h1, .md-preview h2, .md-preview h3, .md-preview h4 { 
+          font-weight: 700; 
+          letter-spacing: -0.02em; 
+          margin: 1.4em 0 0.5em; 
+          color: var(--text); 
+        }
+        .md-preview h1 { font-size: 1.3rem; border-bottom: 1px solid var(--glass-border-subtle); padding-bottom: 4px; } 
+        .md-preview h2 { font-size: 1.12rem; } 
+        .md-preview h3 { font-size: 0.98rem; }
+        .md-preview p { margin: 0.6em 0; }
+        .md-preview ul, .md-preview ol { padding-left: 1.4em; margin: 0.5em 0; }
+        .md-preview li { margin: 0.2em 0; }
+        .md-preview code { 
+          background: var(--accent-light); 
+          color: var(--accent); 
+          padding: 2px 5px; 
+          border-radius: 4px; 
+          font-family: 'JetBrains Mono', monospace; 
+          font-size: 0.85em; 
+        }
+        .md-preview pre { 
+          background: var(--glass); 
+          border: 1px solid var(--glass-border-subtle); 
+          border-radius: 8px; 
+          padding: 12px; 
+          overflow-x: auto; 
+          margin: 1em 0; 
+        }
+        .md-preview pre code { background: none; color: var(--text); padding: 0; font-size: 0.8em; }
+        .md-preview blockquote { 
+          border-left: 3px solid var(--accent); 
+          padding-left: 10px; 
+          margin: 0.8em 0; 
+          color: var(--text-muted); 
+          font-style: italic; 
+        }
+        .md-preview hr { border: none; border-top: 1px solid var(--glass-border-subtle); margin: 1.5em 0; }
+        .md-preview a { color: var(--accent); text-decoration: none; font-weight: 500; } 
+        .md-preview a:hover { text-decoration: underline; }
+        .md-preview strong { font-weight: 600; color: var(--text); }
+        .md-preview table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+        .md-preview th, .md-preview td { border: 1px solid var(--glass-border-subtle); padding: 6px 10px; text-align: left; }
+        .md-preview th { background: var(--glass); font-weight: 600; }
+        /* Reset focus rings for inputs */
+        input:focus, textarea:focus {
+          box-shadow: none !important;
+          border-color: transparent !important;
+        }
       `}</style>
     </div>
   )

@@ -62,30 +62,30 @@ export default function SearchBar({ onNavigate }) {
     <button
       onClick={() => setOpen(true)}
       title="Search (⌘K)"
-      className="flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-400 hover:text-white px-3 py-1.5 rounded-xl text-sm transition-colors">
+      className="flex items-center gap-2 bg-[var(--glass)] hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] text-foreground-muted hover:text-foreground px-3 py-1.5 rounded-xl text-sm transition-colors backdrop-blur-xl">
       <Search size={14} />
       <span className="hidden sm:inline">Search</span>
-      <kbd className="hidden sm:inline text-xs bg-zinc-900 px-1.5 py-0.5 rounded text-zinc-500">⌘K</kbd>
+      <kbd className="hidden sm:inline text-xs bg-[var(--accent-light)] px-1.5 py-0.5 rounded text-foreground-muted border border-[var(--glass-border-subtle)]">⌘K</kbd>
     </button>
   )
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[100] flex items-start justify-center pt-[15vh] p-4"
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[100] flex items-start justify-center pt-[15vh] p-4"
       onClick={() => setOpen(false)}>
-      <div className="bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden"
+      <div className="glass rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden"
         onClick={e => e.stopPropagation()}>
         {/* Input */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-800">
-          <Search size={18} className="text-zinc-500 flex-shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--glass-border-subtle)]">
+          <Search size={18} className="text-foreground-muted flex-shrink-0" />
           <input
             ref={inputRef}
             value={query}
             onChange={onType}
             placeholder="Search todos, notes, flashcards, journal…"
-            className="flex-1 bg-transparent text-white text-sm placeholder-zinc-500 focus:outline-none"
+            className="flex-1 bg-transparent text-foreground text-sm placeholder:text-foreground-muted focus:outline-none"
           />
-          {loading && <span className="text-zinc-600 text-xs animate-pulse">Searching…</span>}
-          <button onClick={() => setOpen(false)} className="text-zinc-600 hover:text-white transition-colors">
+          {loading && <span className="text-foreground-muted text-xs animate-pulse">Searching...</span>}
+          <button onClick={() => setOpen(false)} className="text-foreground-muted hover:text-foreground transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -93,27 +93,27 @@ export default function SearchBar({ onNavigate }) {
         {/* Results */}
         <div className="max-h-80 overflow-y-auto">
           {results.length === 0 && query.length >= 2 && !loading && (
-            <p className="text-zinc-500 text-sm text-center py-8">No results for "{query}"</p>
+            <p className="text-foreground-muted text-sm text-center py-8">No results for "{query}"</p>
           )}
           {results.length === 0 && query.length < 2 && (
-            <p className="text-zinc-600 text-xs text-center py-8">Type at least 2 characters to search</p>
+            <p className="text-foreground-muted text-xs text-center py-8">Type at least 2 characters to search</p>
           )}
           {results.map((r, i) => {
             const meta = TYPE_META[r.type] || { label: r.type, icon: FileText, color: 'text-zinc-400' }
             const Icon = meta.icon
             return (
               <button key={i} onClick={() => pick(r)}
-                className="w-full flex items-start gap-3 px-4 py-3 hover:bg-zinc-800 transition-colors text-left border-b border-zinc-800/50 last:border-0">
+                className="w-full flex items-start gap-3 px-4 py-3 hover:bg-[var(--accent-light)] transition-colors text-left border-b border-[var(--glass-border-subtle)] last:border-0">
                 <Icon size={16} className={`flex-shrink-0 mt-0.5 ${meta.color}`} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-medium px-1.5 py-0.5 rounded bg-zinc-800 ${meta.color}`}>
+                    <span className={`text-xs font-medium px-1.5 py-0.5 rounded bg-[var(--glass)] ${meta.color}`}>
                       {meta.label}
                     </span>
-                    <p className="text-white text-sm font-medium truncate">{r.title}</p>
+                    <p className="text-foreground text-sm font-medium truncate">{r.title}</p>
                   </div>
                   {r.snippet && (
-                    <p className="text-zinc-500 text-xs mt-0.5 truncate">{r.snippet}</p>
+                    <p className="text-foreground-muted text-xs mt-0.5 truncate">{r.snippet}</p>
                   )}
                 </div>
               </button>
@@ -122,9 +122,9 @@ export default function SearchBar({ onNavigate }) {
         </div>
 
         {results.length > 0 && (
-          <div className="px-4 py-2 border-t border-zinc-800 flex items-center gap-4 text-zinc-600 text-xs">
+          <div className="px-4 py-2 border-t border-[var(--glass-border-subtle)] flex items-center gap-4 text-foreground-muted text-xs">
             <span>{results.length} results</span>
-            <span>Press <kbd className="bg-zinc-800 px-1 rounded">Esc</kbd> to close</span>
+            <span>Press <kbd className="bg-[var(--glass)] px-1 rounded border border-[var(--glass-border-subtle)]">Esc</kbd> to close</span>
           </div>
         )}
       </div>
