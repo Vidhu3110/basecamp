@@ -5,7 +5,7 @@ import {
   LayoutDashboard, CheckSquare, FileText, Code2, BookOpen,
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
-  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen,
+  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat,
 } from 'lucide-react'
 
 const GROUPS = [
@@ -50,8 +50,8 @@ const GROUPS = [
   },
 ]
 
-const THEME_MAP = { auto: Monitor, light: Sun, dark: Moon }
-const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' }
+const THEME_MAP = { auto: Monitor, light: Sun, dark: Moon, cat: Cat }
+const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark', cat: 'Cat Mode 🐈‍⬛' }
 
 export default function Sidebar({ active, setActive, open, setOpen }) {
   const { user, logout } = useAuth()
@@ -100,11 +100,11 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
         <div className={`flex items-center shrink-0 transition-all duration-200 ${collapsed ? 'justify-center py-4' : 'justify-between px-4 py-4'}`}>
           <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
             <div className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center text-[#00111c] shadow-[0_0_26px_rgba(var(--accent-rgb),0.32)]" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }}>
-              <Tent size={16} />
+              {theme === 'cat' ? <Cat size={16} /> : <Tent size={16} />}
             </div>
             {!collapsed && (
               <span className="font-bold text-[0.95rem] text-foreground whitespace-nowrap">
-                Base Camp
+                {theme === 'cat' ? 'Cat Camp 🐾' : 'Base Camp'}
               </span>
             )}
           </div>

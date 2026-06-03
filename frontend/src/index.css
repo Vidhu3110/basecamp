@@ -570,3 +570,113 @@
     text-shadow: 0 1px 2px rgba(0,0,0,0.1);
   }
 }
+
+.black-cat-theme {
+  --bg: #09090c !important;
+  --bg-2: #0f0f14 !important;
+  --surface: rgba(14, 14, 20, 0.8) !important;
+  --card: rgba(16, 16, 24, 0.85) !important;
+  --glass: rgba(12, 12, 18, 0.72) !important;
+  --glass-hover: rgba(24, 24, 34, 0.9) !important;
+  --glass-border: rgba(245, 158, 11, 0.18) !important;
+  --glass-border-subtle: rgba(245, 158, 11, 0.1) !important;
+  --glass-shadow: 0 15px 45px rgba(0, 0, 0, 0.7), 0 0 12px rgba(245, 158, 11, 0.02) !important;
+  --glass-shadow-lg: 0 25px 70px rgba(0, 0, 0, 0.9), 0 0 25px rgba(245, 158, 11, 0.04) !important;
+  --border: rgba(245, 158, 11, 0.15) !important;
+  --border-strong: rgba(245, 158, 11, 0.28) !important;
+  --text: #f8fafc !important;
+  --text-secondary: #e2e8f0 !important;
+  --text-muted: #94a3b8 !important;
+  --text-muted-2: #64748b !important;
+  --accent: #f59e0b !important; /* Amber eye glow */
+  --accent-rgb: 245, 158, 11 !important;
+  --accent-light: rgba(245, 158, 11, 0.09) !important;
+  --accent-glow: rgba(245, 158, 11, 0.16) !important;
+  --accent-hover: #eab308 !important;
+  --accent-2: #d97706 !important;
+  --accent-3: #f59e0b !important;
+}
+
+/* Global button overrides inside black cat theme */
+.black-cat-theme .btn-primary {
+  background: linear-gradient(135deg, #f59e0b, #eab308) !important;
+  color: #0c0c10 !important;
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.28) !important;
+  font-weight: 750 !important;
+  border-color: transparent !important;
+}
+.black-cat-theme .btn-primary:hover {
+  filter: brightness(1.1) saturate(1.1) !important;
+}
+.black-cat-theme .btn-ghost:hover {
+  background: rgba(245, 158, 11, 0.09) !important;
+  color: #f59e0b !important;
+}
+.black-cat-theme .btn-secondary {
+  border-color: rgba(245, 158, 11, 0.22) !important;
+  background: var(--glass) !important;
+  color: var(--text-secondary) !important;
+}
+.black-cat-theme .btn-secondary:hover {
+  background: rgba(245, 158, 11, 0.09) !important;
+  color: #f59e0b !important;
+}
+
+/* Global scrollbar overrides inside black cat theme */
+.black-cat-theme ::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 11, 0.25) !important;
+}
+.black-cat-theme ::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.45) !important;
+}
+
+/* Custom indicator animations and highlights */
+.black-cat-theme .typing-dot {
+  background: #f59e0b !important;
+}
+
+.black-cat-theme .input {
+  background: rgba(12, 12, 16, 0.8) !important;
+  border-color: rgba(245, 158, 11, 0.2) !important;
+  color: #fff !important;
+}
+.black-cat-theme .input:focus {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16) !important;
+}
+
+/* A cute paw print float background overlay */
+.black-cat-theme body::before {
+  background-image:
+    linear-gradient(rgba(245, 158, 11, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245, 158, 11, 0.04) 1px, transparent 1px) !important;
+}
+
+/* Lined headers (e.g. ------- Text -------) */
+.lined-header {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+  white-space: nowrap;
+}
+.lined-header::before,
+.lined-header::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1.5px dashed var(--glass-border);
+}
+.lined-header::before {
+  margin-right: 12px;
+}
+.lined-header::after {
+  margin-left: 12px;
+}
+
+/* Customize for cat theme to use glowing amber dashes */
+.black-cat-theme .lined-header::before,
+.black-cat-theme .lined-header::after {
+  border-bottom: 1.5px dashed rgba(245, 158, 11, 0.35) !important;
+}
+
+

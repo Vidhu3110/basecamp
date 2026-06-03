@@ -19,12 +19,13 @@ export function ThemeProvider({ children }) {
   }, [theme])
 
   function applyTheme(t) {
-    const isDark = t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    const isDark = t === 'dark' || t === 'cat' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
     document.documentElement.classList.toggle('dark', isDark)
+    document.documentElement.classList.toggle('black-cat-theme', t === 'cat')
   }
 
   const toggleTheme = () => {
-    const next = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto'
+    const next = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : theme === 'dark' ? 'cat' : 'auto'
     setTheme(next)
     localStorage.setItem('dashboard_theme', next)
     applyTheme(next)

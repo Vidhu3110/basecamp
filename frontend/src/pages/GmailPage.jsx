@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import ReactMarkdown from 'react-markdown'
+import { useTheme } from '../hooks/useTheme'
 import {
   Mail, RefreshCw, Settings, X, ExternalLink, AlertCircle, CheckCircle,
   LogIn, LogOut, Info, Search, Sparkles, MessageSquare, CheckSquare,
-  FileText, Copy, Clock, ChevronDown
+  FileText, Copy, Clock, ChevronDown, Send, Award, Video, XCircle,
+  ChevronRight, Briefcase, Trash2
 } from 'lucide-react'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -99,6 +100,53 @@ function parseAnalysis(text) {
   }
 }
 
+// Extract company name from email sender domain/subject
+function extractCompany(email) {
+  const from = email.sender || ''
+  const subject = email.subject || ''
+  
+  // 1. Try from domain
+  const domainMatch = from.match(/@([a-zA-Z0-9.\-_]+)/)
+  if (domainMatch) {
+    const domain = domainMatch[1].toLowerCase()
+    const parts = domain.split('.')
+    const main = parts[parts.length - 2]
+    if (main && !['gmail', 'outlook', 'yahoo', 'hotmail', 'protonmail', 'googlemail', 'icloud', 'zoho'].includes(main)) {
+      return main.charAt(0).toUpperCase() + main.slice(1)
+    }
+  }
+  
+  // 2. Try common company names in Subject/From
+  const combined = (from + ' ' + subject).toLowerCase()
+  const companies = ['Google', 'Meta', 'Amazon', 'Microsoft', 'Netflix', 'Apple', 'Uber', 'Lyft', 'Airbnb', 'Stripe', 'Coinbase', 'Adobe', 'Salesforce', 'ByteDance', 'TCS', 'Infosys', 'Wipro', 'Cognizant', 'Accenture', 'Atlassian', 'Intel', 'NVIDIA', 'AMD', 'Oracle']
+  for (const c of companies) {
+    if (combined.includes(c.toLowerCase())) return c
+  }
+  
+  // 3. Fallback: sender name prefix
+  const namePart = from.replace(/<.*>/, '').trim()
+  if (namePart && namePart !== from) {
+    return namePart.split(' ').slice(0, 2).join(' ')
+  }
+  
+  return 'Unknown Co.'
+}
+
+function getComputedStage(list) {
+  let maxPriority = 0
+  list.forEach(e => {
+    let p = 1
+    const t = e.sentiment || 'neutral'
+    if (t === 'rejection' || /rejection|reject|unfortunately/i.test(e.subject)) p = 5
+    else if (/offer/i.test(e.subject)) p = 4
+    else if (e.is_interview || /interview|schedule/i.test(e.subject)) p = 3
+    else if (/assessment|coding|test|hackerrank|hackerearth/i.test(e.subject)) p = 2
+    if (p > maxPriority) maxPriority = p
+  })
+  const stages = { 1: 'Applied', 2: 'Assessment', 3: 'Interviewing', 4: 'Offer', 5: 'Rejected' }
+  return stages[maxPriority] || 'Applied'
+}
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 function SenderAvatar({ name, size = 34 }) {
   const letter = (name || '?')[0].toUpperCase()
@@ -137,6 +185,9 @@ function TypingDots() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function GmailPage() {
   const { toast } = useToast()
+  const { theme } = useTheme()
+  const isCatTheme = theme === 'cat'
+
   const [emails, setEmails]         = useState([])
   const [config, setConfig]         = useState(null)
   const [selected, setSelected]     = useState(null)
@@ -147,8 +198,12 @@ export default function GmailPage() {
   const [draftId, setDraftId]       = useState(clientId)
   const [signedIn, setSignedIn]     = useState(false)
   const [searchQ, setSearchQ]       = useState('')
-  const [activeTab, setActiveTab]   = useState('all')
+  const [activeTab, setActiveTab]   = useState('pipeline') // Pipeline board is default active tab
   const [kwDraft, setKwDraft]       = useState('')    // keyword editor
+  
+  // Manual overrides for company stages
+  const [manualStages, setManualStages] = useState(() => JSON.parse(localStorage.getItem('job_pipeline_overrides') || '{}'))
+
   // Detail panel AI
   const [fullBody, setFullBody]     = useState(null)
   const [bodyLoading, setBodyLoading] = useState(false)
@@ -167,17 +222,16 @@ export default function GmailPage() {
     api.getEmails().then(setEmails)
   }, [])
 
-  // ── Restore token from sessionStorage on mount (survives navigation) ────────
+  // ── Restore token from sessionStorage on mount ─────────────────────────────
   useEffect(() => {
     const saved = sessionStorage.getItem(GMAIL_TOKEN_KEY)
     if (saved && clientId) {
       tokenRef.current = saved
       setSignedIn(true)
     } else if (clientId) {
-      // Try silent sign-in (no popup) — resolves immediately if user already consented
       loadGIS().then(() => requestToken(clientId, '')).then(token => {
         sessionStorage.setItem(GMAIL_TOKEN_KEY, token)
-      }).catch(() => { /* silent fail — user will see Sign In button */ })
+      }).catch(() => {})
     }
   }, []) // eslint-disable-line
 
@@ -204,6 +258,98 @@ export default function GmailPage() {
   }, [emails, activeTab, searchQ])
 
   const unreadCount = useMemo(() => emails.filter(e => e.is_unread).length, [emails])
+
+  // ── Job Hunt Pipeline computation ───────────────────────────────────────────
+  const pipelineData = useMemo(() => {
+    const groups = {}
+    emails.forEach(e => {
+      const company = extractCompany(e)
+      if (!groups[company]) groups[company] = []
+      groups[company].push(e)
+    })
+    
+    const companyCards = Object.entries(groups).map(([company, list]) => {
+      const autoStage = getComputedStage(list)
+      const finalStage = manualStages[company] || autoStage
+      
+      let highestEmail = list[list.length - 1]
+      let maxPriority = 0
+      
+      list.forEach(e => {
+        let p = 1 // default Applied
+        const t = e.sentiment || 'neutral'
+        
+        if (t === 'rejection' || /rejection|reject|unfortunately/i.test(e.subject)) p = 5
+        else if (/offer/i.test(e.subject)) p = 4
+        else if (e.is_interview || /interview|schedule/i.test(e.subject)) p = 3
+        else if (/assessment|coding|test|hackerrank|hackerearth/i.test(e.subject)) p = 2
+        
+        if (p > maxPriority) {
+          maxPriority = p
+          highestEmail = e
+        }
+      })
+      
+      return {
+        company,
+        stage: finalStage,
+        email: highestEmail,
+        allEmails: list
+      }
+    })
+    
+    const columns = {
+      Applied: [],
+      Assessment: [],
+      Interviewing: [],
+      Offer: [],
+      Rejected: []
+    }
+    
+    companyCards.forEach(card => {
+      if (columns[card.stage]) {
+        columns[card.stage].push(card)
+      }
+    })
+    
+    return columns
+  }, [emails, manualStages])
+
+  // Timeline & multi-email handling
+  const selectedCompany = useMemo(() => {
+    if (!selected) return null
+    return extractCompany(selected)
+  }, [selected])
+
+  const companyEmailsList = useMemo(() => {
+    if (!selectedCompany) return []
+    return emails
+      .filter(e => extractCompany(e) === selectedCompany)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  }, [emails, selectedCompany])
+
+  // Drag and drop handlers
+  const handleDragStart = (e, companyName) => {
+    e.dataTransfer.setData('text/plain', companyName)
+    e.dataTransfer.effectAllowed = 'move'
+  }
+
+  const handleDrop = (e, targetStage) => {
+    e.preventDefault()
+    const companyName = e.dataTransfer.getData('text/plain')
+    if (!companyName) return
+    
+    setManualStages(prev => {
+      const next = { ...prev, [companyName]: targetStage }
+      localStorage.setItem('job_pipeline_overrides', JSON.stringify(next))
+      return next
+    })
+    toast.success(`Moved ${companyName} to ${targetStage}`)
+  }
+
+  const handleDragOver = (e) => {
+    e.preventDefault()
+  }
 
   // ── GIS OAuth ────────────────────────────────────────────────────────────────
   const loadGIS = () => new Promise((resolve, reject) => {
@@ -458,7 +604,8 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
     : 'Never synced'
 
   const TABS = [
-    { id:'all',        label:'All',        count: emails.length },
+    { id:'pipeline',   label:'Pipeline 💼', count: Object.values(pipelineData).flat().length },
+    { id:'all',        label:'All Mails',  count: emails.length },
     { id:'unread',     label:'Unread',     count: unreadCount },
     { id:'interview',  label:'Interview',  count: emails.filter(e=>e.is_interview).length },
     { id:'offer',      label:'Offer',      count: emails.filter(e=>/offer/i.test(e.subject)).length },
@@ -467,14 +614,14 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div className="fade-in" style={{display:'flex',flexDirection:'column',height:'calc(100vh - 60px)',overflow:'hidden'}}>
+    <div className={`fade-in`} style={{display:'flex',flexDirection:'column',height:'calc(100vh - 120px)',overflow:'hidden'}}>
 
       {/* ── Top bar ────────────────────────────────────────────────────────── */}
       <div style={{flexShrink:0, padding:'0 0 12px'}}>
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 style={{margin:0,fontFamily:'Syne,sans-serif',fontWeight:700,fontSize:'1.2rem',color:'var(--text)'}}>
-              Interview Emails
+            <h2 style={{margin:0,fontFamily:'Syne,sans-serif',fontWeight:700,fontSize:'1.2rem',color:'var(--text)', display:'flex', alignItems:'center', gap:6}}>
+              Interview Tracker {isCatTheme ? '🐈‍⬛' : '✉️'}
             </h2>
             <p style={{margin:0,fontSize:'0.75rem',color:'var(--text-muted)',display:'flex',alignItems:'center',gap:6,marginTop:2}}>
               <Clock size={12}/>
@@ -517,22 +664,24 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
               <input
                 className="input"
                 style={{paddingLeft:32,fontSize:'0.85rem'}}
-                placeholder="Search subject, sender…"
+                placeholder="Search company, subject, sender…"
                 value={searchQ}
                 onChange={e=>setSearchQ(e.target.value)}
               />
             </div>
-            <div style={{display:'flex',gap:6,overflowX:'auto',paddingBottom:2}}>
+            <div style={{display:'flex',gap:6,overflowX:'auto',paddingBottom:2}} className="scrollbar-hide">
               {TABS.map(tab=>(
                 <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
                   style={{
                     padding:'5px 12px', borderRadius:20, fontSize:'0.78rem', fontWeight:500,
                     border:`1px solid ${activeTab===tab.id?'var(--accent)':'var(--glass-border)'}`,
                     background: activeTab===tab.id?'var(--accent)':'var(--glass)',
-                    color: activeTab===tab.id?'#fff':'var(--text-secondary)',
+                    color: activeTab===tab.id?'var(--bg-2)':'var(--text-secondary)',
                     cursor:'pointer', whiteSpace:'nowrap', transition:'all 0.15s',
                     display:'flex', alignItems:'center', gap:5,
-                  }}>
+                  }}
+                  className={activeTab===tab.id?'text-background':''}
+                >
                   {tab.label}
                   {tab.count > 0 && (
                     <span style={{
@@ -557,88 +706,286 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
         </div>
       )}
 
-      {/* ── Email list + detail ─────────────────────────────────────────────── */}
+      {/* ── Email list / Kanban Board + detail ─────────────────────────────────────────────── */}
       {clientId && (
         <div style={{flex:1,display:'flex',gap:12,overflow:'hidden'}}>
 
-          {/* Email list */}
-          <div style={{flex:1,overflowY:'auto',display:'flex',flexDirection:'column',gap:6}}>
-            {filteredEmails.length === 0 && (
-              <div style={{textAlign:'center',paddingTop:48,color:'var(--text-muted)'}}>
-                <Mail size={32} style={{margin:'0 auto 10px',display:'block'}}/>
-                <p style={{margin:0,fontWeight:500,color:'var(--text)'}}>{emails.length===0?'No emails synced yet':'No emails match'}</p>
-                {emails.length === 0 && (
-                  <button className="btn btn-primary" style={{marginTop:12}} onClick={signedIn?syncGmail:forceSignIn}>
-                    {signedIn?<><RefreshCw size={14}/> Sync now</>:<><LogIn size={14}/> Sign In</>}
-                  </button>
-                )}
-              </div>
-            )}
-            {filteredEmails.map(e => {
-              const isSelected = selected?.id === e.id
-              const sc = { positive:'#34C759', neutral:'var(--text-muted)', rejection:'#FF3B30' }[e.sentiment] || 'var(--text-muted)'
-              return (
-                <div key={e.id} onClick={()=>selectEmail(e)}
-                  style={{
-                    padding:'10px 12px', borderRadius:12, cursor:'pointer',
-                    background: isSelected?'rgba(var(--accent-rgb,0,122,255),0.08)':'var(--glass)',
-                    border:`1px solid ${isSelected?'var(--accent)':'var(--glass-border-subtle)'}`,
-                    transition:'all 0.15s',
-                  }}>
-                  <div style={{display:'flex',alignItems:'flex-start',gap:10}}>
-                    <SenderAvatar name={senderName(e.sender)} size={34}/>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:2}}>
-                        {e.is_unread===1 && (
-                          <span style={{width:7,height:7,borderRadius:'50%',background:'var(--accent)',flexShrink:0,display:'inline-block'}}/>
-                        )}
-                        <p style={{
-                          margin:0,fontSize:'0.83rem',
-                          fontWeight: e.is_unread?700:500,
-                          color:'var(--text)',
-                          overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1,
-                        }}>{e.subject || '(no subject)'}</p>
-                        <span style={{fontSize:'0.7rem',color:'var(--text-muted)',flexShrink:0}}>{relativeTime(e.date)}</span>
+          {/* Pipeline Kanban Board View */}
+          {activeTab === 'pipeline' ? (
+            <div className="flex-1 flex gap-4 overflow-x-auto pb-4 scrollbar-hide h-full">
+              {Object.entries(pipelineData).map(([stage, cards]) => {
+                const colors = {
+                  Applied: { border: '#64748b', text: 'var(--text-muted)', icon: Send },
+                  Assessment: { border: '#f59e0b', text: '#f59e0b', icon: Award },
+                  Interviewing: { border: '#3b82f6', text: '#3b82f6', icon: Video },
+                  Offer: { border: '#10b981', text: '#10b981', icon: CheckCircle },
+                  Rejected: { border: '#ef4444', text: '#ef4444', icon: XCircle }
+                }
+                const colCfg = colors[stage] || colors.Applied
+                const StageIcon = colCfg.icon
+                
+                return (
+                  <div 
+                    key={stage}
+                    onDragOver={handleDragOver}
+                    onDrop={(e) => handleDrop(e, stage)}
+                    className="flex-1 min-w-[240px] max-w-[280px] flex flex-col gap-3 rounded-2xl p-3 h-full transition-all duration-200"
+                    style={{
+                      background: 'var(--glass)',
+                      border: '1px solid var(--glass-border-subtle)',
+                    }}
+                  >
+                    {/* Column Header */}
+                    <div className="flex items-center justify-between pb-2 flex-shrink-0">
+                      <div className="lined-header flex-1 select-none text-[10px] font-bold uppercase tracking-wider text-foreground">
+                        <span className="flex items-center gap-1.5 px-1">
+                          <StageIcon size={12} style={{ color: colCfg.border }} />
+                          {stage}
+                        </span>
                       </div>
-                      <p style={{margin:0,fontSize:'0.75rem',color:'var(--text-secondary)',marginBottom:3}}>
-                        {senderName(e.sender)}
-                      </p>
-                      <div style={{display:'flex',alignItems:'center',gap:6}}>
-                        <p style={{margin:0,fontSize:'0.73rem',color:'var(--text-muted)',flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                          {e.snippet}
+                      <span className="text-[9px] font-mono opacity-50 px-1.5 py-0.5 rounded bg-glass-hover text-foreground ml-1">
+                        {cards.length}
+                      </span>
+                    </div>
+
+                    {/* Cards Feed */}
+                    <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-hide">
+                      {cards.length === 0 ? (
+                        <div className="text-center py-12 text-[10px] text-muted italic select-none">
+                          No jobs here {isCatTheme ? '🐈‍⬛' : ''}
+                        </div>
+                      ) : (
+                        cards.map(card => {
+                          const isSelected = selectedCompany === card.company
+                          return (
+                            <div
+                              key={card.company}
+                              draggable
+                              onDragStart={(e) => handleDragStart(e, card.company)}
+                              onClick={() => selectEmail(card.email)}
+                              className="p-3.5 rounded-xl cursor-pointer transition-all duration-200 border flex flex-col gap-1.5 hover:scale-[1.01] active:opacity-60 bg-[var(--card)]"
+                              style={{
+                                background: isSelected ? 'var(--accent-glow)' : 'var(--glass-hover)',
+                                borderColor: isSelected ? 'var(--accent)' : 'var(--glass-border-subtle)',
+                                boxShadow: isSelected ? 'var(--glass-shadow-lg)' : 'none',
+                                cursor: 'grab',
+                              }}
+                            >
+                              {/* Company Header */}
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] font-bold text-foreground flex items-center gap-1 select-none">
+                                  {isCatTheme ? '🐾' : '💼'} {card.company}
+                                </span>
+                                <span className="w-1.5 h-1.5 rounded-full" style={{ 
+                                  backgroundColor: card.email.sentiment === 'positive' ? '#34C759' : 
+                                                   card.email.sentiment === 'rejection' ? '#FF3B30' : 'var(--text-muted)' 
+                                }} />
+                              </div>
+
+                              {/* Latest subject */}
+                              <p className="text-[10.5px] leading-relaxed text-muted line-clamp-2">
+                                {card.email.subject}
+                              </p>
+
+                              {/* Card Footer */}
+                              <div className="flex items-center justify-between text-[9.5px] text-muted-2 mt-1 font-mono">
+                                <span className="flex items-center gap-1">
+                                  <Clock size={9} />
+                                  {relativeTime(card.email.date)}
+                                </span>
+                                <span className="opacity-50">
+                                  {card.allEmails.length > 1 ? `${card.allEmails.length} mails` : '1 mail'}
+                                </span>
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            /* Email standard list view */
+            <div style={{flex:1,overflowY:'auto',display:'flex',flexDirection:'column',gap:6}} className="scrollbar-hide">
+              {filteredEmails.length === 0 && (
+                <div style={{textAlign:'center',paddingTop:48,color:'var(--text-muted)'}}>
+                  <span className="text-4xl mb-3 block">{isCatTheme ? '🐈‍⬛' : '📬'}</span>
+                  <p style={{margin:0,fontWeight:500,color:'var(--text)'}}>
+                    {isCatTheme ? 'Meow! No job emails found.' : (emails.length===0?'No emails synced yet':'No emails match')}
+                  </p>
+                  {isCatTheme && <p className="text-[10.5px] text-muted mt-1 opacity-70">A black cat crossed your path — expect good news! 🐾</p>}
+                  {emails.length === 0 && (
+                    <button className="btn btn-primary" style={{marginTop:12}} onClick={signedIn?syncGmail:forceSignIn}>
+                      {signedIn?<><RefreshCw size={14}/> Sync now</>:<><LogIn size={14}/> Sign In</>}
+                    </button>
+                  )}
+                </div>
+              )}
+              {filteredEmails.map(e => {
+                const isSelected = selected?.id === e.id
+                const sc = { positive:'#34C759', neutral:'var(--text-muted)', rejection:'#FF3B30' }[e.sentiment] || 'var(--text-muted)'
+                return (
+                  <div key={e.id} onClick={()=>selectEmail(e)}
+                    style={{
+                      padding:'10px 12px', borderRadius:12, cursor:'pointer',
+                      background: isSelected?'rgba(var(--accent-rgb,0,122,255),0.08)':'var(--glass)',
+                      border:`1px solid ${isSelected?'var(--accent)':'var(--glass-border-subtle)'}`,
+                      transition:'all 0.15s',
+                    }}>
+                    <div style={{display:'flex',alignItems:'flex-start',gap:10}}>
+                      <SenderAvatar name={senderName(e.sender)} size={34}/>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:2}}>
+                          {e.is_unread===1 && (
+                            <span className="text-xs shrink-0 select-none mr-0.5">{isCatTheme ? '🐾' : <span style={{width:7,height:7,borderRadius:'50%',background:'var(--accent)',flexShrink:0,display:'inline-block'}}/>}</span>
+                          )}
+                          <p style={{
+                            margin:0,fontSize:'0.83rem',
+                            fontWeight: e.is_unread?700:500,
+                            color:'var(--text)',
+                            overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1,
+                          }}>{e.subject || '(no subject)'}</p>
+                          <span style={{fontSize:'0.7rem',color:'var(--text-muted)',flexShrink:0}}>{relativeTime(e.date)}</span>
+                        </div>
+                        <p style={{margin:0,fontSize:'0.75rem',color:'var(--text-secondary)',marginBottom:3}}>
+                          {senderName(e.sender)}
                         </p>
-                        {e.sentiment && e.sentiment !== 'neutral' && (
-                          <span style={{width:7,height:7,borderRadius:'50%',background:sc,flexShrink:0}}/>
-                        )}
+                        <div style={{display:'flex',alignItems:'center',gap:6}}>
+                          <p style={{margin:0,fontSize:'0.73rem',color:'var(--text-muted)',flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
+                            {e.snippet}
+                          </p>
+                          {e.sentiment && e.sentiment !== 'neutral' && (
+                            <span style={{width:7,height:7,borderRadius:'50%',background:sc,flexShrink:0}}/>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
 
-          {/* Detail panel */}
+          {/* Email detailed workspace panel */}
           {selected && (
             <div style={{
-              width:400, flexShrink:0, overflowY:'auto',
+              width:380, flexShrink:0, overflowY:'auto',
               background:'var(--glass)', backdropFilter:'blur(20px)',
               borderRadius:16, border:'1px solid var(--glass-border)',
               padding:20, display:'flex', flexDirection:'column', gap:16,
-            }}>
-              {/* Header */}
-              <div style={{display:'flex',gap:10,alignItems:'flex-start'}}>
-                <SenderAvatar name={senderName(selected.sender)} size={38}/>
+            }} className="scrollbar-hide">
+              
+              {/* Timeline Header */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, color: 'var(--accent)', fontFamily: 'Syne, sans-serif' }}>
+                    {selectedCompany} Pipeline
+                  </h3>
+                  <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+                    <X size={15} />
+                  </button>
+                </div>
+                
+                {/* Stage selector */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage:</span>
+                  <select
+                    value={manualStages[selectedCompany] || getComputedStage(companyEmailsList)}
+                    onChange={(e) => {
+                      const nextStage = e.target.value
+                      setManualStages(prev => {
+                        const next = { ...prev, [selectedCompany]: nextStage }
+                        localStorage.setItem('job_pipeline_overrides', JSON.stringify(next))
+                        return next
+                      })
+                      toast.success(`Updated ${selectedCompany} to ${nextStage}`)
+                    }}
+                    className="input font-bold"
+                    style={{ padding: '2px 8px', fontSize: '0.72rem', width: 'auto', display: 'inline-block', height: '24px' }}
+                  >
+                    {['Applied', 'Assessment', 'Interviewing', 'Offer', 'Rejected'].map(st => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Email Timeline */}
+              <div style={{ borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 14 }}>
+                <div className="lined-header text-[9px] font-extrabold uppercase tracking-widest text-foreground mb-3">
+                  Timeline ({companyEmailsList.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingLeft: 6, position: 'relative' }}>
+                  <div style={{
+                    position: 'absolute', left: 13, top: 10, bottom: 10, width: 2,
+                    background: 'var(--glass-border-subtle)'
+                  }} />
+                  
+                  {companyEmailsList.map((email) => {
+                    const isCurrent = email.id === selected.id
+                    const dateObj = new Date(email.date)
+                    const dateStr = dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                    
+                    let pointColor = '#64748b' // Applied
+                    if (email.sentiment === 'positive' || /interview|schedule/i.test(email.subject)) pointColor = '#3b82f6'
+                    if (/offer/i.test(email.subject) || email.sentiment === 'positive' && /offer/i.test(email.subject)) pointColor = '#10b981'
+                    if (email.sentiment === 'rejection' || /rejection|reject|unfortunately/i.test(email.subject)) pointColor = '#ef4444'
+                    if (/assessment|coding|test/i.test(email.subject)) pointColor = '#f59e0b'
+
+                    return (
+                      <div key={email.id} 
+                           onClick={() => selectEmail(email)}
+                           style={{
+                             display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer',
+                             opacity: isCurrent ? 1 : 0.6,
+                             transform: isCurrent ? 'scale(1.01)' : 'none',
+                             transition: 'all 0.15s'
+                           }}
+                      >
+                        <div style={{
+                          width: 16, height: 16, borderRadius: '50%', background: isCurrent ? 'var(--accent)' : 'var(--bg)',
+                          border: `2.5px solid ${isCurrent ? 'var(--accent)' : pointColor}`,
+                          zIndex: 2, flexShrink: 0, marginTop: 2,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          boxShadow: isCurrent ? '0 0 8px var(--accent)' : 'none'
+                        }}>
+                          {isCurrent && <span style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--bg-2)' }} />}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <p style={{
+                            margin: 0, fontSize: '0.76rem', fontWeight: isCurrent ? 700 : 500,
+                            color: isCurrent ? 'var(--text)' : 'var(--text-secondary)',
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+                          }}>
+                            {email.subject}
+                          </p>
+                          <p style={{ margin: '1px 0 0', fontSize: '0.65rem', color: 'var(--text-muted)' }}>
+                            {dateStr}
+                          </p>
+                        </div>
+                        {email.is_unread === 1 && (
+                          <span style={{ fontSize: '9px', padding: '1px 4px', borderRadius: 4, background: 'var(--accent)', color: '#0c0c10', fontWeight: 'bold' }}>
+                            {isCatTheme ? '🐾' : 'NEW'}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Active Email Header */}
+              <div style={{display:'flex',gap:10,alignItems:'flex-start', borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 12}}>
+                <SenderAvatar name={senderName(selected.sender)} size={36}/>
                 <div style={{flex:1,minWidth:0}}>
-                  <p style={{margin:0,fontWeight:700,fontSize:'0.9rem',color:'var(--text)',lineHeight:1.3}}>
+                  <p style={{margin:0,fontWeight:700,fontSize:'0.82rem',color:'var(--text)',lineHeight:1.3}}>
                     {selected.subject || '(no subject)'}
                   </p>
-                  <p style={{margin:'3px 0 0',fontSize:'0.76rem',color:'var(--text-muted)'}}>{senderName(selected.sender)}</p>
-                  <p style={{margin:'2px 0 0',fontSize:'0.72rem',color:'var(--text-muted)'}}>{relativeTime(selected.date)}</p>
+                  <p style={{margin:'3px 0 0',fontSize:'0.72rem',color:'var(--text-muted)'}}>{senderName(selected.sender)}</p>
+                  <p style={{margin:'2px 0 0',fontSize:'0.68rem',color:'var(--text-muted)'}}>{relativeTime(selected.date)}</p>
                 </div>
-                <button onClick={()=>setSelected(null)} style={{background:'none',border:'none',cursor:'pointer',color:'var(--text-muted)',padding:2,flexShrink:0}}>
-                  <X size={14}/>
-                </button>
               </div>
 
               {/* Analysis badges */}
@@ -671,25 +1018,26 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
                     <button
                       onClick={()=>streamAI('summary', selected, fullBody||selected.snippet)}
                       style={{fontSize:'0.7rem',padding:'3px 8px',borderRadius:8,background:aiMode==='summary'&&!aiLoading?'var(--accent)':'var(--glass)',
-                        color:aiMode==='summary'&&!aiLoading?'#fff':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
+                        color:aiMode==='summary'&&!aiLoading?'var(--bg-2)':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
+                      className={aiMode==='summary'&&!aiLoading?'text-background':''}
                     >Summary</button>
                     <button
                       onClick={()=>streamAI('reply', selected, fullBody||selected.snippet)}
                       style={{fontSize:'0.7rem',padding:'3px 8px',borderRadius:8,background:aiMode==='reply'&&!aiLoading?'var(--accent)':'var(--glass)',
-                        color:aiMode==='reply'&&!aiLoading?'#fff':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
-                    >Draft Reply</button>
+                        color:aiMode==='reply'&&!aiLoading?'var(--bg-2)':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
+                      className={aiMode==='reply'&&!aiLoading?'text-background':''}
+                    >Reply</button>
                   </div>
                 </div>
                 <div style={{fontSize:'0.82rem',lineHeight:1.65,color:'var(--text)',minHeight:40}}>
                   {aiText ? (
                     aiMode === 'summary' ? (
-                      // Show structured summary if parsed, else raw
                       analysis?.summary ? (
                         <div style={{display:'flex',flexDirection:'column',gap:8}}>
                           <p style={{margin:0,color:'var(--text)'}}>{analysis.summary}</p>
                           {analysis.action && analysis.action.toLowerCase()!=='none required' && (
                             <div style={{padding:'8px 10px',borderRadius:8,background:'rgba(255,149,0,0.08)',border:'1px solid rgba(255,149,0,0.2)'}}>
-                              <span style={{fontSize:'0.72rem',fontWeight:600,color:'#FF9500'}}>ACTION NEEDED: </span>
+                              <span style={{fontSize:'0.72rem',fontWeight:600,color:'#FF9500'}}>ACTION: </span>
                               <span style={{fontSize:'0.78rem',color:'var(--text)'}}>{analysis.action}</span>
                             </div>
                           )}
@@ -710,37 +1058,39 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
                   ) : aiLoading ? (
                     <span style={{color:'var(--text-muted)'}}>Analyzing…</span>
                   ) : (
-                    <span style={{color:'var(--text-muted)'}}>Click Summary or Draft Reply above</span>
+                    <span style={{color:'var(--text-muted)'}}>Click Summary or Reply above</span>
                   )}
                 </div>
               </div>
 
               {/* Action buttons */}
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.8rem'}} onClick={addToTasks}>
-                  <CheckSquare size={14}/> Add to Tasks
+                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={addToTasks}>
+                  <CheckSquare size={13}/> Add to Tasks
                 </button>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.8rem'}} onClick={saveAsNote}>
-                  <FileText size={14}/> Save as Note
+                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={saveAsNote}>
+                  <FileText size={13}/> Save as Note
                 </button>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.8rem'}} onClick={openReply}>
-                  <MessageSquare size={14}/> Reply in Gmail
+                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={openReply}>
+                  <MessageSquare size={13}/> Reply in Gmail
                 </button>
                 <a href={`https://mail.google.com/mail/u/0/#inbox/${selected.id}`}
                    target="_blank" rel="noopener noreferrer"
-                   className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.8rem'}}>
-                  <ExternalLink size={14}/> Open Gmail
+                   className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem',display:'inline-flex',alignItems:'center'}}>
+                  <ExternalLink size={13}/> Open Gmail
                 </a>
               </div>
 
               {/* Email body */}
               <div>
-                <p style={{margin:'0 0 8px',fontSize:'0.72rem',fontWeight:600,color:'var(--text-muted)',textTransform:'uppercase',letterSpacing:'0.06em'}}>Message</p>
+                <div className="lined-header text-[9px] font-extrabold uppercase tracking-widest text-foreground mb-3">
+                  Message Body
+                </div>
                 <div style={{
                   background:'var(--bg)',borderRadius:10,padding:14,
                   fontSize:'0.82rem',lineHeight:1.7,color:'var(--text)',
                   border:'1px solid var(--glass-border-subtle)',
-                  maxHeight:220,overflowY:'auto',
+                  maxHeight:200,overflowY:'auto',
                 }}>
                   {bodyLoading
                     ? <span style={{color:'var(--text-muted)'}}>Loading full message…</span>
