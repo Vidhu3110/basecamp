@@ -116,6 +116,7 @@ export default function DrawingPage() {
   const [excalidrawAPI, setExcalidrawAPI] = useState(null)
   const lastSavedElementsRef = useRef(null)
   const prevAppStateRef = useRef(null)
+  const currentFilesRef = useRef({})
   const currentElementsRef = useRef([])
   const currentAppStateRef = useRef({})
   const saveTimeoutRef = useRef(null)
@@ -138,9 +139,39 @@ export default function DrawingPage() {
     }
   }, [toast])
 
+  // Open existing drawing workspace
+  const openDrawingWorkspace = useCallback(async (doc) => {
+    try {
+      setLoading(true)
+      const full = await api.getDrawing(doc.id)
+      setWorkspaceTitle(full.title)
+      setSaveStatus('Saved')
+      setActiveDrawing(full)
+      lastSavedElementsRef.current = null
+      prevAppStateRef.current = null
+      currentFilesRef.current = {}
+      currentElementsRef.current = []
+      currentAppStateRef.current = {}
+      setIsWorkspace(true)
+    } catch (err) {
+      toast.error('Could not fetch drawing board contents')
+    } finally {
+      setLoading(false)
+    }
+  }, [toast])
+
   useEffect(() => {
     fetchDrawings()
   }, [fetchDrawings])
+
+  // Auto-open drawings passed in from HLD embeds
+  useEffect(() => {
+    const pending = localStorage.getItem('dashboard_pending_item_select')
+    if (pending) {
+      localStorage.removeItem('dashboard_pending_item_select')
+      openDrawingWorkspace({ id: pending })
+    }
+  }, [openDrawingWorkspace])
 
   // Trigger window resize event after workspace transition / pageEnter animation finishes
   // to ensure Excalidraw measures its layout bounding boxes with 100% correct mouse coordinate alignments
@@ -172,12 +203,14 @@ export default function DrawingPage() {
       try {
         const elements = currentElementsRef.current
         const appState = currentAppStateRef.current
+        const files = currentFilesRef.current
         const contentObj = {
           elements: elements.filter(el => !el.isDeleted),
           appState: {
             viewBackgroundColor: appState.viewBackgroundColor,
             gridSize: appState.gridSize,
-          }
+          },
+          files: files,
         }
 
         await api.updateDrawing(activeDrawing.id, {
@@ -194,8 +227,9 @@ export default function DrawingPage() {
   }, [activeDrawing])
 
   // Canvas change handler
-  const handleCanvasChange = (elements, appState) => {
+  const handleCanvasChange = (elements, appState, files) => {
     currentElementsRef.current = elements
+    currentFilesRef.current = files
     currentAppStateRef.current = appState
 
     if (lastSavedElementsRef.current === null) {
@@ -234,7 +268,7 @@ export default function DrawingPage() {
       const doc = await api.createDrawing({
         title: newTitle.trim(),
         category: 'General',
-        content: ''
+        content: '{"elements":[],"appState":{},"files":{}}'
       })
       toast.success('Drawing created!')
       setShowCreateModal(false)
@@ -246,6 +280,7 @@ export default function DrawingPage() {
       setActiveDrawing(doc)
       lastSavedElementsRef.current = null
       prevAppStateRef.current = null
+      currentFilesRef.current = {}
       currentElementsRef.current = []
       currentAppStateRef.current = {}
       setIsWorkspace(true)
@@ -254,25 +289,7 @@ export default function DrawingPage() {
     }
   }
 
-  // Open existing drawing workspace
-  const openDrawingWorkspace = async (doc) => {
-    try {
-      setLoading(true)
-      const full = await api.getDrawing(doc.id)
-      setWorkspaceTitle(full.title)
-      setSaveStatus('Saved')
-      setActiveDrawing(full)
-      lastSavedElementsRef.current = null
-      prevAppStateRef.current = null
-      currentElementsRef.current = []
-      currentAppStateRef.current = {}
-      setIsWorkspace(true)
-    } catch (err) {
-      toast.error('Could not fetch drawing board contents')
-    } finally {
-      setLoading(false)
-    }
-  }
+
 
   // Close workspace and save unsaved changes synchronously
   const closeWorkspace = async () => {
@@ -285,12 +302,14 @@ export default function DrawingPage() {
       try {
         const elements = currentElementsRef.current
         const appState = currentAppStateRef.current
+        const files = currentFilesRef.current
         const contentObj = {
           elements: elements.filter(el => !el.isDeleted),
           appState: {
             viewBackgroundColor: appState.viewBackgroundColor,
             gridSize: appState.gridSize,
-          }
+          },
+          files: files,
         }
         await api.updateDrawing(activeDrawing.id, {
           title: workspaceTitle.trim() || 'Untitled Board',
@@ -357,12 +376,14 @@ export default function DrawingPage() {
   const handleExportExcalidraw = () => {
     if (!activeDrawing) return
     const elements = currentElementsRef.current
+    const files = currentFilesRef.current
     const appState = currentAppStateRef.current
 
     const exportData = {
       type: "excalidraw",
       version: 2,
       source: window.location.origin,
+      files: files,
       elements: elements.filter(el => !el.isDeleted),
       appState: {
         viewBackgroundColor: appState.viewBackgroundColor || "#ffffff",
@@ -403,8 +424,9 @@ export default function DrawingPage() {
           elements,
           appState: {
             viewBackgroundColor: data.appState?.viewBackgroundColor || "#ffffff",
-            gridSize: data.appState?.gridSize || null
-          }
+            gridSize: data.appState?.gridSize || null,
+          },
+          files: data.files || {},
         }
 
         const doc = await api.createDrawing({
@@ -448,7 +470,8 @@ export default function DrawingPage() {
             elements,
             appState: {
               viewBackgroundColor: data.appState?.viewBackgroundColor || "#ffffff",
-              gridSize: data.appState?.gridSize || null
+              gridSize: data.appState?.gridSize || null,
+              ...data.files && { files: data.files },
             }
           })
           setSaveStatus('Unsaved changes')
@@ -466,6 +489,7 @@ export default function DrawingPage() {
   // Parse active drawing content
   let initialElements = []
   let initialAppState = {}
+  let initialFiles = {}
   if (activeDrawing?.content) {
     try {
       const parsed = JSON.parse(activeDrawing.content)
@@ -477,6 +501,9 @@ export default function DrawingPage() {
         }
         if (parsed.appState) {
           initialAppState = parsed.appState
+        }
+        if (parsed.files) {
+          initialFiles = parsed.files
         }
       }
     } catch (e) {
@@ -577,6 +604,7 @@ export default function DrawingPage() {
             initialData={{
               elements: initialElements,
               appState: initialAppState,
+              files: initialFiles,
             }}
             onChange={handleCanvasChange}
             theme={excalidrawTheme}

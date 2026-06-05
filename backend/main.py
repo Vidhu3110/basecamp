@@ -72,14 +72,14 @@ _PROVIDERS = {
     "openrouter": {
         "base":  "https://openrouter.ai/api/v1/chat/completions",
         "key":   lambda: os.getenv("OPENROUTER_API_KEY", ""),
-        "model": os.getenv("AI_MODEL", "meta-llama/llama-3.1-8b-instruct:free"),
+        "model": os.getenv("AI_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
         "env":   "OPENROUTER_API_KEY",
     },
     # DeepSeek R1/V3 via OpenRouter — completely free, no credit card
     "deepseek": {
         "base":  "https://openrouter.ai/api/v1/chat/completions",
         "key":   lambda: os.getenv("OPENROUTER_API_KEY", ""),
-        "model": os.getenv("AI_MODEL", "deepseek/deepseek-r1:free"),
+        "model": os.getenv("AI_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
         "env":   "OPENROUTER_API_KEY",
     },
     # DeepSeek native API — has free credits on signup
@@ -112,12 +112,12 @@ AI_MODEL_CATALOG = {
         {"id": "meta-llama/llama-4-scout-17b-16e-instruct", "label": "Llama 4 Scout 17B (Groq)", "tool_support": True},
     ],
     "openrouter": [
-        {"id": "meta-llama/llama-3.1-8b-instruct:free", "label": "Llama 3.1 8B Instruct (Free)", "tool_support": True},
-        {"id": "qwen/qwen3-14b:free", "label": "Qwen3 14B (Free)", "tool_support": True},
+        {"id": "meta-llama/llama-3.3-70b-instruct:free", "label": "Llama 3.3 70B Instruct (Free)", "tool_support": True},
+        {"id": "meta-llama/llama-3.2-3b-instruct:free", "label": "Llama 3.2 3B Instruct (Free)", "tool_support": True},
+        {"id": "qwen/qwen3-coder:free", "label": "Qwen3 Coder (Free)", "tool_support": True},
     ],
     "deepseek": [
-        {"id": "deepseek/deepseek-r1:free", "label": "DeepSeek R1 (Free)", "tool_support": True},
-        {"id": "deepseek/deepseek-chat-v3-0324:free", "label": "DeepSeek V3 (Free)", "tool_support": True},
+        {"id": "meta-llama/llama-3.3-70b-instruct:free", "label": "Llama 3.3 70B Instruct (Free) [DeepSeek Alt]", "tool_support": True},
     ],
     "deepseek-native": [
         {"id": "deepseek-chat", "label": "DeepSeek Chat", "tool_support": True},
@@ -316,7 +316,6 @@ def init_db():
             github TEXT DEFAULT '',
             linkedin TEXT DEFAULT '',
             website TEXT DEFAULT '',
-            vault_pin TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now'))
         );
         CREATE TABLE IF NOT EXISTS sessions (
@@ -408,6 +407,17 @@ def init_db():
             date TEXT NOT NULL,
             UNIQUE(habit_id, date)
         );
+        CREATE TABLE IF NOT EXISTS goals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            target REAL DEFAULT 100,
+            current REAL DEFAULT 0,
+            unit TEXT DEFAULT '',
+            deadline TEXT DEFAULT '',
+            color TEXT DEFAULT '#8b5cf6',
+            created_at TEXT DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS journal_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -460,6 +470,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_bookmarks_user    ON bookmarks(user_id);
         CREATE INDEX IF NOT EXISTS idx_habits_user       ON habits(user_id);
         CREATE INDEX IF NOT EXISTS idx_habit_logs        ON habit_logs(habit_id, user_id, date);
+        CREATE INDEX IF NOT EXISTS idx_goals_user        ON goals(user_id);
         CREATE INDEX IF NOT EXISTS idx_journal_user      ON journal_entries(user_id, date);
         CREATE INDEX IF NOT EXISTS idx_flashcards_user   ON flashcards(user_id, ease);
         CREATE INDEX IF NOT EXISTS idx_prep_user         ON prep_checklist(user_id);
@@ -478,17 +489,6 @@ def init_db():
             uploaded_at   TEXT DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id);
-        -- ── Drawings ───────────────────────────────────────────────────────
-        CREATE TABLE IF NOT EXISTS drawings (
-            id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id       INTEGER NOT NULL,
-            title         TEXT NOT NULL,
-            content       TEXT DEFAULT '',
-            category      TEXT DEFAULT 'General',
-            created_at    TEXT DEFAULT (datetime('now')),
-            updated_at    TEXT DEFAULT (datetime('now'))
-        );
-        CREATE INDEX IF NOT EXISTS idx_drawings_user ON drawings(user_id);
         -- ── Timetable / Day Scheduler ───────────────────────────────────────
         CREATE TABLE IF NOT EXISTS timetable_events (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -504,6 +504,17 @@ def init_db():
             specific_date TEXT DEFAULT '',
             created_at    TEXT DEFAULT (datetime('now'))
         );
+        -- ── Drawings (Excalidraw) ───────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS drawings (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL,
+            title         TEXT NOT NULL,
+            category      TEXT DEFAULT 'General',
+            content       TEXT DEFAULT '',
+            created_at    TEXT DEFAULT (datetime('now')),
+            updated_at    TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_drawings_user ON drawings(user_id);
         CREATE INDEX IF NOT EXISTS idx_timetable_user ON timetable_events(user_id, day_of_week);
     """)
     # FTS5 virtual table must be created separately (not inside executescript)
@@ -525,13 +536,12 @@ def migrate_db():
         ("github",       "TEXT DEFAULT ''"),
         ("linkedin",     "TEXT DEFAULT ''"),
         ("website",      "TEXT DEFAULT ''"),
-        ("vault_pin",    "TEXT DEFAULT ''"),
     ]
     for col, typedef in migrations:
         if col not in existing:
             conn.execute(f"ALTER TABLE users ADD COLUMN {col} {typedef}")
             
-    # Migrate code_files to add category if not present
+    # Migration for code_files category column
     existing_code = {row[1] for row in conn.execute("PRAGMA table_info(code_files)").fetchall()}
     if "category" not in existing_code:
         conn.execute("ALTER TABLE code_files ADD COLUMN category TEXT DEFAULT 'General'")
@@ -840,87 +850,6 @@ def get_lc(uid: int = Depends(verify_token)):
         result.append(d)
     return result
 
-@app.delete("/api/leetcode/{lc_id}", status_code=204)
-def delete_lc(lc_id: int, uid: int = Depends(verify_token)):
-    conn = get_db()
-    conn.execute("DELETE FROM leetcode WHERE id=? AND user_id=?", (lc_id, uid))
-    conn.commit()
-    conn.close()
-
-@app.post("/api/leetcode/auto-organize")
-async def auto_organize_leetcode(uid: int = Depends(verify_token)):
-    conn = get_db()
-    rows = conn.execute("SELECT id, title FROM leetcode WHERE user_id=?", (uid,)).fetchall()
-    if not rows:
-        conn.close()
-        return {"message": "No problems to organize"}
-
-    problems = [{"id": str(r["id"]), "title": r["title"]} for r in rows]
-
-    system_prompt = (
-        "You are an expert algorithm classifier. You will receive a JSON list of LeetCode problems. "
-        "Your task is to infer the core algorithmic topic or data structure for each problem (e.g., 'Dynamic Programming', 'Sliding Window', 'Two Pointers', 'Graph', 'Trees', 'Backtracking', etc.). "
-        "Return ONLY a JSON dictionary where keys are the exact problem IDs (as strings) and values are a list containing up to 3 string tags. "
-        "Do not include markdown blocks or any other text. Output strict JSON only."
-    )
-
-    _, ai_url, api_key, ai_model, env_name = _resolve_ai_cfg()
-    if not api_key and env_name:
-        conn.close()
-        raise HTTPException(status_code=503, detail=f"{env_name} not configured")
-
-    payload = {
-        "model": ai_model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(problems)}
-        ],
-        "temperature": 0.1,
-    }
-
-    try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                ai_url,
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json=payload,
-                timeout=60.0
-            )
-
-        if resp.status_code != 200:
-            detail = resp.json().get("error", {}).get("message", "AI API error")
-            conn.close()
-            raise HTTPException(status_code=502, detail=detail)
-
-        data = resp.json()
-        resp_text = data["choices"][0]["message"]["content"].strip()
-        if resp_text.startswith("```json"):
-            resp_text = resp_text[7:]
-        elif resp_text.startswith("```"):
-            resp_text = resp_text[3:]
-        if resp_text.endswith("```"):
-            resp_text = resp_text[:-3]
-
-        mapping = json.loads(resp_text.strip())
-
-        for p_id, tags in mapping.items():
-            if isinstance(tags, list):
-                tags = tags[:3]
-                conn.execute(
-                    "UPDATE leetcode SET tags=? WHERE id=? AND user_id=?",
-                    (json.dumps(tags), int(p_id), uid)
-                )
-        conn.commit()
-    except Exception as e:
-        conn.close()
-        print("Error auto-organizing leetcode:", e)
-        if isinstance(e, HTTPException):
-            raise e
-        raise HTTPException(status_code=500, detail="Failed to organize with AI")
-
-    conn.close()
-    return {"message": "Auto-organized"}
-
 @app.post("/api/leetcode")
 def create_lc(lc: LCCreate, uid: int = Depends(verify_token)):
     conn = get_db()
@@ -1119,16 +1048,7 @@ def get_stats(uid: int = Depends(verify_token)):
     conn = get_db()
     todos = conn.execute("SELECT status, COUNT(*) as cnt FROM todos WHERE user_id=? GROUP BY status", (uid,)).fetchall()
     lc = conn.execute("SELECT status, COUNT(*) as cnt FROM leetcode WHERE user_id=? GROUP BY status", (uid,)).fetchall()
-    notes_count = conn.execute("""
-        SELECT COUNT(*) as cnt FROM notes 
-        WHERE user_id=? 
-          AND UPPER(folder) NOT IN ('HLD', 'LLD', 'SYSTEM DESIGN')
-          AND NOT (
-            tags LIKE '%"hld"%' 
-            OR tags LIKE '%"lld"%' 
-            OR tags LIKE '%"system design"%'
-          )
-    """, (uid,)).fetchone()
+    notes_count = conn.execute("SELECT COUNT(*) as cnt FROM notes WHERE user_id=?", (uid,)).fetchone()
     bookmarks_count = conn.execute("SELECT COUNT(*) as cnt FROM bookmarks WHERE user_id=?", (uid,)).fetchone()
     emails_count = conn.execute("SELECT COUNT(*) as cnt FROM email_cache WHERE user_id=? AND is_interview=1", (uid,)).fetchone()
     conn.close()
@@ -1169,7 +1089,7 @@ def create_code_file(body: CodeFileCreate, uid: int = Depends(verify_token)):
     conn = get_db()
     cur = conn.execute(
         "INSERT INTO code_files (user_id, name, language, content, category) VALUES (?,?,?,?,?)",
-        (uid, body.name, body.language, body.content, body.category)
+        (uid, body.name, body.language, body.content, body.category or "General")
     )
     conn.commit()
     row = conn.execute("SELECT * FROM code_files WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1212,113 +1132,169 @@ def delete_code_file(file_id: int, uid: int = Depends(verify_token)):
     conn.commit()
     conn.close()
 
+class OrganizeRequest(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
 @app.post("/api/code/auto-organize")
-async def auto_organize_code_files(uid: int = Depends(verify_token)):
+async def auto_organize_code_files(body: Optional[OrganizeRequest] = None, uid: int = Depends(verify_token)):
     conn = get_db()
-    files = conn.execute(
-        "SELECT id, name, language, content FROM code_files WHERE user_id=?",
-        (uid,)
-    ).fetchall()
-    
-    if not files:
+    all_files = conn.execute("SELECT id, name, language, content FROM code_files WHERE user_id=?", (uid,)).fetchall()
+    if not all_files:
         conn.close()
         return []
-    
-    # Resolve AI config
-    provider, ai_url, api_key, ai_model, env_name = _resolve_ai_cfg()
+
+    provider = body.provider if body else None
+    model = body.model if body else None
+    _, ai_url, api_key, ai_model, env_name = _resolve_ai_cfg(provider, model)
     if not api_key:
-        conn.close()
-        raise HTTPException(status_code=503, detail="AI Provider is not configured. Please set AI_PROVIDER and API keys in your .env file.")
-    
-    # Build prompt with first 800 chars of each file
-    prompt_files = []
-    for f in files:
-        snippet = (f["content"] or "")[:800]
-        prompt_files.append({
-            "id": f["id"],
-            "name": f["name"],
-            "language": f["language"],
-            "snippet": snippet
-        })
-    
+        raise HTTPException(503, f"AI not configured — set {env_name}")
+
+    CATEGORIES = [
+        "Arrays & Hashing", "Two Pointers", "Sliding Window", "Stack & Queue",
+        "Linked Lists", "Trees & Binary Trees", "Tries", "Heaps & Priority Queues",
+        "Recursion & Backtracking", "Graphs", "Dynamic Programming", "Greedy Algorithms",
+        "Bit Manipulation", "Math & Geometry", "Sorting & Searching", "Concurrency & Multithreading",
+        "Web Development", "Database & SQL", "Scripts & Utilities", "General"
+    ]
     system_prompt = (
-        "You are an AI code organizer. Categorize the user's code files into high-quality, relevant topic names "
-        "(e.g., 'LeetCode Solutions', 'Concurrency & Multithreading', 'Algorithms', 'Data Structures', 'Backend Development', 'Frontend Development', 'General Scripts', etc.). "
-        "Choose category names that are short (1-4 words) and descriptive. "
-        "Return ONLY a flat JSON object where the keys are file IDs (as strings) and the values are their assigned category names. "
-        "Do not include markdown code block formatting (like ```json). Respond with pure raw JSON text."
+        "You are a code classification assistant. For each code file, based on its name, language, and content, "
+        "determine the most appropriate category from this list: " + ", ".join(CATEGORIES) + ". "
+        "Respond ONLY with a JSON object where keys are file IDs (as strings) and values are the category strings."
     )
-    
-    user_prompt = f"Categorize these files:\n{json.dumps(prompt_files)}"
-    
+
+    file_descriptions = []
+    for f in all_files:
+        content_snippet = (f["content"] or "")[:400]
+        file_descriptions.append(f"ID: {f['id']}\nName: {f['name']}\nLanguage: {f['language']}\nContent Preview: {content_snippet}")
+
     payload = {
         "model": ai_model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        "max_tokens": 1024,
-        "temperature": 0.3,
+        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": "\n---\n".join(file_descriptions)}],
+        "response_format": {"type": "json_object"}, "temperature": 0.1,
     }
-    
+
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(ai_url, headers={"Authorization": f"Bearer {api_key}"}, json=payload, timeout=60.0)
+
+    if resp.status_code != 200:
+        raise HTTPException(502, "AI API error")
+
     try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                ai_url,
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json=payload,
-                timeout=60.0
-            )
-        
-        if resp.status_code != 200:
-            detail = resp.json().get("error", {}).get("message", "AI API error")
-            raise HTTPException(status_code=502, detail=f"AI API returned error: {detail}")
-            
-        data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
-        
-        if content.startswith("```"):
-            content = content.replace("```json", "").replace("```", "").strip()
-            
-        mapping = json.loads(content)
-        
-        for fid_str, category in mapping.items():
-            try:
-                fid = int(fid_str)
-                conn.execute(
-                    "UPDATE code_files SET category=?, updated_at=datetime('now') WHERE id=? AND user_id=?",
-                    (str(category).strip(), fid, uid)
-                )
-            except ValueError:
-                continue
+        categories = json.loads(resp.json()["choices"][0]["message"]["content"])
+        for file_id, category in categories.items():
+            if category in CATEGORIES:
+                conn.execute("UPDATE code_files SET category=? WHERE id=? AND user_id=?", (category, int(file_id), uid))
         conn.commit()
-    except json.JSONDecodeError:
-        conn.close()
-        raise HTTPException(status_code=502, detail="AI returned invalid JSON mapping.")
     except Exception as e:
+        raise HTTPException(500, f"AI returned invalid data: {e}")
+    finally:
         conn.close()
-        raise HTTPException(status_code=500, detail=f"Failed to auto-organize: {str(e)}")
+
+    return list_code_files(uid)
+
+@app.post("/api/code/sync-leetcode")
+async def sync_leetcode_problems(body: Optional[OrganizeRequest] = None, uid: int = Depends(verify_token)):
+    conn = get_db()
+    # 1. Fetch solved LeetCode records
+    solved = conn.execute("SELECT title, notes, tags FROM leetcode WHERE user_id=? AND status='solved'", (uid,)).fetchall()
+    if not solved:
+        conn.close()
+        return list_code_files(uid)
+    
+    # 2. Fetch existing files
+    existing_files = {row["name"] for row in conn.execute("SELECT name FROM code_files WHERE user_id=?", (uid,)).fetchall()}
+    
+    new_files_added = False
+    for p in solved:
+        title = p["title"].strip()
+        tags_list = []
+        try:
+            tags_list = json.loads(p["tags"] or "[]")
+        except Exception:
+            pass
         
-    rows = conn.execute(
-        "SELECT id, name, language, category, updated_at, created_at FROM code_files WHERE user_id=? ORDER BY updated_at DESC",
-        (uid,)
-    ).fetchall()
+        lang = "cpp"
+        ext = ".cpp"
+        if any(t.lower() in ("python", "py") for t in tags_list):
+            lang = "python"
+            ext = ".py"
+        elif any(t.lower() in ("javascript", "js") for t in tags_list):
+            lang = "javascript"
+            ext = ".js"
+        elif any(t.lower() in ("java") for t in tags_list):
+            lang = "java"
+            ext = ".java"
+            
+        fname = f"{title}{ext}"
+        if fname not in existing_files:
+            code_content = p["notes"] or ""
+            if not code_content.strip():
+                comment_prefix = "//" if lang in ("cpp", "java", "javascript") else "#"
+                code_content = f"{comment_prefix} Solution for {title}\n"
+                
+            conn.execute(
+                "INSERT INTO code_files (user_id, name, language, content, category) VALUES (?,?,?,?,?)",
+                (uid, fname, lang, code_content, "General")
+            )
+            existing_files.add(fname)
+            new_files_added = True
+            
+    conn.commit()
     conn.close()
-    return [dict(r) for r in rows]
+    
+    # 3. Auto-organize if new files were added
+    if new_files_added:
+        try:
+            await auto_organize_code_files(body, uid)
+        except Exception:
+            pass
+            
+    return list_code_files(uid)
+
+HLD_IMAGES_DIR = DOCS_DIR / "hld_images"
+HLD_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+
+@app.post("/api/hld/upload-image")
+async def upload_hld_image(file: UploadFile = File(...), uid: int = Depends(verify_token)):
+    ext = Path(file.filename).suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"):
+        raise HTTPException(status_code=400, detail="Invalid image format")
+    
+    fname = f"img_{secrets.token_hex(8)}{ext}"
+    dest = HLD_IMAGES_DIR / fname
+    
+    async with aiofiles.open(dest, "wb") as f:
+        while content := await file.read(1024 * 1024):
+            await f.write(content)
+            
+    return {"url": f"/api/hld/images/{fname}"}
+
+@app.get("/api/hld/images/{filename}")
+def serve_hld_image(filename: str):
+    safe_path = (HLD_IMAGES_DIR / filename).resolve()
+    if not safe_path.is_relative_to(HLD_IMAGES_DIR.resolve()):
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if not safe_path.exists() or not safe_path.is_file():
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    return FileResponse(safe_path)
 
 class RunRequest(BaseModel):
     language: str
     content: str
+    stdin: Optional[str] = ""
 
 @app.post("/api/code/run")
 def run_code(body: RunRequest, uid: int = Depends(verify_token)):
     import subprocess, tempfile, os as _os
     lang = body.language
     code = body.content
+    stdin = body.stdin or ""
 
     def _run(cmd, timeout=10):
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, timeout=timeout)
             return {"stdout": r.stdout, "stderr": r.stderr, "returncode": r.returncode}
         except subprocess.TimeoutExpired:
             return {"stdout": "", "stderr": "⏱ Timeout: execution exceeded limit", "returncode": 124}
@@ -1582,6 +1558,10 @@ AGENT_TOOLS = [
     {"type":"function","function":{"name":"get_habits","description":"Get all habits and their completion logs for the past 30 days, including today's status and streak counts.","parameters":{"type":"object","properties":{},"required":[]}}},
     {"type":"function","function":{"name":"log_habit_today","description":"Toggle a habit as done/undone for a date (defaults to today). Call get_habits first to find the habit ID.","parameters":{"type":"object","properties":{"habit_id":{"type":"integer"},"date":{"type":"string","description":"YYYY-MM-DD, defaults to today"}},"required":["habit_id"]}}},
     {"type":"function","function":{"name":"create_habit","description":"Create a new daily habit to track.","parameters":{"type":"object","properties":{"name":{"type":"string"},"emoji":{"type":"string","description":"An emoji representing the habit"},"color":{"type":"string","description":"Hex color"}},"required":["name"]}}},
+    # ── GOALS ─────────────────────────────────────────────────────────────────
+    {"type":"function","function":{"name":"get_goals","description":"Get all goals with current progress, target, unit, and deadline.","parameters":{"type":"object","properties":{},"required":[]}}},
+    {"type":"function","function":{"name":"update_goal_progress","description":"Update the current progress value for a goal. Call get_goals first to find the ID.","parameters":{"type":"object","properties":{"id":{"type":"integer"},"current":{"type":"number","description":"New current progress value"}},"required":["id","current"]}}},
+    {"type":"function","function":{"name":"create_goal","description":"Create a new goal to track.","parameters":{"type":"object","properties":{"title":{"type":"string"},"target":{"type":"number"},"current":{"type":"number"},"unit":{"type":"string","description":"e.g. problems, pages, hours"},"deadline":{"type":"string","description":"YYYY-MM-DD"},"color":{"type":"string"}},"required":["title","target"]}}},
     # ── JOURNAL ───────────────────────────────────────────────────────────────
     {"type":"function","function":{"name":"get_journal","description":"Get recent journal entries with mood and content.","parameters":{"type":"object","properties":{"limit":{"type":"integer","description":"Number of recent entries to return, default 7"}},"required":[]}}},
     {"type":"function","function":{"name":"write_journal","description":"Write or update today's (or any date's) journal entry. If an entry exists for that date it will be updated.","parameters":{"type":"object","properties":{"date":{"type":"string","description":"YYYY-MM-DD, defaults to today"},"mood":{"type":"string","enum":["great","good","okay","tired","rough"]},"content":{"type":"string","description":"The journal entry text"}},"required":["content"]}}},
@@ -1593,9 +1573,7 @@ AGENT_TOOLS = [
     {"type":"function","function":{"name":"get_prep","description":"Get the full interview prep checklist with categories, items, and done status. Shows overall completion %.","parameters":{"type":"object","properties":{},"required":[]}}},
     {"type":"function","function":{"name":"toggle_prep_item","description":"Mark a prep checklist item as done or not done. Call get_prep first to find the item ID.","parameters":{"type":"object","properties":{"id":{"type":"integer"},"done":{"type":"boolean"}},"required":["id","done"]}}},
     # ── FULL CONTEXT ──────────────────────────────────────────────────────────
-    {"type":"function","function":{"name":"get_full_context","description":"Get a complete snapshot of ALL dashboard data: todos, habits, LeetCode, prep checklist %, recent journal mood, flashcard counts. Use this for daily briefings, 'how am I doing', or 'what should I focus on' questions.","parameters":{"type":"object","properties":{},"required":[]}}},
-    # ── NAVIGATION ────────────────────────────────────────────────────────────
-    {"type":"function","function":{"name":"open_dashboard_page","description":"Navigate the user's view to a specific page or view in the Base Camp dashboard. Pages include: 'home' (Overview), 'todos' (Kanban), 'notes', 'leetcode', 'hld' (System Design), 'bookmarks', 'gmail', 'notion', 'editor' (Code Editor), 'pomodoro', 'habits', 'prep' (Checklist), 'journal', 'flashcards', 'documents', 'timetable', 'profile', 'draw' (Drawing Board). You can also specify an optional search or item ID to select/open a specific note, task, design, or email (e.g. 'uber' or note ID).","parameters":{"type":"object","properties":{"page":{"type":"string","description":"The target page ID to open"},"item_id":{"type":"string","description":"Optional title or topic name to select/highlight on that page, e.g. 'uber' or 'Consistent Hashing'"}},"required":["page"]}}},
+    {"type":"function","function":{"name":"get_full_context","description":"Get a complete snapshot of ALL dashboard data: todos, habits, goals, LeetCode, prep checklist %, recent journal mood, flashcard counts. Use this for daily briefings, 'how am I doing', or 'what should I focus on' questions.","parameters":{"type":"object","properties":{},"required":[]}}},
 ]
 
 
@@ -1603,15 +1581,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
     conn = get_db()
     try:
         # ── READ ──────────────────────────────────────────────────────────────
-        if name == "open_dashboard_page":
-            page = args.get("page")
-            item_id = args.get("item_id", "")
-            return json.dumps({
-                "status": "success",
-                "message": f"Successfully navigated user to {page} page" + (f" and highlighted item '{item_id}'" if item_id else "")
-            })
-
-        elif name == "get_todos":
+        if name == "get_todos":
             rows = conn.execute("SELECT * FROM todos WHERE user_id=? ORDER BY created_at DESC", (uid,)).fetchall()
             return json.dumps([dict(r) for r in rows])
 
@@ -1623,7 +1593,8 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps(result)
 
         elif name == "get_note_content":
-            row = conn.execute("SELECT * FROM notes WHERE id=? AND user_id=?", (args["note_id"], uid)).fetchone()
+            if "note_id" not in args: return json.dumps({"error": "Missing note_id"})
+            row = conn.execute("SELECT * FROM notes WHERE id=? AND user_id=?", (args.get("note_id"), uid)).fetchone()
             if not row: return json.dumps({"error": "Note not found"})
             d = dict(row); d["tags"] = json.loads(d["tags"])
             return json.dumps(d)
@@ -1668,16 +1639,18 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
         elif name == "create_todo":
             cur = conn.execute(
                 "INSERT INTO todos (user_id,title,description,status,priority,due_date) VALUES (?,?,?,?,?,?)",
-                (uid, args["title"], args.get("description",""), args.get("status","todo"), args.get("priority","medium"), args.get("due_date"))
+                (uid, args.get("title", "New Task"), args.get("description",""), args.get("status","todo"), args.get("priority","medium"), args.get("due_date"))
             )
             conn.commit()
             row = conn.execute("SELECT * FROM todos WHERE id=?", (cur.lastrowid,)).fetchone()
             return json.dumps({"ok": True, "item": dict(row)})
 
         elif name == "update_todo":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             todo = conn.execute("SELECT * FROM todos WHERE id=? AND user_id=?", (args["id"], uid)).fetchone()
             if not todo: return json.dumps({"error": "Not found"})
             fields = {k:v for k,v in args.items() if k != "id" and v is not None}
+            if not fields: return json.dumps({"error": "No fields to update"})
             fields["updated_at"] = datetime.now().isoformat()
             conn.execute(f"UPDATE todos SET {','.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), args["id"]))
             conn.commit()
@@ -1685,6 +1658,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": dict(row)})
 
         elif name == "delete_todo":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             conn.execute("DELETE FROM todos WHERE id=? AND user_id=?", (args["id"], uid))
             conn.commit()
             return json.dumps({"ok": True, "deleted_id": args["id"]})
@@ -1693,7 +1667,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
         elif name == "create_note":
             cur = conn.execute(
                 "INSERT INTO notes (user_id,title,content,folder,tags) VALUES (?,?,?,?,?)",
-                (uid, args["title"], args.get("content",""), args.get("folder","General"), json.dumps(args.get("tags",[])))
+                (uid, args.get("title", "New Note"), args.get("content",""), args.get("folder","General"), json.dumps(args.get("tags",[])))
             )
             conn.commit()
             row = conn.execute("SELECT * FROM notes WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1701,9 +1675,11 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": d})
 
         elif name == "update_note":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             note = conn.execute("SELECT * FROM notes WHERE id=? AND user_id=?", (args["id"], uid)).fetchone()
             if not note: return json.dumps({"error": "Not found"})
             fields = {k:v for k,v in args.items() if k != "id" and v is not None}
+            if not fields: return json.dumps({"error": "No fields to update"})
             if "tags" in fields: fields["tags"] = json.dumps(fields["tags"])
             fields["updated_at"] = datetime.now().isoformat()
             conn.execute(f"UPDATE notes SET {','.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), args["id"]))
@@ -1713,6 +1689,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": d})
 
         elif name == "delete_note":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             conn.execute("DELETE FROM notes WHERE id=? AND user_id=?", (args["id"], uid))
             conn.commit()
             return json.dumps({"ok": True, "deleted_id": args["id"]})
@@ -1721,7 +1698,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
         elif name == "create_leetcode":
             cur = conn.execute(
                 "INSERT INTO leetcode (user_id,title,url,difficulty,status,tags,notes) VALUES (?,?,?,?,?,?,?)",
-                (uid, args["title"], args.get("url",""), args.get("difficulty","Medium"), args.get("status","todo"), json.dumps(args.get("tags",[])), args.get("notes",""))
+                (uid, args.get("title", "New Problem"), args.get("url",""), args.get("difficulty","Medium"), args.get("status","todo"), json.dumps(args.get("tags",[])), args.get("notes",""))
             )
             conn.commit()
             row = conn.execute("SELECT * FROM leetcode WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1729,9 +1706,11 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": d})
 
         elif name == "update_leetcode":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             lc = conn.execute("SELECT * FROM leetcode WHERE id=? AND user_id=?", (args["id"], uid)).fetchone()
             if not lc: return json.dumps({"error": "Not found"})
             fields = {k:v for k,v in args.items() if k != "id" and v is not None}
+            if not fields: return json.dumps({"error": "No fields to update"})
             if "tags" in fields: fields["tags"] = json.dumps(fields["tags"])
             fields["updated_at"] = datetime.now().isoformat()
             conn.execute(f"UPDATE leetcode SET {','.join(f'{k}=?' for k in fields)} WHERE id=?", (*fields.values(), args["id"]))
@@ -1741,12 +1720,14 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": d})
 
         elif name == "delete_leetcode":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             conn.execute("DELETE FROM leetcode WHERE id=? AND user_id=?", (args["id"], uid))
             conn.commit()
             return json.dumps({"ok": True, "deleted_id": args["id"]})
 
         # ── BOOKMARKS ─────────────────────────────────────────────────────────
         elif name == "create_bookmark":
+            if "title" not in args or "url" not in args: return json.dumps({"error": "Missing title or url"})
             cur = conn.execute(
                 "INSERT INTO bookmarks (user_id,title,url,category) VALUES (?,?,?,?)",
                 (uid, args["title"], args["url"], args.get("category","General"))
@@ -1756,6 +1737,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"ok": True, "item": dict(row)})
 
         elif name == "delete_bookmark":
+            if "id" not in args: return json.dumps({"error": "Missing id"})
             conn.execute("DELETE FROM bookmarks WHERE id=? AND user_id=?", (args["id"], uid))
             conn.commit()
             return json.dumps({"ok": True, "deleted_id": args["id"]})
@@ -1780,6 +1762,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps(habits)
 
         elif name == "log_habit_today":
+            if "habit_id" not in args: return json.dumps({"error": "Missing habit_id"})
             log_date = args.get("date", datetime.now().strftime("%Y-%m-%d"))
             existing = conn.execute("SELECT id FROM habit_logs WHERE habit_id=? AND date=? AND user_id=?", (args["habit_id"], log_date, uid)).fetchone()
             if existing:
@@ -1792,10 +1775,32 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
                 return json.dumps({"ok": True, "action": "logged", "date": log_date})
 
         elif name == "create_habit":
+            if "name" not in args: return json.dumps({"error": "Missing name"})
             conn.execute("INSERT INTO habits (user_id,name,emoji,color) VALUES (?,?,?,?)",
                          (uid, args["name"], args.get("emoji","💪"), args.get("color","#8b5cf6")))
             conn.commit()
             return json.dumps({"ok": True, "name": args["name"]})
+
+        # ── GOALS ─────────────────────────────────────────────────────────────
+        elif name == "get_goals":
+            rows = [dict(r) for r in conn.execute("SELECT * FROM goals WHERE user_id=? ORDER BY created_at DESC", (uid,)).fetchall()]
+            for r in rows:
+                r['pct'] = round((r['current'] / r['target'] * 100) if r['target'] else 0, 1)
+            return json.dumps(rows)
+
+        elif name == "update_goal_progress":
+            if "id" not in args or "current" not in args: return json.dumps({"error": "Missing id or current"})
+            conn.execute("UPDATE goals SET current=? WHERE id=? AND user_id=?", (args["current"], args["id"], uid))
+            conn.commit()
+            row = dict(conn.execute("SELECT * FROM goals WHERE id=?", (args["id"],)).fetchone())
+            return json.dumps({"ok": True, "item": row})
+
+        elif name == "create_goal":
+            if "title" not in args or "target" not in args: return json.dumps({"error": "Missing title or target"})
+            conn.execute("INSERT INTO goals (user_id,title,target,current,unit,deadline,color) VALUES (?,?,?,?,?,?,?)",
+                         (uid, args["title"], args["target"], args.get("current",0), args.get("unit",""), args.get("deadline",""), args.get("color","#8b5cf6")))
+            conn.commit()
+            return json.dumps({"ok": True, "title": args["title"]})
 
         # ── JOURNAL ───────────────────────────────────────────────────────────
         elif name == "get_journal":
@@ -1804,6 +1809,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps(rows)
 
         elif name == "write_journal":
+            if "content" not in args: return json.dumps({"error": "Missing content"})
             j_date = args.get("date", datetime.now().strftime("%Y-%m-%d"))
             mood = args.get("mood", "good")
             content = args["content"]
@@ -1828,12 +1834,14 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps(rows)
 
         elif name == "create_flashcard":
+            if "front" not in args or "back" not in args: return json.dumps({"error": "Missing front or back"})
             conn.execute("INSERT INTO flashcards (user_id,front,back,tags) VALUES (?,?,?,?)",
                          (uid, args["front"], args["back"], args.get("tags","")))
             conn.commit()
             return json.dumps({"ok": True, "front": args["front"]})
 
         elif name == "create_flashcards_bulk":
+            if "cards" not in args: return json.dumps({"error": "Missing cards"})
             cards = args.get("cards", [])
             for c in cards:
                 conn.execute("INSERT INTO flashcards (user_id,front,back,tags) VALUES (?,?,?,?)",
@@ -1853,6 +1861,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
                                "pct": round(done/total*100,1) if total else 0})
 
         elif name == "toggle_prep_item":
+            if "id" not in args or "done" not in args: return json.dumps({"error": "Missing id or done"})
             conn.execute("UPDATE prep_checklist SET done=? WHERE id=? AND user_id=?", (int(args["done"]), args["id"], uid))
             conn.commit()
             return json.dumps({"ok": True, "id": args["id"], "done": args["done"]})
@@ -1874,6 +1883,9 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             for h in habits:
                 done = conn.execute("SELECT id FROM habit_logs WHERE habit_id=? AND date=? AND user_id=?",(h["id"],today_str,uid)).fetchone()
                 habit_today.append({"name":h["name"],"emoji":h["emoji"],"done_today":bool(done)})
+            # Goals
+            goals = [dict(r) for r in conn.execute("SELECT title,current,target,unit,deadline FROM goals WHERE user_id=?",(uid,)).fetchall()]
+            for g in goals: g['pct'] = round(g['current']/g['target']*100,1) if g['target'] else 0
             # Prep
             prep_total = conn.execute("SELECT COUNT(*) as c FROM prep_checklist WHERE user_id=?",(uid,)).fetchone()["c"]
             prep_done  = conn.execute("SELECT COUNT(*) as c FROM prep_checklist WHERE user_id=? AND done=1",(uid,)).fetchone()["c"]
@@ -1890,6 +1902,7 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
                 "todos": todo_stats,
                 "leetcode": lc_stats,
                 "habits_today": habit_today,
+                "goals": goals,
                 "prep": {"total":prep_total,"done":prep_done,"pct":round(prep_done/prep_total*100,1) if prep_total else 0},
                 "journal_recent": journal,
                 "flashcards": {"total":fc_total,"mastered":fc_mastered,"learning":fc_total-fc_mastered},
@@ -2012,7 +2025,7 @@ async def ai_agent(req: ChatRequest, uid: int = Depends(verify_token)):
             messages.append(msg)  # keep conversation going
 
             # ── Tool calls ────────────────────────────────────────────────────
-            if finish == "tool_calls":
+            if finish == "tool_calls" or msg.get("tool_calls"):
                 for tc in msg.get("tool_calls", []):
                     name = tc["function"]["name"]
                     try:
@@ -2046,7 +2059,7 @@ async def ai_agent(req: ChatRequest, uid: int = Depends(verify_token)):
 
                     yield f"data: {json.dumps({'type':'tool_result','id':tc['id'],'name':name,'summary':summary})}\n\n"
 
-                    messages.append({"role":"tool","tool_call_id":tc["id"],"content":tool_result})
+                    messages.append({"role":"tool","tool_call_id":tc["id"],"name":name,"content":tool_result})
 
                 continue  # next turn
 
@@ -2087,6 +2100,7 @@ def _extract_topics(messages: list) -> list:
         "leetcode": ["leetcode", "algorithm", "dsa", "problem", "array", "tree", "graph", "dp", "dynamic programming"],
         "interview": ["interview", "offer", "recruiter", "hiring", "assessment", "technical round"],
         "habits": ["habit", "streak", "daily", "routine", "log"],
+        "goals": ["goal", "progress", "target", "milestone"],
         "journal": ["journal", "diary", "mood", "reflect", "entry"],
         "flashcards": ["flashcard", "bgp", "ospf", "networking", "review", "study"],
         "todos": ["todo", "task", "kanban", "priority", "deadline"],
@@ -2294,6 +2308,42 @@ def delete_habit(habit_id: int, uid: int = Depends(verify_token)):
     conn.execute("DELETE FROM habits WHERE id=? AND user_id=?", (habit_id, uid))
     conn.commit(); conn.close()
 
+# ─── GOALS ───────────────────────────────────────────────────────────────────
+
+class GoalBody(BaseModel):
+    title: str
+    target: float = 100
+    current: float = 0
+    unit: str = ''
+    deadline: str = ''
+    color: str = '#8b5cf6'
+
+@app.get("/api/goals")
+def get_goals(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM goals WHERE user_id=? ORDER BY created_at DESC", (uid,)).fetchall()]
+    conn.close(); return rows
+
+@app.post("/api/goals")
+def add_goal(body: GoalBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("INSERT INTO goals (user_id,title,target,current,unit,deadline,color) VALUES (?,?,?,?,?,?,?)",
+                 (uid, body.title, body.target, body.current, body.unit, body.deadline, body.color))
+    conn.commit(); conn.close(); return {"message": "ok"}
+
+@app.put("/api/goals/{goal_id}")
+def update_goal(goal_id: int, body: GoalBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("UPDATE goals SET title=?,target=?,current=?,unit=?,deadline=?,color=? WHERE id=? AND user_id=?",
+                 (body.title, body.target, body.current, body.unit, body.deadline, body.color, goal_id, uid))
+    conn.commit(); conn.close(); return {"message": "ok"}
+
+@app.delete("/api/goals/{goal_id}", status_code=204)
+def delete_goal(goal_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM goals WHERE id=? AND user_id=?", (goal_id, uid))
+    conn.commit(); conn.close()
+
 # ─── JOURNAL ─────────────────────────────────────────────────────────────────
 
 class JournalBody(BaseModel):
@@ -2334,50 +2384,14 @@ class FlashcardBody(BaseModel):
     back: str
     tags: str = ''
 
-class FlashcardUpdateBody(BaseModel):
-    ease: Optional[int] = None
-    front: Optional[str] = None
-    back: Optional[str] = None
-    tags: Optional[str] = None
+class FlashcardRateBody(BaseModel):
+    ease: int = 1
 
 @app.get("/api/flashcards")
 def get_flashcards(uid: int = Depends(verify_token)):
     conn = get_db()
-    count = conn.execute("SELECT COUNT(*) as c FROM flashcards WHERE user_id=?", (uid,)).fetchone()["c"]
-    if count == 0:
-        defaults = [
-            (
-                "How does `this` behave in JavaScript arrow functions compared to regular functions?",
-                "Arrow functions do not have their own `this` context. Instead, they inherit `this` lexically from the enclosing scope at the time they are defined.\n\n```javascript\nconst obj = {\n  name: 'Alice',\n  regular: function() { console.log(this.name); }, // 'Alice'\n  arrow: () => { console.log(this.name); } // undefined (or window.name)\n};\n```",
-                "javascript, syntax, scope"
-            ),
-            (
-                "Write a Python list comprehension to filter even numbers and square them from a list `nums = [1, 2, 3, 4, 5]`.",
-                "```python\nnums = [1, 2, 3, 4, 5]\nsquared_evens = [x**2 for x in nums if x % 2 == 0]\n# Output: [4, 16]\n```",
-                "python, syntax, basics"
-            ),
-            (
-                "How do you perform cleanup (e.g., unsubscribing from a socket) in a React `useEffect` hook?",
-                "Return a cleanup function from the `useEffect` callback. React will execute this function when the component unmounts or before re-running the effect on dependency changes.\n\n```javascript\nuseEffect(() => {\n  const sub = api.subscribe();\n  return () => {\n    sub.unsubscribe(); // Cleanup function\n  };\n}, []);\n```",
-                "react, hooks, javascript"
-            ),
-            (
-                "What does a `LEFT JOIN` do in SQL?",
-                "Returns all records from the left table, and the matched records from the right table. If there is no match, the result is `NULL` from the right side.\n\n```sql\nSELECT users.name, orders.amount\nFROM users\nLEFT JOIN orders ON users.id = orders.user_id;\n```",
-                "sql, database, database-queries"
-            ),
-            (
-                "What is the difference between `*args` and `**kwargs` in Python function signatures?",
-                "• `*args` allows a function to accept any number of positional arguments (passed as a tuple).\n• `**kwargs` allows accepting any number of keyword/named arguments (passed as a dictionary).\n\n```python\ndef my_func(*args, **kwargs):\n    print(args)   # (1, 2)\n    print(kwargs) # {'a': 3, 'b': 4}\n\nmy_func(1, 2, a=3, b=4)\n```",
-                "python, syntax, functions"
-            )
-        ]
-        for front, back, tags in defaults:
-            conn.execute("INSERT INTO flashcards (user_id, front, back, tags) VALUES (?,?,?,?)", (uid, front, back, tags))
-        conn.commit()
     rows = [dict(r) for r in conn.execute("SELECT * FROM flashcards WHERE user_id=? ORDER BY ease, created_at", (uid,)).fetchall()]
-    conn.close()
-    return rows
+    conn.close(); return rows
 
 @app.post("/api/flashcards")
 def add_flashcard(body: FlashcardBody, uid: int = Depends(verify_token)):
@@ -2386,20 +2400,10 @@ def add_flashcard(body: FlashcardBody, uid: int = Depends(verify_token)):
     conn.commit(); conn.close(); return {"message": "ok"}
 
 @app.put("/api/flashcards/{card_id}")
-def update_flashcard(card_id: int, body: FlashcardUpdateBody, uid: int = Depends(verify_token)):
+def rate_flashcard(card_id: int, body: FlashcardRateBody, uid: int = Depends(verify_token)):
     conn = get_db()
-    row = conn.execute("SELECT * FROM flashcards WHERE id=? AND user_id=?", (card_id, uid)).fetchone()
-    if not row:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Flashcard not found")
-    
-    fields = {k: v for k, v in body.dict(exclude_unset=True).items() if v is not None}
-    if fields:
-        set_clause = ", ".join([f"{k}=?" for k in fields])
-        conn.execute(f"UPDATE flashcards SET {set_clause} WHERE id=? AND user_id=?", (*fields.values(), card_id, uid))
-        conn.commit()
-    conn.close()
-    return {"message": "ok"}
+    conn.execute("UPDATE flashcards SET ease=? WHERE id=? AND user_id=?", (body.ease, card_id, uid))
+    conn.commit(); conn.close(); return {"message": "ok"}
 
 @app.delete("/api/flashcards/{card_id}", status_code=204)
 def delete_flashcard(card_id: int, uid: int = Depends(verify_token)):
@@ -2534,6 +2538,13 @@ def search_all(q: str, uid: int = Depends(verify_token)):
     ).fetchall():
         results.append(dict(r))
 
+    # Goals
+    for r in conn.execute(
+        "SELECT id,'goal' as type,title,unit as snippet FROM goals WHERE user_id=? AND title LIKE ? LIMIT 5",
+        (uid, like)
+    ).fetchall():
+        results.append(dict(r))
+
     conn.close()
     # Trim snippet to 120 chars
     for r in results:
@@ -2606,22 +2617,20 @@ def delete_document(doc_id: int, uid: int = Depends(verify_token)):
     conn.close()
 
 
-
-
-
-
-async def _analyze_document_internal(doc_id: int, uid: int):
+@app.post("/api/documents/{doc_id}/analyze")
+async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
+    """Read a document's content, send to AI, get back category + description + tags."""
     conn = get_db()
     row = conn.execute(
         "SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id, uid)
     ).fetchone()
     conn.close()
     if not row:
-        raise Exception("Document not found")
+        raise HTTPException(404, "Document not found")
 
     path = DOCS_DIR / row["filename"]
     if not path.exists():
-        raise Exception("File missing on disk")
+        raise HTTPException(404, "File missing on disk")
 
     file_type = row["file_type"] or ""
 
@@ -2633,36 +2642,38 @@ async def _analyze_document_internal(doc_id: int, uid: int):
         except Exception:
             pass
     elif file_type == "application/pdf":
+        # Try pdfplumber if available, else fall back to raw byte extraction
         try:
             import pdfplumber
             with pdfplumber.open(str(path)) as pdf:
                 pages_text = []
-                for page in pdf.pages[:8]:
+                for page in pdf.pages[:8]:   # first 8 pages max
                     t = page.extract_text()
                     if t:
                         pages_text.append(t)
                 text_content = "\n".join(pages_text)[:6000]
         except ImportError:
+            # pdfplumber not installed — extract printable ASCII bytes as fallback
             raw = path.read_bytes()
             text_content = raw.decode("latin-1", errors="ignore")
+            # Keep only printable lines (crude PDF text extraction)
             lines = [l.strip() for l in text_content.splitlines() if len(l.strip()) > 3 and l.strip().isprintable()]
             text_content = "\n".join(lines[:300])[:4000]
         except Exception:
             pass
 
     if not text_content.strip():
-        # Fallback to filename classification if text content couldn't be extracted
-        text_content = f"No text content could be extracted. Please categorize using filename."
+        raise HTTPException(422, "Could not extract text from this file type")
 
     # ── Call AI ──────────────────────────────────────────────────────────────
     ai_url, api_key, ai_model, env_name = _ai_cfg()
     if not api_key:
-        raise Exception("AI not configured")
+        raise HTTPException(503, f"AI not configured — set {env_name}")
 
     CATEGORIES = ["Resume", "Certificate", "ID", "Academic", "Finance", "Medical", "Other"]
     system_prompt = (
         "You are a document classification assistant. "
-        "Analyse the provided document text and filename and respond ONLY with a JSON object (no markdown, no explanation) "
+        "Analyse the provided document text and respond ONLY with a JSON object (no markdown, no explanation) "
         "with exactly these keys:\n"
         "  category  – one of: " + ", ".join(CATEGORIES) + "\n"
         "  description – 1-2 sentences summarising what the document is, "
@@ -2690,9 +2701,10 @@ async def _analyze_document_internal(doc_id: int, uid: int):
         )
 
     if resp.status_code != 200:
-        raise Exception("AI API error")
+        raise HTTPException(502, "AI API error")
 
     raw = resp.json()["choices"][0]["message"]["content"].strip()
+    # Strip markdown code fences if present
     if raw.startswith("```"):
         raw = raw.split("```")[1]
         if raw.startswith("json"):
@@ -2700,7 +2712,7 @@ async def _analyze_document_internal(doc_id: int, uid: int):
     try:
         result = json.loads(raw)
     except Exception:
-        raise Exception(f"AI returned invalid JSON: {raw[:200]}")
+        raise HTTPException(502, f"AI returned invalid JSON: {raw[:200]}")
 
     category    = result.get("category", "Other")
     description = result.get("description", "")
@@ -2710,6 +2722,7 @@ async def _analyze_document_internal(doc_id: int, uid: int):
     else:
         tags_str = str(tags)
 
+    # ── Persist back to DB ───────────────────────────────────────────────────
     conn = get_db()
     conn.execute(
         "UPDATE documents SET category=?, description=? WHERE id=? AND user_id=?",
@@ -2720,241 +2733,6 @@ async def _analyze_document_internal(doc_id: int, uid: int):
     conn.close()
 
     return {"category": category, "description": description, "tags": tags, "document": updated}
-
-
-@app.post("/api/documents/{doc_id}/analyze")
-async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
-    try:
-        res = await _analyze_document_internal(doc_id, uid)
-        return res
-    except Exception as e:
-        raise HTTPException(500, str(e))
-
-
-class VaultPinBody(BaseModel):
-    pin: str
-
-
-@app.get("/api/documents/vault-status")
-def get_vault_status(uid: int = Depends(verify_token)):
-    conn = get_db()
-    row = conn.execute("SELECT vault_pin FROM users WHERE id=?", (uid,)).fetchone()
-    conn.close()
-    has_pin = bool(row and row["vault_pin"])
-    return {"has_pin": has_pin}
-
-
-@app.post("/api/documents/set-vault-pin")
-def set_vault_pin(body: VaultPinBody, uid: int = Depends(verify_token)):
-    if not body.pin.isdigit() or len(body.pin) != 4:
-        raise HTTPException(400, "PIN must be a 4-digit number")
-    
-    hashed = hashlib.sha256(body.pin.encode("utf-8")).hexdigest()
-    
-    conn = get_db()
-    conn.execute("UPDATE users SET vault_pin=? WHERE id=?", (hashed, uid))
-    conn.commit()
-    conn.close()
-    return {"ok": True, "message": "Vault PIN set successfully"}
-
-
-@app.post("/api/documents/verify-vault-pin")
-def verify_vault_pin(body: VaultPinBody, uid: int = Depends(verify_token)):
-    conn = get_db()
-    row = conn.execute("SELECT vault_pin FROM users WHERE id=?", (uid,)).fetchone()
-    conn.close()
-    
-    if not row or not row["vault_pin"]:
-        raise HTTPException(400, "No vault PIN set for this user")
-        
-    hashed = hashlib.sha256(body.pin.encode("utf-8")).hexdigest()
-    if hashed == row["vault_pin"]:
-        return {"ok": True}
-    else:
-        raise HTTPException(401, "Invalid PIN")
-
-
-@app.post("/api/documents/auto-organize")
-async def auto_organize_documents(uid: int = Depends(verify_token)):
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT id FROM documents WHERE user_id=?", (uid,)
-    ).fetchall()
-    doc_ids = [r["id"] for r in rows]
-    conn.close()
-    
-    success_count = 0
-    for doc_id in doc_ids:
-        try:
-            await _analyze_document_internal(doc_id, uid)
-            success_count += 1
-        except Exception as e:
-            print(f"Failed to auto-organize document {doc_id}: {e}")
-            
-    conn = get_db()
-    updated_docs = [dict(r) for r in conn.execute(
-        "SELECT * FROM documents WHERE user_id=? ORDER BY uploaded_at DESC", (uid,)
-    ).fetchall()]
-    conn.close()
-    return {"message": f"Successfully organized {success_count} documents", "documents": updated_docs}
-
-
-class DrawingCreate(BaseModel):
-    title: str
-    content: str = ""
-    category: Optional[str] = "General"
-
-
-class DrawingUpdate(BaseModel):
-    title: Optional[str] = None
-    content: Optional[str] = None
-    category: Optional[str] = None
-
-
-@app.get("/api/drawings")
-def list_drawings(uid: int = Depends(verify_token)):
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT id, title, category, updated_at, created_at FROM drawings WHERE user_id=? ORDER BY updated_at DESC",
-        (uid,)
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-@app.post("/api/drawings", status_code=201)
-def create_drawing(body: DrawingCreate, uid: int = Depends(verify_token)):
-    conn = get_db()
-    cur = conn.execute(
-        "INSERT INTO drawings (user_id, title, content, category) VALUES (?,?,?,?)",
-        (uid, body.title, body.content, body.category)
-    )
-    conn.commit()
-    row = conn.execute("SELECT id, title, category, updated_at, created_at FROM drawings WHERE id=?", (cur.lastrowid,)).fetchone()
-    conn.close()
-    return dict(row)
-
-
-@app.get("/api/drawings/{drawing_id}")
-def get_drawing(drawing_id: int, uid: int = Depends(verify_token)):
-    conn = get_db()
-    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
-    conn.close()
-    if not row:
-        raise HTTPException(404, "Drawing not found")
-    return dict(row)
-
-
-@app.put("/api/drawings/{drawing_id}")
-def update_drawing(drawing_id: int, body: DrawingUpdate, uid: int = Depends(verify_token)):
-    conn = get_db()
-    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
-    if not row:
-        conn.close()
-        raise HTTPException(404, "Drawing not found")
-    
-    title    = body.title    if body.title    is not None else row["title"]
-    content  = body.content  if body.content  is not None else row["content"]
-    category = body.category if body.category is not None else row["category"]
-    
-    conn.execute(
-        "UPDATE drawings SET title=?, content=?, category=?, updated_at=datetime('now') WHERE id=? AND user_id=?",
-        (title, content, category, drawing_id, uid)
-    )
-    conn.commit()
-    updated = conn.execute("SELECT id, title, category, updated_at, created_at FROM drawings WHERE id=?", (drawing_id,)).fetchone()
-    conn.close()
-    return dict(updated)
-
-
-@app.delete("/api/drawings/{drawing_id}", status_code=204)
-def delete_drawing(drawing_id: int, uid: int = Depends(verify_token)):
-    conn = get_db()
-    conn.execute("DELETE FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid))
-    conn.commit()
-    conn.close()
-
-
-@app.post("/api/drawings/auto-organize")
-async def auto_organize_drawings(uid: int = Depends(verify_token)):
-    conn = get_db()
-    drawings = conn.execute(
-        "SELECT id, title FROM drawings WHERE user_id=?", (uid,)
-    ).fetchall()
-    
-    if not drawings:
-        conn.close()
-        return []
-        
-    provider, ai_url, api_key, ai_model, env_name = _resolve_ai_cfg()
-    if not api_key:
-        conn.close()
-        raise HTTPException(status_code=503, detail="AI Provider is not configured. Please set AI_PROVIDER and API keys in your .env file.")
-        
-    prompt_items = [{"id": d["id"], "title": d["title"]} for d in drawings]
-    
-    system_prompt = (
-        "You are an AI drawing board organizer. Group the user's drawings into logical, clean topic categories based "
-        "ONLY on their titles (e.g. 'Sketches', 'System Architecture', 'Flowcharts', 'UI Wireframes', 'General Drawings', etc.). "
-        "Choose category names that are short (1-4 words) and descriptive. "
-        "You DO NOT have access to the drawing contents. "
-        "Return ONLY a flat JSON object where keys are drawing IDs (as strings) and values are assigned category names. "
-        "Do not include markdown or code block formatting (like ```json). Respond with pure raw JSON text."
-    )
-    
-    payload = {
-        "model": ai_model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Categorize these drawing titles:\n{json.dumps(prompt_items)}"}
-        ],
-        "max_tokens": 1024,
-        "temperature": 0.3
-    }
-    
-    try:
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(
-                ai_url,
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json=payload,
-                timeout=60.0
-            )
-            
-        if resp.status_code != 200:
-            detail = resp.json().get("error", {}).get("message", "AI API error")
-            raise HTTPException(status_code=502, detail=f"AI API returned error: {detail}")
-            
-        content = resp.json()["choices"][0]["message"]["content"].strip()
-        if content.startswith("```"):
-            content = content.replace("```json", "").replace("```", "").strip()
-            
-        mapping = json.loads(content)
-        
-        for fid_str, category in mapping.items():
-            try:
-                fid = int(fid_str)
-                conn.execute(
-                    "UPDATE drawings SET category=?, updated_at=datetime('now') WHERE id=? AND user_id=?",
-                    (str(category).strip(), fid, uid)
-                )
-            except ValueError:
-                continue
-        conn.commit()
-    except json.JSONDecodeError:
-        conn.close()
-        raise HTTPException(status_code=502, detail="AI returned invalid JSON mapping.")
-    except Exception as e:
-        conn.close()
-        raise HTTPException(500, detail=f"Failed to auto-organize drawings: {str(e)}")
-        
-    rows = conn.execute(
-        "SELECT id, title, category, updated_at, created_at FROM drawings WHERE user_id=? ORDER BY updated_at DESC",
-        (uid,)
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
 
 class TimetableBody(BaseModel):
     title: str
@@ -3042,6 +2820,121 @@ def delete_timetable_event(event_id: int, uid: int = Depends(verify_token)):
     conn.execute("DELETE FROM timetable_events WHERE id=? AND user_id=?", (event_id, uid))
     conn.commit(); conn.close()
 
+
+# ─── DRAWINGS (Excalidraw) ────────────────────────────────────────────────────
+
+class DrawingCreate(BaseModel):
+    title: str
+    category: str = "General"
+    content: str = ""
+
+class DrawingUpdate(BaseModel):
+    title: Optional[str] = None
+    category: Optional[str] = None
+    content: Optional[str] = None
+
+@app.get("/api/drawings")
+def list_drawings(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute("SELECT id, title, category, updated_at FROM drawings WHERE user_id=? ORDER BY updated_at DESC", (uid,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.get("/api/drawings/{drawing_id}")
+def get_drawing(drawing_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Drawing not found")
+    return dict(row)
+
+@app.post("/api/drawings")
+def create_drawing(body: DrawingCreate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO drawings (user_id, title, category, content) VALUES (?,?,?,?)",
+        (uid, body.title, body.category, body.content)
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM drawings WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.put("/api/drawings/{drawing_id}")
+def update_drawing(drawing_id: int, body: DrawingUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    fields = {k: v for k, v in body.model_dump(exclude_none=True).items()}
+    if not fields:
+        raise HTTPException(304, "No changes")
+    fields["updated_at"] = datetime.now().isoformat()
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE drawings SET {sets} WHERE id=? AND user_id=?", (*fields.values(), drawing_id, uid))
+    conn.commit()
+    conn.close()
+    return {"message": "ok"}
+
+@app.delete("/api/drawings/{drawing_id}", status_code=204)
+def delete_drawing(drawing_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid))
+    conn.commit()
+    conn.close()
+
+@app.post("/api/drawings/auto-organize")
+async def auto_organize_drawings(uid: int = Depends(verify_token)):
+    conn = get_db()
+    all_drawings = conn.execute("SELECT * FROM drawings WHERE user_id=?", (uid,)).fetchall()
+    if not all_drawings:
+        conn.close()
+        return []
+
+    ai_url, api_key, ai_model, env_name = _ai_cfg()
+    if not api_key:
+        raise HTTPException(503, f"AI not configured — set {env_name}")
+
+    CATEGORIES = ["Sketches", "System Architecture", "Flowcharts", "UI Wireframes", "General"]
+    system_prompt = (
+        "You are a drawing classification assistant. For each drawing, based on its title and any text "
+        "found inside it, determine the most appropriate category from this list: " + ", ".join(CATEGORIES) + ". "
+        "Respond ONLY with a JSON object where keys are drawing IDs and values are the category strings."
+    )
+
+    drawing_texts = []
+    for d in all_drawings:
+        text_content = ""
+        try:
+            data = json.loads(d["content"] or "{}")
+            elements = data.get("elements", [])
+            text_content = " ".join([el.get("text", "") for el in elements if el.get("text")]).strip()
+        except Exception:
+            pass
+        drawing_texts.append(f"ID: {d['id']}\nTitle: {d['title']}\nText: {text_content[:500]}")
+
+    payload = {
+        "model": ai_model,
+        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": "\n---\n".join(drawing_texts)}],
+        "response_format": {"type": "json_object"}, "temperature": 0.1,
+    }
+
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(ai_url, headers={"Authorization": f"Bearer {api_key}"}, json=payload, timeout=60.0)
+
+    if resp.status_code != 200:
+        raise HTTPException(502, "AI API error")
+
+    try:
+        categories = json.loads(resp.json()["choices"][0]["message"]["content"])
+        for doc_id, category in categories.items():
+            if category in CATEGORIES:
+                conn.execute("UPDATE drawings SET category=? WHERE id=? AND user_id=?", (category, int(doc_id), uid))
+        conn.commit()
+    except Exception:
+        raise HTTPException(500, "AI returned invalid data")
+    finally:
+        conn.close()
+
+    return await list_drawings(uid)
 
 # ─── BACKUP MANAGEMENT ────────────────────────────────────────────────────────
 

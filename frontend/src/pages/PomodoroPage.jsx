@@ -229,7 +229,7 @@ export default function PomodoroPage() {
   const size = 250, stroke = 8, r = (size - stroke) / 2, circ = 2 * Math.PI * r
 
   return (
-    <div className="calm-pomodoro-container" style={{ maxWidth: 900, margin: '0 auto', padding: '16px 8px' }}>
+    <div className="calm-pomodoro-container" style={{ maxWidth: 900, margin: '0 auto', padding: '16px 8px', fontFamily: 'var(--font-sans, sans-serif)' }}>
       <style>{`
         .calm-pomodoro-container {
           animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);

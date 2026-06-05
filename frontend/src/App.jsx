@@ -31,6 +31,7 @@ const FlashcardsPage   = lazy(() => import('./pages/FlashcardsPage'))
 const DocumentsPage    = lazy(() => import('./pages/DocumentsPage'))
 const TimetablePage    = lazy(() => import('./pages/TimetablePage'))
 const ProfilePage      = lazy(() => import('./pages/ProfilePage'))
+const ThemesPage       = lazy(() => import('./pages/ThemesPage'))
 
 const PAGES = {
   home: HomePage,
@@ -52,6 +53,7 @@ const PAGES = {
   documents: DocumentsPage,
   timetable: TimetablePage,
   profile: ProfilePage,
+  themes: ThemesPage,
 }
 
 const PAGE_LABELS = {
@@ -59,7 +61,7 @@ const PAGE_LABELS = {
   hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
   draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
-  documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',
+  documents: 'Documents', timetable: 'Timetable', profile: 'My Profile', themes: 'Themes',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -94,12 +96,23 @@ const TopbarClock = memo(() => {
 export default function App() {
   const { user, loading } = useAuth()
   const toast = useToast()
-  const [active, setActive] = useState('home')
+  const [active, setActive] = useState(() => {
+    const saved = localStorage.getItem('dashboard_active_page')
+    return saved && PAGES[saved] ? saved : 'home'
+  })
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [history, setHistory] = useState(['home'])
+  const [history, setHistory] = useState(() => {
+    const saved = localStorage.getItem('dashboard_active_page')
+    return saved && PAGES[saved] ? [saved] : ['home']
+  })
   const [historyIndex, setHistoryIndex] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
+
+  // Persist page selections to localStorage
+  useEffect(() => {
+    localStorage.setItem('dashboard_active_page', active)
+  }, [active])
 
   // Show toast when session expires (user goes from logged-in to null after loading)
   const [wasLoggedIn, setWasLoggedIn] = useState(false)

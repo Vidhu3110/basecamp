@@ -5,7 +5,7 @@ import {
   LayoutDashboard, CheckSquare, FileText, Code2, BookOpen,
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
-  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine,
+  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine, Palette
 } from 'lucide-react'
 
 const GROUPS = [
@@ -232,18 +232,20 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
         {/* Footer */}
         {collapsed ? (
           <div className="flex flex-col items-center gap-2 py-3 border-t border-border shrink-0">
-            <button onClick={toggleTheme} title={`${THEME_LABEL[theme]} Mode`}
-              className="w-10 h-10 rounded-lg flex items-center justify-center text-foreground-muted hover:bg-accent-light hover:text-foreground transition-colors"
-            ><ThemeIcon size={16} /></button>
+            <button onClick={() => { setActive('themes'); setOpen(false) }} title="Themes & Customization"
+              className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors
+                ${active === 'themes' ? 'bg-accent-light text-[var(--accent)] shadow-sm' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
+            ><Palette size={16} /></button>
             <button onClick={logout} title="Sign Out"
               className="w-10 h-10 rounded-lg flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
             ><LogOut size={16} /></button>
           </div>
         ) : (
           <div className="px-3 py-3 border-t border-border flex flex-col gap-1 shrink-0">
-            <button onClick={toggleTheme} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[0.85rem] font-medium text-foreground-muted hover:bg-accent-light hover:text-foreground transition-colors">
-              <ThemeIcon size={16} />
-              <span>{THEME_LABEL[theme]} Mode</span>
+            <button onClick={() => { setActive('themes'); setOpen(false) }} className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[0.85rem] font-semibold transition-colors
+              ${active === 'themes' ? 'bg-accent-light text-[var(--accent)]' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}>
+              <Palette size={16} />
+              <span>Themes & Customization</span>
             </button>
             <button onClick={logout} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[0.85rem] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors">
               <LogOut size={16} />
