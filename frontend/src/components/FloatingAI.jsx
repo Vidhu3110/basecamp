@@ -1,10 +1,31 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, memo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Sparkles, Send, X, StopCircle, RotateCcw, Maximize2 } from 'lucide-react'
+import {
+  Sparkles, Send, X, StopCircle, RotateCcw, Maximize2,
+  Wrench, CheckCircle2, MessageSquare,
+} from 'lucide-react'
 import { useToast } from './Toast'
 
-// Page-specific context hints injected into the system prompt
+const PAGE_LABELS = {
+  home: 'Overview', todos: 'Kanban', notes: 'Notes', leetcode: 'LeetCode',
+  hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
+  editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
+  draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
+  documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',
+}
+
+const TOOL_LABELS = {
+  get_todos: 'Fetching tasks', get_notes: 'Fetching notes', get_note_content: 'Reading note',
+  get_leetcode: 'Fetching LeetCode', get_bookmarks: 'Fetching bookmarks',
+  get_emails: 'Reading emails', get_full_context: 'Loading context',
+  get_habits: 'Fetching habits', get_journal: 'Reading journal', get_flashcards: 'Fetching cards',
+  get_prep: 'Fetching checklist', open_dashboard_page: 'Opening page',
+  create_todo: 'Creating task', update_todo: 'Updating task', create_note: 'Creating note',
+  update_note: 'Updating note', write_journal: 'Writing journal',
+  create_flashcards_bulk: 'Creating flashcards', log_habit_today: 'Logging habit',
+}
+
 const PAGE_CONTEXT = {
   home:       "The user is on the Home/Overview page looking at their dashboard summary.",
   habits:     "The user is on the Habits Tracker page. They likely want to log habits, check streaks, or create new habits.",
@@ -19,10 +40,9 @@ const PAGE_CONTEXT = {
   hld:        "The user is on the System Design (HLD) page. Help with architecture concepts.",
   bookmarks:  "The user is on the Bookmarks page.",
   gmail:      "The user is on the Gmail/Emails page. Help find or summarize emails.",
-  ai:         null, // FloatingAI hidden on AI page
+  ai:         null,
 }
 
-// Context-aware quick suggestions
 const PAGE_SUGGESTIONS = {
   home:       ["Give me a full daily briefing", "What should I focus on today?", "How am I doing overall?"],
   habits:     ["Log all my habits for today", "What's my best habit streak?", "Add a new habit: Morning run"],
@@ -47,26 +67,92 @@ Rules:
 2. For write operations, call the tool then confirm what was done.
 3. For daily briefings or "how am I doing" questions, call get_full_context.
 4. When creating flashcards for a topic, use create_flashcards_bulk with 5-10 quality cards.
-5. Be concise, direct, technical. Use bullets. Skip filler.`
+5. Be concise, direct, technical. Use bullets. Skip filler.
+6. When the user asks to open, go to, or show a page (e.g. "open notes"), call open_dashboard_page with the correct page ID.`
 
-export default function FloatingAI({ active, onNavigate }) {
+const MD_COMPONENTS = {
+  p: ({ children }) => <p className="floating-ai-md-p">{children}</p>,
+  ul: ({ children }) => <ul className="floating-ai-md-ul">{children}</ul>,
+  ol: ({ children }) => <ol className="floating-ai-md-ol">{children}</ol>,
+  li: ({ children }) => <li className="floating-ai-md-li">{children}</li>,
+  strong: ({ children }) => <strong className="floating-ai-md-strong">{children}</strong>,
+  code: ({ inline, children }) => inline
+    ? <code className="floating-ai-md-code-inline">{children}</code>
+    : <pre className="floating-ai-md-pre"><code>{children}</code></pre>,
+  h1: ({ children }) => <div className="floating-ai-md-h1">{children}</div>,
+  h2: ({ children }) => <div className="floating-ai-md-h2">{children}</div>,
+  h3: ({ children }) => <div className="floating-ai-md-h3">{children}</div>,
+}
+
+function handleDashboardNavigation(args, onNavigate) {
+  if (!args?.page) return
+  if (args.item_id) {
+    localStorage.setItem('dashboard_pending_item_select', args.item_id)
+  }
+  onNavigate?.(args.page)
+}
+
+function ToolBadge({ call }) {
+  const isWrite = call.name.startsWith('create_') || call.name.startsWith('update_') || call.name.startsWith('delete_')
+  const statusIcon = call.status === 'done'
+    ? <CheckCircle2 size={12} className="floating-ai-tool-done" />
+    : <span className="tool-spinner" />
+  return (
+    <div className={`tool-badge floating-ai-tool-badge ${isWrite ? 'tool-write' : 'tool-read'}`}>
+      <div className="tool-badge-header">
+        {statusIcon}
+        <Wrench size={12} />
+        <span className="tool-badge-label">{TOOL_LABELS[call.name] || call.name.replace(/_/g, ' ')}</span>
+        {call.summary && call.status === 'done' && (
+          <span className="tool-badge-summary">— {call.summary}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function TypingIndicator() {
+  return (
+    <div className="floating-ai-typing">
+      {[0, 1, 2].map(i => (
+        <div key={i} className="typing-dot floating-ai-typing-dot" />
+      ))}
+    </div>
+  )
+}
+
+function FloatingAI({ active, onNavigate }) {
   const { toast } = useToast()
   const [open, setOpen]         = useState(false)
   const [messages, setMessages] = useState([])
   const [input, setInput]       = useState('')
   const [loading, setLoading]   = useState(false)
-  const bottomRef               = useRef(null)
+  const msgsRef                 = useRef(null)
   const abortRef                = useRef(null)
   const inputRef                = useRef(null)
-  // ── Streaming batch: buffer deltas, flush once per rAF frame ─────────────
-  const streamBuf   = useRef('')
-  const flushFrame  = useRef(null)
+  const streamBuf               = useRef('')
+  const flushFrame              = useRef(null)
 
-  // Always call hooks unconditionally — hide via render, not early return
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
+  const scrollToBottom = useCallback(() => {
+    const el = msgsRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [])
+
+  useEffect(() => {
+    if (open) scrollToBottom()
+  }, [messages.length, open, scrollToBottom])
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 120)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
   const addChunk = useCallback((delta) => {
@@ -84,8 +170,9 @@ export default function FloatingAI({ active, onNavigate }) {
         }
         return [...prev, { role: 'assistant', content: chunk, toolCalls: [] }]
       })
+      requestAnimationFrame(scrollToBottom)
     })
-  }, [])
+  }, [scrollToBottom])
 
   const upsertTool = useCallback((id, patch) => {
     setMessages(prev => prev.map(m => {
@@ -143,6 +230,9 @@ export default function FloatingAI({ active, onNavigate }) {
           let evt; try { evt = JSON.parse(raw) } catch { continue }
           if (evt.type === 'delta') addChunk(evt.delta)
           else if (evt.type === 'tool_call') {
+            if (evt.name === 'open_dashboard_page') {
+              handleDashboardNavigation(evt.args, onNavigate)
+            }
             setMessages(prev => {
               const last = prev[prev.length - 1]
               const tool = { id: evt.id, name: evt.name, status: 'pending' }
@@ -163,180 +253,120 @@ export default function FloatingAI({ active, onNavigate }) {
     } finally {
       setLoading(false)
     }
-  }, [input, loading, messages, active, addChunk, upsertTool, toast])
+  }, [input, loading, messages, active, addChunk, upsertTool, toast, onNavigate])
 
   const stop  = () => { abortRef.current?.abort(); setLoading(false) }
   const clear = () => { stop(); setMessages([]) }
   const onKey = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
   const suggestions = PAGE_SUGGESTIONS[active] || PAGE_SUGGESTIONS.home
+  const pageLabel = PAGE_LABELS[active] || 'Dashboard'
 
-  // Hide on the AI page — it has its own full interface
   if (active === 'ai') return null
 
   return (
     <>
-      {/* Floating Trigger Button */}
-      {!open && (
+      <div
+        className={`floating-ai-backdrop${open ? ' is-open' : ''}`}
+        onClick={() => setOpen(false)}
+        aria-hidden={!open}
+      />
+
+      <div className="floating-ai-root">
         <button
+          type="button"
           onClick={() => setOpen(true)}
           title="Ask AI"
-          style={{
-            position: 'fixed', bottom: 28, right: 28, zIndex: 1000,
-            width: 54, height: 54, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-            border: '2px solid rgba(255,255,255,0.15)',
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 24px rgba(139,92,246,0.55)',
-            transition: 'transform 0.2s, box-shadow 0.2s',
-          }}
-          onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.12)'; e.currentTarget.style.boxShadow = '0 6px 32px rgba(139,92,246,0.75)' }}
-          onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = '0 4px 24px rgba(139,92,246,0.55)' }}
+          aria-label="Open AI assistant"
+          className={`floating-ai-fab${open ? ' is-hidden' : ''}`}
         >
-          <Sparkles size={22} color="white" />
+          <span className="floating-ai-fab-ring" aria-hidden />
+          <Sparkles size={21} color="white" />
+          {messages.length > 0 && <span className="floating-ai-fab-dot" aria-hidden />}
         </button>
-      )}
 
-      {/* Chat Drawer */}
-      {open && (
-        <div style={{
-          position: 'fixed', bottom: 28, right: 28, zIndex: 1000,
-          width: 390, height: 540,
-          background: 'var(--card)', border: '1px solid var(--glass-border)',
-          borderRadius: 20, display: 'flex', flexDirection: 'column',
-          boxShadow: '0 16px 70px rgba(0,0,0,0.5)',
-          overflow: 'hidden',
-          animation: 'floatUp 0.22s cubic-bezier(0.16,1,0.3,1)',
-        }}>
-          {/* Header */}
-          <div style={{
-            padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 8,
-            borderBottom: '1px solid var(--glass-border)',
-            background: 'linear-gradient(135deg, rgba(124,58,237,0.18), rgba(168,85,247,0.08))',
-            flexShrink: 0,
-          }}>
-            <div style={{
-              width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
-              background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Sparkles size={14} color="white" />
+        <div className={`floating-ai-drawer${open ? ' is-open' : ''}`} role="dialog" aria-label="AI assistant">
+          <div className="floating-ai-drawer-glow" aria-hidden />
+
+          <header className="floating-ai-header">
+            <div className="floating-ai-avatar">
+              <Sparkles size={15} color="white" />
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: '0.88rem', lineHeight: 1.2 }}>AI Assistant</div>
-              <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', lineHeight: 1 }}>
-                {active ? `${active.charAt(0).toUpperCase() + active.slice(1)} page` : 'Dashboard'} · all tools active
+            <div className="floating-ai-header-text">
+              <div className="floating-ai-title">AI Assistant</div>
+              <div className="floating-ai-subtitle">
+                <span className="floating-ai-status-dot" />
+                {pageLabel}
+                <span className="floating-ai-header-sep">·</span>
+                tools active
               </div>
             </div>
-            {messages.length > 0 && (
-              <button onClick={clear} title="Clear chat"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 5px', borderRadius: 6 }}>
-                <RotateCcw size={13} />
+            <div className="floating-ai-header-actions">
+              {messages.length > 0 && (
+                <button type="button" onClick={clear} title="Clear chat" className="floating-ai-icon-btn">
+                  <RotateCcw size={14} />
+                </button>
+              )}
+              <button type="button" onClick={() => onNavigate?.('ai')} title="Open full AI page" className="floating-ai-icon-btn">
+                <Maximize2 size={14} />
               </button>
-            )}
-            <button onClick={() => onNavigate?.('ai')} title="Open full AI page"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 5px', borderRadius: 6 }}>
-              <Maximize2 size={13} />
-            </button>
-            <button onClick={() => setOpen(false)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '3px 5px', borderRadius: 6 }}>
-              <X size={16} />
-            </button>
-          </div>
+              <button type="button" onClick={() => setOpen(false)} title="Close" className="floating-ai-icon-btn floating-ai-icon-btn-close">
+                <X size={16} />
+              </button>
+            </div>
+          </header>
 
-          {/* Messages */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '12px 12px 4px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div ref={msgsRef} className="floating-ai-messages">
             {messages.length === 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center', margin: '4px 0 6px' }}>
-                  Ask me anything about your dashboard
+              <div className="floating-ai-welcome">
+                <div className="floating-ai-welcome-icon">
+                  <MessageSquare size={18} />
+                </div>
+                <p className="floating-ai-welcome-title">How can I help?</p>
+                <p className="floating-ai-welcome-sub">
+                  Ask about your {pageLabel.toLowerCase()} data, create items, or navigate anywhere.
                 </p>
-                {suggestions.map((s, i) => (
-                  <button key={i} onClick={() => send(s)} style={{
-                    background: 'var(--glass)', border: '1px solid var(--glass-border)',
-                    borderRadius: 8, padding: '7px 11px', textAlign: 'left',
-                    color: 'var(--text-secondary)', fontSize: '0.75rem', cursor: 'pointer',
-                    transition: 'all 0.15s', lineHeight: 1.4,
-                  }}
-                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(139,92,246,0.12)'; e.currentTarget.style.borderColor = 'rgba(139,92,246,0.3)' }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'var(--glass)'; e.currentTarget.style.borderColor = 'var(--glass-border)' }}
-                  >
-                    <span style={{ marginRight: 6, opacity: 0.6 }}>✦</span>{s}
-                  </button>
-                ))}
+                <div className="floating-ai-suggestions">
+                  {suggestions.map((s, i) => (
+                    <button key={i} type="button" onClick={() => send(s)} className="floating-ai-suggestion">
+                      <Sparkles size={12} className="floating-ai-suggestion-icon" />
+                      <span>{s}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
             {messages.map((msg, i) => (
-              <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: 3 }}>
-                {/* Tool call badges */}
-                {(msg.toolCalls || []).map(tc => (
-                  <div key={tc.id} style={{
-                    display: 'inline-flex', alignItems: 'center', gap: 5,
-                    background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.22)',
-                    borderRadius: 6, padding: '3px 9px', fontSize: '0.7rem',
-                    color: 'var(--text-muted)', marginBottom: 1,
-                  }}>
-                    <span style={{ color: tc.status === 'done' ? '#34C759' : '#a855f7', fontSize: '0.65rem' }}>
-                      {tc.status === 'done' ? '✓' : '⟳'}
-                    </span>
-                    {tc.name.replace(/_/g, ' ')}
-                    {tc.summary && <span style={{ opacity: 0.65 }}>— {tc.summary}</span>}
-                  </div>
-                ))}
-                {/* Message bubble */}
-                {msg.content && (
-                  <div style={{
-                    maxWidth: '88%', padding: '8px 12px', borderRadius: 12,
-                    fontSize: '0.8rem', lineHeight: 1.6, wordBreak: 'break-word',
-                    ...(msg.role === 'user' ? {
-                      background: 'linear-gradient(135deg, #7c3aed, #a855f7)', color: 'white',
-                      borderBottomRightRadius: 4,
-                    } : {
-                      background: 'var(--glass)', border: '1px solid var(--glass-border)',
-                      color: 'var(--text)', borderBottomLeftRadius: 4,
-                    })
-                  }}>
-                    {msg.role === 'assistant'
-                      ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-                          p: ({ children }) => <p style={{ margin: '0 0 5px' }}>{children}</p>,
-                          ul: ({ children }) => <ul style={{ paddingLeft: 16, margin: '3px 0' }}>{children}</ul>,
-                          ol: ({ children }) => <ol style={{ paddingLeft: 16, margin: '3px 0' }}>{children}</ol>,
-                          li: ({ children }) => <li style={{ marginBottom: 2 }}>{children}</li>,
-                          strong: ({ children }) => <strong style={{ fontWeight: 700, color: 'var(--accent)' }}>{children}</strong>,
-                          code: ({ inline, children }) => inline
-                            ? <code style={{ background: 'rgba(175,82,222,0.15)', borderRadius: 3, padding: '1px 5px', fontSize: '0.78em' }}>{children}</code>
-                            : <pre style={{ background: 'rgba(0,0,0,0.2)', borderRadius: 7, padding: '8px 10px', overflowX: 'auto', fontSize: '0.75rem', margin: '5px 0' }}><code>{children}</code></pre>,
-                          h1: ({ children }) => <div style={{ fontWeight: 700, fontSize: '0.88rem', margin: '6px 0 3px', borderBottom: '1px solid var(--glass-border)', paddingBottom: 3 }}>{children}</div>,
-                          h2: ({ children }) => <div style={{ fontWeight: 600, fontSize: '0.83rem', margin: '5px 0 2px' }}>{children}</div>,
-                          h3: ({ children }) => <div style={{ fontWeight: 600, fontSize: '0.8rem', margin: '4px 0 2px', color: 'var(--text-secondary)' }}>{children}</div>,
-                        }}>{msg.content}</ReactMarkdown>
-                      : msg.content
-                    }
-                  </div>
-                )}
+              <div key={i} className={`ai-message floating-ai-message ${msg.role}`}>
+                <div className="floating-ai-message-inner">
+                  {(msg.toolCalls || []).length > 0 && (
+                    <div className="tool-calls-block floating-ai-tools">
+                      {msg.toolCalls.map(tc => <ToolBadge key={tc.id} call={tc} />)}
+                    </div>
+                  )}
+                  {msg.content && (
+                    <div className={`ai-bubble floating-ai-bubble ${msg.role}`}>
+                      {msg.role === 'assistant'
+                        ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{msg.content}</ReactMarkdown>
+                        : msg.content
+                      }
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
 
             {loading && (
-              <div style={{
-                display: 'flex', gap: 4, padding: '8px 12px',
-                background: 'var(--glass)', border: '1px solid var(--glass-border)',
-                borderRadius: 12, width: 'fit-content', borderBottomLeftRadius: 4,
-              }}>
-                {[0, 1, 2].map(i => (
-                  <div key={i} className="typing-dot" style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--text-muted)' }} />
-                ))}
+              <div className="ai-message assistant floating-ai-message">
+                <div className="ai-bubble assistant floating-ai-bubble floating-ai-bubble-typing">
+                  <TypingIndicator />
+                </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
 
-          {/* Input */}
-          <div style={{
-            padding: '10px 12px', borderTop: '1px solid var(--glass-border)',
-            display: 'flex', gap: 8, alignItems: 'flex-end', flexShrink: 0,
-          }}>
+          <div className="floating-ai-input-bar">
             <textarea
               ref={inputRef}
               rows={1}
@@ -345,41 +375,31 @@ export default function FloatingAI({ active, onNavigate }) {
               onKeyDown={onKey}
               disabled={loading}
               placeholder="Ask anything…"
-              style={{
-                flex: 1, resize: 'none', background: 'var(--glass)',
-                border: '1px solid var(--glass-border)', borderRadius: 11,
-                padding: '8px 11px', color: 'var(--text)', fontSize: '0.82rem',
-                outline: 'none', fontFamily: 'inherit', lineHeight: 1.45,
-                maxHeight: 80, overflowY: 'auto', transition: 'border-color 0.15s',
-              }}
-              onFocus={e => e.target.style.borderColor = 'rgba(139,92,246,0.5)'}
-              onBlur={e => e.target.style.borderColor = 'var(--glass-border)'}
+              className="floating-ai-input"
             />
             {loading
-              ? <button onClick={stop} style={{
-                width: 36, height: 36, borderRadius: 10, border: 'none', cursor: 'pointer', flexShrink: 0,
-                background: 'rgba(239,68,68,0.15)', color: '#ef4444',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}><StopCircle size={16} /></button>
-              : <button onClick={() => send()} disabled={!input.trim()} style={{
-                width: 36, height: 36, borderRadius: 10, cursor: 'pointer', flexShrink: 0,
-                background: input.trim() ? 'linear-gradient(135deg,#7c3aed,#a855f7)' : 'var(--glass)',
-                color: input.trim() ? 'white' : 'var(--text-muted)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.15s',
-                border: input.trim() ? 'none' : '1px solid var(--glass-border)',
-              }}><Send size={15} /></button>
+              ? (
+                <button type="button" onClick={stop} title="Stop" className="floating-ai-send floating-ai-send-stop">
+                  <StopCircle size={17} />
+                </button>
+              )
+              : (
+                <button
+                  type="button"
+                  onClick={() => send()}
+                  disabled={!input.trim()}
+                  title="Send"
+                  className={`floating-ai-send${input.trim() ? ' is-ready' : ''}`}
+                >
+                  <Send size={15} />
+                </button>
+              )
             }
           </div>
         </div>
-      )}
-
-      <style>{`
-        @keyframes floatUp {
-          from { opacity: 0; transform: translateY(20px) scale(0.95); }
-          to   { opacity: 1; transform: translateY(0) scale(1); }
-        }
-      `}</style>
+      </div>
     </>
   )
 }
+
+export default memo(FloatingAI)
