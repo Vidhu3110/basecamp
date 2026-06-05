@@ -54,7 +54,7 @@ export default function PrepChecklistPage() {
   const totalDone = items.filter(i => i.done).length
 
   return (
-    <div>
+    <div style={{ maxWidth: 900, paddingBottom: 120 }}>
       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
         <div>
           <h1 style={{ fontSize:'1.5rem', fontWeight:800, color:'var(--text)', letterSpacing:'-0.03em' }}>📋 Interview Prep Checklist</h1>
@@ -81,7 +81,7 @@ export default function PrepChecklistPage() {
 
       {/* Add modal */}
       {showAdd && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', backdropFilter:'blur(8px)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:100 }}>
+        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', backdropFilter:'blur(8px)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100 }}>
           <div style={{ background:'var(--bg-2)', border:'1px solid rgba(139,92,246,0.3)', borderRadius:20, padding:28, width:'100%', maxWidth:420 }}>
             <div style={{ display:'flex', justifyContent:'space-between', marginBottom:20 }}>
               <h3 style={{ fontWeight:700, color:'var(--text)' }}>Add Topic</h3>

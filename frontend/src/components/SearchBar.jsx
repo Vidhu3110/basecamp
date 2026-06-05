@@ -70,7 +70,7 @@ export default function SearchBar({ onNavigate }) {
   )
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[100] flex items-start justify-center pt-[15vh] p-4"
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1100] flex items-start justify-center pt-[15vh] p-4"
       onClick={() => setOpen(false)}>
       <div className="glass rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden"
         onClick={e => e.stopPropagation()}>

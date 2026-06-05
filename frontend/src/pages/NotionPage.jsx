@@ -61,16 +61,12 @@ function WorkspaceCard({ workspace, onEdit }) {
 function PageCard({ page, onDelete, onEdit }) {
   const open = () => window.open(page.url, '_blank')
   return (
-    <div style={{
+    <div className="notion-page-card" style={{
       padding:'16px', borderRadius:12, cursor:'pointer',
       background: PAGE_COLORS[parseInt(page.id,36) % PAGE_COLORS.length],
       border:'1px solid var(--glass-border-subtle)',
       display:'flex', flexDirection:'column', gap:10,
-      transition:'transform 0.15s, border-color 0.15s',
-      position:'relative',
     }}
-      onMouseEnter={e=>e.currentTarget.style.transform='translateY(-2px)'}
-      onMouseLeave={e=>e.currentTarget.style.transform='translateY(0)'}
     >
       <div style={{fontSize:'1.8rem', lineHeight:1}}>{page.emoji || '📋'}</div>
       <div style={{flex:1}}>
@@ -111,7 +107,7 @@ function PageModal({ initial, onSave, onClose }) {
   }
 
   return (
-    <div style={{position:'fixed',inset:0,zIndex:50,display:'flex',alignItems:'center',justifyContent:'center',
+    <div style={{position:'fixed',inset:0,zIndex:1100,display:'flex',alignItems:'center',justifyContent:'center',
       padding:16,background:'rgba(0,0,0,0.65)'}}>
       <div className="card" style={{width:'100%',maxWidth:440,position:'relative'}}>
         <button onClick={onClose} style={{position:'absolute',top:14,right:14,background:'none',border:'none',
@@ -175,7 +171,7 @@ function WorkspaceModal({ initial, onSave, onClose }) {
     onSave({ name: name.trim() || 'My Workspace', url: href })
   }
   return (
-    <div style={{position:'fixed',inset:0,zIndex:50,display:'flex',alignItems:'center',justifyContent:'center',
+    <div style={{position:'fixed',inset:0,zIndex:1100,display:'flex',alignItems:'center',justifyContent:'center',
       padding:16,background:'rgba(0,0,0,0.65)'}}>
       <div className="card" style={{width:'100%',maxWidth:440,position:'relative'}}>
         <button onClick={onClose} style={{position:'absolute',top:14,right:14,background:'none',border:'none',

@@ -2,10 +2,12 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import Editor, { useMonaco } from '@monaco-editor/react'
 import { useTheme } from '../hooks/useTheme'
 import { api } from '../utils/api'
+import { useToast } from '../components/Toast'
 import {
   Plus, Trash2, Save, FileCode2, Loader2, Check, Pencil,
   X, Play, Copy, WrapText, ChevronDown, ChevronRight,
-  Terminal, Minus, Map, Type, Wand2,
+  Terminal, Minus, Map, Type, Wand2, Sparkles,
+  Trophy, Code2, Layers, Database, Layout, Search, Clock
 } from 'lucide-react'
 
 const FONT_OPTIONS = [
@@ -98,6 +100,54 @@ const langColor = id => LANG_COLORS[id] || '#6b7280'
 const langLabel = id => LANGUAGES.find(l => l.id === id)?.label || id
 const langExt   = id => LANGUAGES.find(l => l.id === id)?.ext   || ''
 
+const getCategoryMeta = (categoryName) => {
+  const name = (categoryName || 'General').toLowerCase().trim()
+  
+  if (name.includes('leet') || name.includes('lc') || name.includes('interview') || name.includes('solve')) {
+    return { icon: Trophy, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.08)' }
+  }
+  if (name.includes('algo') || name.includes('recursion') || name.includes('sort') || name.includes('search') || name.includes('math') || name.includes('tree') || name.includes('graph') || name.includes('scheduler')) {
+    return { icon: Code2, color: '#a855f7', bg: 'rgba(168, 85, 247, 0.08)' }
+  }
+  if (name.includes('struct') || name.includes('list') || name.includes('array') || name.includes('stack') || name.includes('queue') || name.includes('map') || name.includes('set')) {
+    return { icon: Layers, color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.08)' }
+  }
+  if (name.includes('back') || name.includes('api') || name.includes('db') || name.includes('sql') || name.includes('server') || name.includes('concurrency') || name.includes('thread')) {
+    return { icon: Database, color: '#10b981', bg: 'rgba(16, 185, 129, 0.08)' }
+  }
+  if (name.includes('front') || name.includes('ui') || name.includes('css') || name.includes('react') || name.includes('web') || name.includes('style') || name.includes('html')) {
+    return { icon: Layout, color: '#ec4899', bg: 'rgba(236, 72, 153, 0.08)' }
+  }
+  
+  return { icon: FileCode2, color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.08)' }
+}
+
+function formatRelativeTime(dateString) {
+  if (!dateString) return ''
+  try {
+    let utcDateString = dateString
+    if (typeof dateString === 'string' && !dateString.includes('Z') && !dateString.includes('+')) {
+      utcDateString = dateString.replace(' ', 'T') + 'Z'
+    }
+    const date = new Date(utcDateString)
+    const now = new Date()
+    const diffMs = now - date
+    const diffSec = Math.floor(diffMs / 1000)
+    const diffMin = Math.floor(diffSec / 60)
+    const diffHour = Math.floor(diffMin / 60)
+    const diffDay = Math.floor(diffHour / 24)
+
+    if (diffSec < 60) return 'Just now'
+    if (diffMin < 60) return `${diffMin}m`
+    if (diffHour < 24) return `${diffHour}h`
+    if (diffDay === 1) return 'Yesterday'
+    if (diffDay < 7) return `${diffDay}d`
+    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  } catch {
+    return ''
+  }
+}
+
 // ── New File Modal ────────────────────────────────────────────────────────────
 function NewFileModal({ onClose, onCreate }) {
   const [name, setName]         = useState('')
@@ -112,7 +162,7 @@ function NewFileModal({ onClose, onCreate }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center"
+    <div className="fixed inset-0 z-[1100] flex items-center justify-center"
          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
          onClick={onClose}>
       <div className="rounded-2xl p-6 w-full max-w-md shadow-2xl"
@@ -181,7 +231,7 @@ function NewFileModal({ onClose, onCreate }) {
 function RenameModal({ file, onClose, onRename }) {
   const [name, setName] = useState(file.name)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center"
+    <div className="fixed inset-0 z-[1100] flex items-center justify-center"
          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
          onClick={onClose}>
       <div className="rounded-2xl p-6 w-full max-w-xs shadow-2xl"
@@ -204,84 +254,28 @@ function RenameModal({ file, onClose, onRename }) {
   )
 }
 
-// ── File Explorer ─────────────────────────────────────────────────────────────
-function FileExplorer({ files, activeId, dirtyFiles, onOpen, onDelete, onRename, onNew }) {
-  const [collapsed, setCollapsed] = useState({})
-  const groups = {}
-  files.forEach(f => { if (!groups[f.language]) groups[f.language] = []; groups[f.language].push(f) })
-
-  return (
-    <div className="flex flex-col h-full select-none"
-         style={{ background: 'var(--glass)', borderRight: '1px solid var(--glass-border)' }}>
-      <div className="flex items-center justify-between px-3 py-2.5"
-           style={{ borderBottom: '1px solid var(--glass-border)', flexShrink: 0 }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: '0.68rem', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-          Explorer
-        </span>
-        <button onClick={onNew} className="w-5 h-5 flex items-center justify-center rounded transition-opacity hover:opacity-80"
-          style={{ color: 'var(--accent)' }} title="New File">
-          <Plus size={14} />
-        </button>
-      </div>
-      <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
-        {files.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-4">
-            <FileCode2 size={28} strokeWidth={1} style={{ color: 'var(--text-muted)', opacity: 0.3 }} />
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', opacity: 0.6 }}>No files yet</span>
-            <button onClick={onNew} className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-              style={{ background: 'var(--accent)', color: '#fff' }}>Create file</button>
-          </div>
-        ) : Object.entries(groups).map(([lang, langFiles]) => (
-          <div key={lang}>
-            <button className="flex items-center gap-1.5 w-full px-2 py-1 transition-opacity hover:opacity-70"
-              onClick={() => setCollapsed(p => ({ ...p, [lang]: !p[lang] }))}
-              style={{ color: 'var(--text-muted)' }}>
-              {collapsed[lang] ? <ChevronRight size={11} /> : <ChevronDown size={11} />}
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: langColor(lang), flexShrink: 0 }} />
-              <span style={{ fontSize: '0.68rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase' }}>
-                {langLabel(lang)}
-              </span>
-              <span style={{ marginLeft: 'auto', fontSize: '0.62rem', opacity: 0.5 }}>{langFiles.length}</span>
-            </button>
-            {!collapsed[lang] && langFiles.map(file => {
-              const isActive = file.id === activeId
-              const isDirty  = dirtyFiles.has(file.id)
-              return (
-                <div key={file.id}
-                  className="group flex items-center gap-1.5 pl-6 pr-2 py-1 cursor-pointer transition-all"
-                  onClick={() => onOpen(file.id)}
-                  style={{
-                    background:  isActive ? langColor(lang) + '15' : 'transparent',
-                    borderLeft:  isActive ? `2px solid ${langColor(lang)}` : '2px solid transparent',
-                  }}>
-                  {isDirty && <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)', flexShrink: 0 }} />}
-                  <span className="flex-1 truncate" style={{ fontSize: '0.81rem', color: isActive ? langColor(lang) : 'var(--text)', fontWeight: isActive ? 600 : 400 }}>
-                    {file.name}
-                  </span>
-                  <div className="hidden group-hover:flex items-center gap-0.5" onClick={e => e.stopPropagation()}>
-                    <button onClick={() => onRename(file)} title="Rename"
-                      className="p-0.5 rounded transition-opacity opacity-50 hover:opacity-100"
-                      style={{ color: 'var(--text-muted)' }}><Pencil size={10} /></button>
-                    <button onClick={() => onDelete(file.id)} title="Delete"
-                      className="p-0.5 rounded transition-opacity opacity-50 hover:opacity-100"
-                      style={{ color: '#ef4444' }}><Trash2 size={10} /></button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+// File explorer sidebar has been removed in favor of the dynamic Code Library catalog page dashboard.
 
 // ── Tab Bar ───────────────────────────────────────────────────────────────────
 function TabBar({ openTabs, activeId, files, dirtyFiles, onSwitch, onClose }) {
-  if (openTabs.length === 0) return null
   return (
     <div className="flex items-end overflow-x-auto"
          style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--glass)', flexShrink: 0, scrollbarWidth: 'none', minHeight: '36px' }}>
+      
+      {/* Permanent Library Tab */}
+      <div key="library-tab" className="flex items-center gap-1.5 px-3.5 cursor-pointer group transition-all"
+        onClick={() => onSwitch(null)}
+        style={{
+          height: '36px', flexShrink: 0,
+          borderRight:  '1px solid var(--glass-border)',
+          borderBottom: activeId === null ? '2px solid var(--accent)' : '2px solid transparent',
+          background:   activeId === null ? 'var(--surface)' : 'transparent',
+          color:        activeId === null ? 'var(--text)' : 'var(--text-muted)',
+        }}>
+        <Code2 size={13} style={{ color: activeId === null ? 'var(--accent)' : 'var(--text-muted)' }} />
+        <span style={{ fontSize: '0.8rem', fontWeight: activeId === null ? 700 : 500, whiteSpace: 'nowrap' }}>Code Library</span>
+      </div>
+
       {openTabs.map(id => {
         const file = files.find(f => f.id === id)
         if (!file) return null
@@ -387,6 +381,7 @@ const DARK_THEME = {
 }
 
 export default function CodeEditorPage() {
+  const toast       = useToast()
   const { theme }   = useTheme()
   const monaco      = useMonaco()
   const monacoTheme = theme === 'light' ? 'light' : 'catppuccin-mocha'
@@ -415,6 +410,28 @@ export default function CodeEditorPage() {
   const [aiPromptOpen,   setAiPromptOpen]   = useState(false)  // show prompt input
   const [aiPromptText,   setAiPromptText]   = useState('')
   const [aiPlan,         setAiPlan]         = useState(null)   // { plan, code }
+  const [catalogSearch,  setCatalogSearch]  = useState('')
+  const [organizing,     setOrganizing]     = useState(false)
+
+  async function aiOrganizeLibrary() {
+    if (files.length === 0) return
+    setOrganizing(true)
+    try {
+      const r = await api.post('/code/auto-organize')
+      if (r.ok) {
+        const data = await r.json()
+        setFiles(data)
+        toast.success('Library successfully organized by AI!')
+      } else {
+        const err = await r.json()
+        toast.error(err.detail || 'AI failed to organize library')
+      }
+    } catch (err) {
+      toast.error('AI failed to organize library')
+    } finally {
+      setOrganizing(false)
+    }
+  }
 
   const saveTimerRef  = useRef({})
   const editorRef     = useRef(null)
@@ -623,11 +640,7 @@ export default function CodeEditorPage() {
   return (
     <div className="flex" style={{ height: 'calc(100vh - 44px)', minHeight: 0, overflow: 'hidden' }}>
 
-      {/* File Explorer */}
-      <div style={{ width: '195px', flexShrink: 0 }}>
-        <FileExplorer files={files} activeId={activeId} dirtyFiles={dirtyFiles}
-          onOpen={openFile} onDelete={deleteFile} onRename={setRenameFile} onNew={() => setShowNewModal(true)} />
-      </div>
+      {/* File Explorer removed */}
 
       {/* Editor Column */}
       <div className="flex flex-col flex-1 min-w-0">
@@ -646,6 +659,38 @@ export default function CodeEditorPage() {
               style={{ background: langColor(activeFile.language) + '18', border: `1px solid ${langColor(activeFile.language)}55`, color: langColor(activeFile.language) }}>
               {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
+
+            <div style={{ width: 1, height: 18, background: 'var(--glass-border)', flexShrink: 0 }} />
+
+            {/* Category / Topic input */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Topic:</span>
+              <input 
+                type="text" 
+                defaultValue={activeFile.category || 'General'} 
+                key={activeFile.id + '-' + (activeFile.category || 'General')}
+                onBlur={async (e) => {
+                  const newCategory = e.target.value.trim() || 'General'
+                  if (newCategory === activeFile.category) return
+                  setFiles(prev => prev.map(f => f.id === activeId ? { ...f, category: newCategory } : f))
+                  await api.put(`/code/files/${activeId}`, { category: newCategory })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur()
+                  }
+                }}
+                className="px-2 py-1 rounded-lg text-xs outline-none border transition-all focus:border-accent"
+                style={{ 
+                  background: 'var(--glass)', 
+                  border: '1px solid var(--glass-border)', 
+                  color: 'var(--text)',
+                  width: '130px',
+                  fontWeight: 600
+                }}
+                placeholder="e.g. General"
+              />
+            </div>
 
             <div style={{ width: 1, height: 18, background: 'var(--glass-border)', flexShrink: 0 }} />
 
@@ -757,18 +802,185 @@ export default function CodeEditorPage() {
               <Loader2 size={24} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
             </div>
           ) : !activeFile ? (
-            <div className="flex flex-col items-center justify-center h-full gap-5" style={{ background: 'var(--surface)' }}>
-              <FileCode2 size={60} strokeWidth={0.7} style={{ color: 'var(--text-muted)', opacity: 0.15 }} />
-              <div className="text-center">
-                <p style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text)', marginBottom: '6px' }}>No file open</p>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', opacity: 0.6 }}>Select a file from the explorer or create a new one</p>
+            files.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-full gap-5" style={{ background: 'var(--surface)' }}>
+                <FileCode2 size={60} strokeWidth={0.7} style={{ color: 'var(--text-muted)', opacity: 0.15 }} />
+                <div className="text-center">
+                  <p style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text)', marginBottom: '6px' }}>No files yet</p>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', opacity: 0.6 }}>Create your first script or template to get started</p>
+                </div>
+                <button onClick={() => setShowNewModal(true)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
+                  style={{ background: 'var(--accent)', color: '#fff', boxShadow: '0 2px 16px var(--accent-glow)' }}>
+                  <Plus size={16} /> New File
+                </button>
               </div>
-              <button onClick={() => setShowNewModal(true)}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
-                style={{ background: 'var(--accent)', color: '#fff', boxShadow: '0 2px 16px var(--accent-glow)' }}>
-                <Plus size={16} /> New File
-              </button>
-            </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-5 scrollbar-hide animate-fade-in" style={{ background: 'var(--surface)', height: '100%', width: '100%', boxSizing: 'border-box' }}>
+                <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', position: 'relative' }}>
+                  <div>
+                    <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                      <Code2 size={20} style={{ color: 'var(--accent)' }} />
+                      My Code Library
+                    </h2>
+                    <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px', margin: 0 }}>Organized topic catalog of your scripts and templates.</p>
+                  </div>
+                  
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <div className="relative w-48 sm:w-56" style={{ position: 'relative' }}>
+                      <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)', position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+                      <input 
+                        className="input pl-8 py-1.5 w-full text-[11px] rounded-lg" 
+                        placeholder="Search library..." 
+                        value={catalogSearch} 
+                        onChange={e => setCatalogSearch(e.target.value)} 
+                        style={{ paddingLeft: '32px' }}
+                      />
+                      {catalogSearch && (
+                        <button 
+                          onClick={() => setCatalogSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 bg-transparent border-0 cursor-pointer flex items-center"
+                          style={{ color: 'var(--text-muted)', position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 0 }}
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                    
+                    {/* AI Organize button */}
+                    <button 
+                      onClick={aiOrganizeLibrary}
+                      disabled={organizing || files.length === 0}
+                      className="btn text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 transition-all"
+                      style={{ 
+                        background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', 
+                        color: '#fff', 
+                        boxShadow: '0 2px 10px var(--accent-glow)',
+                        opacity: files.length === 0 ? 0.5 : 1
+                      }}
+                    >
+                      {organizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                      AI Organize
+                    </button>
+                    
+                    <button 
+                      onClick={() => setShowNewModal(true)}
+                      className="btn btn-primary text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center gap-1"
+                    >
+                      <Plus size={12} /> New File
+                    </button>
+                  </div>
+                </div>
+
+                {/* Dashboard Grid */}
+                <div style={{ position: 'relative', flex: 1, minHeight: '300px' }}>
+                  {organizing && (
+                    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-2xl"
+                         style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(8px)', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+                      <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                      <span style={{ fontSize: '0.9rem', color: 'var(--text)', fontWeight: 600 }}>AI is organizing your library...</span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Grouping files into relevant topics</span>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px', paddingBottom: '32px' }}>
+                    {Object.entries(
+                      files.reduce((groups, file) => {
+                        const cat = file.category || 'General'
+                        if (!groups[cat]) groups[cat] = []
+                        groups[cat].push(file)
+                        return groups
+                      }, {})
+                    ).map(([categoryName, catFiles]) => {
+                      const filteredFiles = catFiles.filter(f => 
+                        f.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+                        categoryName.toLowerCase().includes(catalogSearch.toLowerCase())
+                      )
+                      if (filteredFiles.length === 0) return null
+                      
+                      const meta = getCategoryMeta(categoryName)
+                      const CatIcon = meta.icon
+                      
+                      return (
+                        <div 
+                          key={categoryName} 
+                          style={{ background: 'var(--glass)', border: '1px solid var(--glass-border-subtle)', borderRadius: '16px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}
+                          className="group/cat hover:border-glass-border transition-all duration-300 hover:shadow-lg"
+                        >
+                          {/* Category Header */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <div 
+                                style={{ background: meta.bg, color: meta.color, width: '32px', height: '32px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                              >
+                                <CatIcon size={16} />
+                              </div>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>{categoryName}</span>
+                            </div>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', background: 'var(--glass)', padding: '2px 8px', borderRadius: '99px', border: '1px solid var(--glass-border-subtle)', fontFamily: 'monospace' }}>
+                              {filteredFiles.length}
+                            </span>
+                          </div>
+
+                          {/* Files List */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', maxHeight: '200px', scrollbarWidth: 'thin' }}>
+                            {filteredFiles.map(file => {
+                              const noteDate = formatRelativeTime(file.updated_at)
+                              return (
+                                <div 
+                                  key={file.id}
+                                  onClick={() => openFile(file.id)}
+                                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s' }}
+                                  className="hover:bg-glass-hover group/file border border-transparent hover:border-glass-border"
+                                >
+                                  <span style={{ fontSize: '0.78rem', color: 'var(--text)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '50%' }} className="group-hover/file:text-accent">
+                                    {file.name}
+                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                                    {/* Hover Action buttons */}
+                                    <div className="hidden group-hover/file:flex items-center gap-1.5" onClick={e => e.stopPropagation()} style={{ marginRight: '4px' }}>
+                                      <button onClick={() => setRenameFile(file)} title="Rename"
+                                        className="p-1 rounded transition-opacity opacity-60 hover:opacity-100 hover:bg-glass"
+                                        style={{ color: 'var(--text-muted)', background: 'transparent', border: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <Pencil size={11} />
+                                      </button>
+                                      <button onClick={() => deleteFile(file.id)} title="Delete"
+                                        className="p-1 rounded transition-opacity opacity-60 hover:opacity-100 hover:bg-glass"
+                                        style={{ color: '#ef4444', background: 'transparent', border: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                        <Trash2 size={11} />
+                                      </button>
+                                    </div>
+                                    <span 
+                                      style={{
+                                        background: `${langColor(file.language)}15`,
+                                        color: langColor(file.language),
+                                        border: `1px solid ${langColor(file.language)}30`,
+                                        fontSize: '7.5px', fontWeight: 700, padding: '2px 6px', borderRadius: '5px', textTransform: 'uppercase', letterSpacing: '0.05em'
+                                      }}
+                                    >
+                                      {langLabel(file.language)}
+                                    </span>
+                                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                                      {noteDate}
+                                    </span>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      )
+                    })}
+                    
+                    {files.filter(f => f.name.toLowerCase().includes(catalogSearch.toLowerCase())).length === 0 && (
+                      <div style={{ textAlign: 'center', padding: '48px 0', fontSize: '0.8rem', color: 'var(--text-muted)', gridColumn: '1/-1' }}>
+                        No files match your search filter.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )
           ) : (
             <Editor height="100%" language={activeFile.language} value={activeContent}
               onChange={handleEditorChange} theme={monacoTheme}
@@ -835,7 +1047,7 @@ export default function CodeEditorPage() {
 
       {/* AI Prompt input dialog */}
       {aiPromptOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center pb-10 lg:items-center"
+        <div className="fixed inset-0 z-[1100] flex items-end justify-center pb-10 lg:items-center"
              style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
              onClick={() => setAiPromptOpen(false)}>
           <div className="rounded-2xl p-5 w-full max-w-lg shadow-2xl"
@@ -884,7 +1096,7 @@ export default function CodeEditorPage() {
         </div>
       )}
       {aiPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center"
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center"
              style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
              onClick={() => setAiPlan(null)}>
           <div className="rounded-2xl p-6 w-full max-w-sm shadow-2xl"

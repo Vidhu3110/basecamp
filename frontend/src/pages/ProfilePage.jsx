@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from '../utils/api'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../components/Toast'
+import { useTheme } from '../hooks/useTheme'
 import {
   User, Briefcase, Github, Linkedin, Globe, Save, Edit3,
   Check, Loader2, Palette, Calendar, Code2,
-  BookOpen, Target, FileText, Zap, X,
-  CheckSquare, NotebookPen, ArrowUpRight,
+  BookOpen, FileText, Zap, X,
+  CheckSquare, NotebookPen, ArrowUpRight
 } from 'lucide-react'
 
 const AVATAR_GRADIENTS = [
@@ -44,6 +45,7 @@ function Field({ label, icon: Icon, children }) {
 export default function ProfilePage() {
   const { user } = useAuth()
   const toast = useToast()
+  const { theme, setTheme, themes } = useTheme()
 
   const [profile, setProfile] = useState(null)
   const [stats, setStats]     = useState(null)
@@ -97,7 +99,6 @@ export default function ProfilePage() {
     { label: 'LC solved',    value: stats.lc_solved  ?? 0,  icon: Code2,       color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
     { label: 'Flashcards',   value: stats.flashcards ?? 0,  icon: BookOpen,    color: '#8b5cf6', bg: 'rgba(139,92,246,0.1)' },
     { label: 'Journal days', value: stats.journal    ?? 0,  icon: NotebookPen, color: '#ec4899', bg: 'rgba(236,72,153,0.1)' },
-    { label: 'Goals active', value: stats.goals      ?? 0,  icon: Target,      color: '#06b6d4', bg: 'rgba(6,182,212,0.1)'  },
   ] : []
 
   return (
@@ -339,6 +340,75 @@ export default function ProfilePage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Theme selection panel */}
+      <section className="mt-2" style={{ animation: 'pageEnter 0.3s cubic-bezier(0.22,1,0.36,1) 150ms both' }}>
+        <div className="card">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-foreground-muted">Workspace Appearance</div>
+              <h2 className="mt-1 text-xl font-semibold text-foreground">Select Visual Theme</h2>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-accent-light text-[var(--accent)]">
+              <Palette size={18} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {themes.map(t => {
+              const isActive = theme === t.id;
+              
+              // Core color styles to preview each theme
+              const colorPreviews = {
+                auto: 'linear-gradient(135deg, #008080, #00d5ff)',
+                light: '#008080',
+                dark: '#00d5ff',
+                cat: '#f59e0b',
+                sage: '#557a6b',
+                frost: '#38bdf8',
+                lavender: '#7c6a96',
+                matcha: '#6b6f50',
+                cyberpunk: '#ff007f',
+                arcade: '#39ff14',
+                bubblegum: '#db2777',
+                sunset: '#f97316',
+              };
+
+              const previewColor = colorPreviews[t.id] || 'var(--accent)';
+
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTheme(t.id)}
+                  className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all duration-300 cursor-pointer w-full focus:outline-none
+                    ${isActive 
+                      ? 'border-transparent bg-accent-light ring-2 ring-[var(--accent)] shadow-md' 
+                      : 'border-border bg-[var(--glass)] hover:border-border-strong hover:bg-[var(--glass-hover)] hover:-translate-y-0.5'}`}
+                  style={{ minHeight: 90 }}
+                >
+                  <div 
+                    className="w-5 h-5 rounded-full shrink-0 mt-0.5 border border-white/10" 
+                    style={{ 
+                      background: previewColor.includes('gradient') ? previewColor : undefined,
+                      backgroundColor: previewColor.includes('gradient') ? undefined : previewColor,
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.12)' 
+                    }} 
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-sm text-foreground leading-none">{t.name}</span>
+                      {isActive && <Check size={12} className="text-[var(--accent)] shrink-0" />}
+                    </div>
+                    <p className="mt-2 text-[0.72rem] text-foreground-muted leading-relaxed">
+                      {t.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

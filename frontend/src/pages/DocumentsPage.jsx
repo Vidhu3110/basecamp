@@ -3,7 +3,7 @@ import { api } from '../utils/api'
 import {
   FolderOpen, Upload, Download, Trash2, FileText,
   FileImage, File, Search, Tag, Info, X, CheckCircle, Eye,
-  ZoomIn, ZoomOut, RotateCw, Sparkles, Loader2
+  ZoomIn, ZoomOut, RotateCw, Sparkles, Loader2, Lock, Unlock
 } from 'lucide-react'
 
 const CATEGORIES = ['All', 'Resume', 'Certificate', 'ID', 'Academic', 'Finance', 'Medical', 'Other']
@@ -42,10 +42,35 @@ export default function DocumentsPage() {
   const [toast, setToast]         = useState(null)
   const [analyzingId, setAnalyzingId] = useState(null)
   const fileRef = useRef()
+  const confirmPinRef = useRef(null)
+
+  // Vault PIN lock/unlock states
+  const [isUnlocked, setIsUnlocked] = useState(false)
+  const [hasPin, setHasPin]         = useState(false)
+  const [pinLoading, setPinLoading] = useState(true)
+  const [pinInput, setPinInput]     = useState('')
+  const [confirmPin, setConfirmPin] = useState('')
+  const [errorMsg, setErrorMsg]     = useState('')
+  const [organizing, setOrganizing] = useState(false)
+
+  useEffect(() => {
+    async function checkVault() {
+      try {
+        const res = await api.getVaultStatus()
+        setHasPin(res.has_pin)
+      } catch (err) {
+        console.error('Failed to get vault status:', err)
+      } finally {
+        setPinLoading(false)
+      }
+    }
+    checkVault()
+  }, [])
 
   const load = useCallback(async () => {
+    if (!isUnlocked) return
     try { setDocs(await api.getDocuments()) } catch {}
-  }, [])
+  }, [isUnlocked])
 
   useEffect(() => { load() }, [load])
 
@@ -152,11 +177,197 @@ export default function DocumentsPage() {
     setAnalyzingId(null)
   }
 
+  const verifyPin = async (pinValue) => {
+    setErrorMsg('')
+    if (pinValue.length !== 4 || !/^\d+$/.test(pinValue)) {
+      setErrorMsg('PIN must be 4 digits')
+      return
+    }
+    try {
+      const res = await api.verifyVaultPin({ pin: pinValue })
+      if (res.ok) {
+        setIsUnlocked(true)
+        setPinInput('')
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Incorrect PIN')
+      setPinInput('')
+    }
+  }
+
+  const setPin = async (pinValue, confirmValue) => {
+    setErrorMsg('')
+    if (pinValue.length !== 4 || !/^\d+$/.test(pinValue)) {
+      setErrorMsg('PIN must be 4 digits')
+      return
+    }
+    if (pinValue !== confirmValue) {
+      setErrorMsg('PINs do not match')
+      return
+    }
+    try {
+      const res = await api.setVaultPin({ pin: pinValue })
+      if (res.ok) {
+        setHasPin(true)
+        setIsUnlocked(true)
+        setPinInput('')
+        setConfirmPin('')
+        showToast('Vault PIN set successfully!')
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to set PIN')
+    }
+  }
+
+  const handleVerifyPin = async (e) => {
+    if (e) e.preventDefault()
+    await verifyPin(pinInput)
+  }
+
+  const handleSetPin = async (e) => {
+    if (e) e.preventDefault()
+    await setPin(pinInput, confirmPin)
+  }
+
+  const handlePinInputChange = (e) => {
+    const val = e.target.value.replace(/\D/g, '')
+    setPinInput(val)
+    if (val.length === 4) {
+      if (hasPin) {
+        verifyPin(val)
+      } else {
+        setTimeout(() => {
+          confirmPinRef.current?.focus()
+        }, 10)
+      }
+    }
+  }
+
+  const handleConfirmPinInputChange = (e) => {
+    const val = e.target.value.replace(/\D/g, '')
+    setConfirmPin(val)
+    if (val.length === 4) {
+      setPin(pinInput, val)
+    }
+  }
+
+  const handleLockVault = () => {
+    setIsUnlocked(false)
+    setPinInput('')
+    setConfirmPin('')
+    setErrorMsg('')
+    setDocs([])
+  }
+
+  const handleAutoOrganize = async () => {
+    setOrganizing(true)
+    try {
+      const res = await api.autoOrganizeDocuments()
+      setDocs(res.documents)
+      showToast(res.message || 'Vault successfully organized by AI!')
+    } catch (err) {
+      showToast(err.message || 'Failed to organize vault', false)
+    } finally {
+      setOrganizing(false)
+    }
+  }
+
   const visible = docs.filter(d =>
     (filter === 'All' || d.category === filter) &&
     (!search || d.original_name.toLowerCase().includes(search.toLowerCase()) ||
       d.description?.toLowerCase().includes(search.toLowerCase()))
   )
+
+  if (pinLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 size={36} className="animate-spin text-purple-500" />
+      </div>
+    )
+  }
+
+  if (!isUnlocked) {
+    return (
+      <div className="flex flex-col items-center justify-center p-6 min-h-[500px] animate-fade-in">
+        <div className="w-full max-w-sm rounded-2xl p-8 shadow-2xl transition-all"
+             style={{ 
+               background: 'var(--surface)', 
+               border: '1px solid var(--glass-border)',
+               boxShadow: '0 8px 32px rgba(0,0,0,0.5), 0 0 40px rgba(139, 92, 246, 0.05)'
+             }}>
+          
+          <div className="flex flex-col items-center gap-3 mb-6 text-center">
+            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-1"
+                 style={{ 
+                   background: 'rgba(168, 85, 247, 0.1)', 
+                   border: '1.5px solid rgba(168, 85, 247, 0.3)',
+                   boxShadow: '0 0 20px rgba(168, 85, 247, 0.15)'
+                 }}>
+              <Lock className="text-purple-400" size={26} />
+            </div>
+            <h2 className="text-xl font-bold text-white">
+              {hasPin ? 'Unlock Document Vault' : 'Set Up Vault PIN'}
+            </h2>
+            <p className="text-zinc-400 text-xs px-4">
+              {hasPin 
+                ? 'Enter your 4-digit PIN to access your secure documents.'
+                : 'Configure a secure 4-digit PIN to encrypt and lock your vault.'}
+            </p>
+          </div>
+
+          <form onSubmit={hasPin ? handleVerifyPin : handleSetPin} className="flex flex-col gap-4">
+            <div>
+              <label className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider block mb-1.5">
+                {hasPin ? 'Enter PIN' : 'Choose PIN'}
+              </label>
+              <input 
+                type="password"
+                maxLength={4}
+                autoFocus
+                value={pinInput}
+                onChange={handlePinInputChange}
+                placeholder="••••"
+                className="w-full text-center tracking-[1em] py-3 text-lg font-bold bg-zinc-950 border border-zinc-800 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
+              />
+            </div>
+
+            {!hasPin && (
+              <div>
+                <label className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider block mb-1.5">
+                  Confirm PIN
+                </label>
+                <input 
+                  type="password"
+                  maxLength={4}
+                  ref={confirmPinRef}
+                  value={confirmPin}
+                  onChange={handleConfirmPinInputChange}
+                  placeholder="••••"
+                  className="w-full text-center tracking-[1em] py-3 text-lg font-bold bg-zinc-950 border border-zinc-800 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
+                />
+              </div>
+            )}
+
+            {errorMsg && (
+              <p className="text-red-500 text-xs text-center font-medium mt-1 animate-pulse">
+                ⚠️ {errorMsg}
+              </p>
+            )}
+
+            <button 
+              type="submit"
+              disabled={pinInput.length !== 4 || (!hasPin && confirmPin.length !== 4)}
+              className="w-full mt-4 flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-semibold transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-lg"
+              style={{ boxShadow: '0 4px 16px rgba(168, 85, 247, 0.3)' }}
+            >
+              <Unlock size={14} />
+              {hasPin ? 'Unlock Vault' : 'Activate Vault'}
+            </button>
+          </form>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
@@ -174,10 +385,38 @@ export default function DocumentsPage() {
           <h1 className="text-2xl font-bold text-white">Document Vault</h1>
           <p className="text-zinc-400 text-sm">Securely store your important files</p>
         </div>
-        <button onClick={openPicker}
-          className="ml-auto flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors">
-          <Upload size={16} /> Upload File
-        </button>
+        
+        <div className="ml-auto flex items-center gap-2">
+          {/* AI Organize Button */}
+          <button 
+            onClick={handleAutoOrganize} 
+            disabled={organizing || docs.length === 0}
+            className="flex items-center gap-1.5 text-xs font-bold py-2 px-3.5 rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            style={{ 
+              background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', 
+              color: '#fff', 
+              boxShadow: '0 2px 10px var(--accent-glow)' 
+            }}
+            title="Use AI to automatically classify and tag all documents"
+          >
+            {organizing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+            AI Organize
+          </button>
+
+          {/* Lock Vault Button */}
+          <button 
+            onClick={handleLockVault}
+            className="flex items-center justify-center p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white rounded-xl border border-zinc-700 transition-colors cursor-pointer"
+            title="Lock Vault"
+          >
+            <Lock size={16} />
+          </button>
+
+          <button onClick={openPicker}
+            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer">
+            <Upload size={16} /> Upload File
+          </button>
+        </div>
         <input ref={fileRef} type="file" className="hidden" onChange={onFilePicked} />
       </div>
 
@@ -220,14 +459,24 @@ export default function DocumentsPage() {
         <span>{fmt_size(docs.reduce((s, d) => s + (d.file_size || 0), 0))} total</span>
       </div>
 
-      {/* File grid */}
-      {visible.length === 0 ? (
-        <div className="text-center py-16 text-zinc-500">
-          <FolderOpen size={48} className="mx-auto mb-3 opacity-30" />
-          <p>No documents yet. Upload your first file!</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* File grid with AI organize loading state */}
+      <div style={{ position: 'relative', minHeight: '300px' }}>
+        {organizing && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-2xl"
+               style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+            <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent)' }} />
+            <span style={{ fontSize: '0.9rem', color: 'var(--text)', fontWeight: 600 }}>AI is organizing your document vault...</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Classifying files, generating descriptions, and assigning tags</span>
+          </div>
+        )}
+
+        {visible.length === 0 ? (
+          <div className="text-center py-16 text-zinc-500">
+            <FolderOpen size={48} className="mx-auto mb-3 opacity-30" />
+            <p>No documents yet. Upload your first file!</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {visible.map(doc => {
             const Icon = mime_icon(doc.file_type)
             return (
@@ -285,10 +534,11 @@ export default function DocumentsPage() {
           })}
         </div>
       )}
+      </div>
 
       {/* ── Document Viewer Modal ───────────────────────────────────────── */}
       {(viewer || viewerLoading) && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[60] flex flex-col" onClick={closeViewer}>
+        <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[1100] flex flex-col" onClick={closeViewer}>
           {/* Toolbar */}
           <div className="flex items-center gap-3 px-4 py-3 bg-zinc-900/95 border-b border-zinc-800 flex-shrink-0"
                onClick={e => e.stopPropagation()}>
@@ -396,7 +646,7 @@ export default function DocumentsPage() {
 
       {/* Upload modal */}
       {modal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[1100] flex items-center justify-center p-4">
           <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-white font-semibold text-lg">Upload Document</h2>

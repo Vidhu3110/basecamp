@@ -4,6 +4,7 @@ import {
   CalendarClock, Plus, Trash2, ChevronLeft, ChevronRight,
   Clock, BookOpen, Code2, Dumbbell, Coffee, Briefcase, Music, X
 } from 'lucide-react'
+import SchedulerWidget from './SchedulerWidget'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -211,9 +212,11 @@ export default function TimetablePage() {
         </div>
       </div>
 
+      <SchedulerWidget />
+
       {/* Add/Edit Modal */}
       {modal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[1100] flex items-center justify-center p-4">
           <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
             <div className="flex justify-between items-center mb-5">
               <h2 className="text-white font-semibold text-lg">

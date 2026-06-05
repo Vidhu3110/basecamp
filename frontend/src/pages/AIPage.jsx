@@ -6,8 +6,8 @@ import {
   Sparkles, Send, RotateCcw, StopCircle,
   CheckSquare, Code2, FileText, BookOpen, Bookmark, Plus, Mail,
   Wrench, CheckCircle2, AlertCircle, Copy, ExternalLink,
-  ChevronRight, ChevronDown, Flame as FlameIcon, Trophy, Layers, NotebookPen, ClipboardList,
-  History, MessageSquare, Trash2, Clock
+  ChevronRight, ChevronDown, Flame as FlameIcon, Layers, NotebookPen, ClipboardList,
+  History, MessageSquare, Trash2, Clock, Monitor, Eye, X
 } from 'lucide-react'
 
 // ─── Digital Clock ────────────────────────────────────────────────────────────
@@ -109,7 +109,6 @@ const BASE_SUGGESTED = [
   { icon: CheckSquare,  text: "What are my high priority tasks?",          color: '#34C759', topic: 'todos' },
   { icon: Code2,        text: "Summarize my LeetCode progress",            color: '#FF9500', topic: 'leetcode' },
   { icon: FlameIcon,    text: "Log all my habits for today",               color: '#ef4444', topic: 'habits' },
-  { icon: Trophy,       text: "How am I progressing on my goals?",         color: '#f59e0b', topic: 'goals' },
   { icon: BookOpen,     text: "How ready am I for my next interview?",   color: '#3b82f6', topic: 'interview' },
   { icon: Layers,       text: "Create 5 BGP flashcards for me",            color: '#8b5cf6', topic: 'flashcards' },
   { icon: FileText,     text: "Write a journal entry about today",         color: '#6366f1', topic: 'journal' },
@@ -118,7 +117,6 @@ const BASE_SUGGESTED = [
   { icon: ClipboardList,text: "What's left on my prep checklist?",         color: '#10b981', topic: 'prep' },
   { icon: NotebookPen,  text: "Show me my recent journal entries",         color: '#6366f1', topic: 'journal' },
   { icon: Code2,        text: "Add a new LeetCode problem I solved",       color: '#FF9500', topic: 'leetcode' },
-  { icon: Trophy,       text: "Create a new goal for this week",           color: '#f59e0b', topic: 'goals' },
   { icon: Layers,       text: "Quiz me on my flashcards",                  color: '#8b5cf6', topic: 'flashcards' },
 ]
 
@@ -139,7 +137,6 @@ You have FULL access to ALL dashboard data and can read AND write:
 - ✅ Bookmarks
 - ✅ Gmail/interview emails
 - ✅ Habits (daily tracking, streaks, logging)
-- ✅ Goals (progress tracking, updates)
 - ✅ Journal entries (write, read, mood tracking)
 - ✅ Flashcards (create single or bulk, filter by tag)
 - ✅ Interview Prep Checklist (view, mark items done)
@@ -158,7 +155,6 @@ const TOOL_ICONS = {
   get_leetcode: Code2, get_bookmarks: Bookmark, get_stats: Sparkles,
   get_emails: Mail, get_full_context: Sparkles,
   get_habits: FlameIcon, log_habit_today: FlameIcon, create_habit: FlameIcon,
-  get_goals: Trophy, update_goal_progress: Trophy, create_goal: Trophy,
   get_journal: NotebookPen, write_journal: NotebookPen,
   get_flashcards: Layers, create_flashcard: Layers, create_flashcards_bulk: Layers,
   get_prep: ClipboardList, toggle_prep_item: ClipboardList,
@@ -174,7 +170,6 @@ const TOOL_LABELS = {
   get_bookmarks: "Fetching bookmarks", get_stats: "Fetching stats",
   get_emails: "Reading emails", get_full_context: "Loading full dashboard context",
   get_habits: "Fetching habits", log_habit_today: "Logging habit", create_habit: "Creating habit",
-  get_goals: "Fetching goals", update_goal_progress: "Updating goal progress", create_goal: "Creating goal",
   get_journal: "Reading journal", write_journal: "Writing journal entry",
   get_flashcards: "Fetching flashcards", create_flashcard: "Creating flashcard", create_flashcards_bulk: "Creating flashcards",
   get_prep: "Fetching prep checklist", toggle_prep_item: "Updating prep item",
@@ -223,7 +218,7 @@ function TypingDots() {
   )
 }
 
-export default function AIPage() {
+export default function AIPage({ setActive }) {
   const { toast } = useToast()
   const [activeTab, setActiveTab]   = useState('chat')  // 'chat' | 'history'
   const [messages, setMessages]     = useState([])
@@ -237,6 +232,19 @@ export default function AIPage() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [currentConvId, setCurrentConvId]   = useState(null)  // id of active conversation
   const [userPatterns, setUserPatterns]     = useState({ top_topics: [] })
+  
+  const [useContextEnabled, setUseContextEnabled] = useState(true)
+  const [showContextPreview, setShowContextPreview] = useState(false)
+  const [scrapedText, setScrapedText] = useState('')
+  const [scrapedPageName, setScrapedPageName] = useState('')
+
+  // Load screen context on mount (which was saved by the previous page)
+  useEffect(() => {
+    const text = localStorage.getItem('dashboard_last_page_context') || ''
+    const name = localStorage.getItem('dashboard_last_page_name') || ''
+    setScrapedText(text)
+    setScrapedPageName(name)
+  }, [])
   const bottomRef    = useRef(null)
   const abortRef     = useRef(null)
   const messagesRef  = useRef([])   // mirrors messages state — always current, no stale closure
@@ -411,13 +419,16 @@ export default function AIPage() {
     const controller = new AbortController()
     abortRef.current = controller
     try {
+      const systemPrompt = SYSTEM
+        + (useContextEnabled && scrapedText ? `\n\nUSER'S ON-SCREEN DATA (Use this context if they ask about what is currently visible or open on screen): """\n${scrapedText}\n"""` : '')
+
       const token = localStorage.getItem('dashboard_token')
       const res = await fetch('/api/ai/agent', {
         method: 'POST',
         headers: { 'Content-Type':'application/json', 'Authorization':`Bearer ${token}` },
         body: JSON.stringify({
           messages: history,
-          system: SYSTEM,
+          system: systemPrompt,
           provider: selectedProvider || undefined,
           model: selectedModel || undefined,
         }),
@@ -444,6 +455,15 @@ export default function AIPage() {
           try { evt = JSON.parse(raw) } catch { continue }
           switch (evt.type) {
             case 'tool_call':
+              if (evt.name === 'open_dashboard_page') {
+                const args = evt.args || {}
+                if (args.page) {
+                  if (args.item_id) {
+                    localStorage.setItem('dashboard_pending_item_select', args.item_id)
+                  }
+                  setActive?.(args.page)
+                }
+              }
               upsertToolCall(evt.id, { name: evt.name, args: evt.args, status:'pending' }); break
             case 'tool_result':
               upsertToolCall(evt.id, { status: evt.summary?.startsWith('⚠') ? 'error' : 'done', summary: evt.summary }); break
@@ -470,7 +490,7 @@ export default function AIPage() {
         })
       }
     }
-  }, [input, loading, messages, addAssistantChunk, upsertToolCall, toast, selectedProvider, selectedModel, saveConversation])
+  }, [input, loading, messages, addAssistantChunk, upsertToolCall, toast, selectedProvider, selectedModel, saveConversation, useContextEnabled, scrapedText])
 
   const stop  = () => { abortRef.current?.abort(); setLoading(false) }
   const reset = () => {
@@ -666,7 +686,7 @@ export default function AIPage() {
             <Sparkles size={36} style={{ color:'var(--accent)', marginBottom:'12px' }}/>
             <p style={{ color:'var(--text-secondary)', marginBottom:'24px', textAlign:'center', lineHeight:1.6 }}>
               I can read <em>and write</em> everything in your dashboard —<br/>
-              tasks, habits, goals, journal, flashcards, prep checklist, notes, LeetCode &amp; more.<br/>
+              tasks, habits, journal, flashcards, prep checklist, notes, LeetCode &amp; more.<br/>
               Ask anything or give me a command.
             </p>
 
@@ -737,6 +757,116 @@ export default function AIPage() {
         )}
         <div ref={bottomRef}/>
       </div>
+
+      {/* Screen Context Control Panel */}
+      {scrapedPageName && (
+        <div style={{
+          padding: '8px 20px',
+          background: 'rgba(var(--accent-rgb), 0.05)',
+          borderTop: '1px solid var(--glass-border)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          fontSize: '0.78rem',
+          color: 'var(--text-secondary)',
+          gap: 12,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <Monitor size={14} style={{ color: useContextEnabled && scrapedText ? 'var(--accent)' : 'var(--text-muted)', flexShrink: 0 }} />
+            <span style={{
+              textOverflow: 'ellipsis',
+              overflow: 'hidden',
+              whiteSpace: 'nowrap',
+              fontWeight: useContextEnabled && scrapedText ? 600 : 400,
+              color: useContextEnabled && scrapedText ? 'var(--text)' : 'var(--text-muted)'
+            }}>
+              {useContextEnabled && scrapedText ? `On-Screen Context: ${scrapedPageName} (scraped on last page)` : `On-Screen Context disabled`}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexShrink: 0 }}>
+            {scrapedText && (
+              <button 
+                onClick={() => setShowContextPreview(p => !p)} 
+                style={{
+                  background: 'rgba(var(--accent-rgb), 0.06)', border: '1px solid var(--glass-border)', 
+                  color: 'var(--accent)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4,
+                  padding: '4px 10px', borderRadius: 8, transition: 'all 0.2s',
+                  fontSize: '0.74rem', fontWeight: 500,
+                }}
+                className="hover:bg-zinc-800/40 text-xs"
+              >
+                <Eye size={13} />
+                {showContextPreview ? 'Hide Scanned' : 'Preview Scanned'}
+              </button>
+            )}
+            
+            <button 
+              disabled={true} 
+              title="Rescan is only available while viewing other pages with the floating drawer"
+              style={{
+                background: 'none', border: 'none', color: 'var(--text-muted)', 
+                cursor: 'not-allowed', display: 'flex', alignItems: 'center', gap: 3,
+                padding: '2px 4px', opacity: 0.5,
+                fontSize: '0.74rem',
+              }}
+            >
+              <RotateCcw size={11} />
+              Rescan (Active Page only)
+            </button>
+
+            {/* Toggle Switch */}
+            <label style={{
+              position: 'relative', display: 'inline-block', width: 28, height: 16,
+              cursor: 'pointer', flexShrink: 0
+            }}>
+              <input 
+                type="checkbox" 
+                checked={useContextEnabled}
+                onChange={(e) => setUseContextEnabled(e.target.checked)}
+                style={{ opacity: 0, width: 0, height: 0 }} 
+              />
+              <span style={{
+                position: 'absolute', cursor: 'pointer', inset: 0,
+                backgroundColor: useContextEnabled && scrapedText ? 'var(--accent)' : 'rgba(255,255,255,0.12)',
+                borderRadius: 34, transition: '0.2s',
+                border: '1px solid var(--glass-border)'
+              }}>
+                <span style={{
+                  position: 'absolute', content: '""', height: 12, width: 12,
+                  left: useContextEnabled && scrapedText ? 13 : 2, bottom: 1,
+                  backgroundColor: useContextEnabled && scrapedText ? '#00111c' : 'var(--text-muted)',
+                  borderRadius: '50%', transition: '0.2s'
+                }} />
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Context Preview Modal */}
+      {showContextPreview && scrapedText && (
+        <div style={{
+          position: 'relative', margin: '0 20px 10px',
+          background: 'rgba(0, 0, 0, 0.2)', border: '1px solid var(--glass-border)',
+          borderRadius: 12, padding: 14,
+          maxHeight: 180, overflowY: 'auto',
+          animation: 'floatUp 0.15s ease-out'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, borderBottom: '1px solid var(--glass-border)', paddingBottom: 6 }}>
+            <span style={{ fontWeight: 600, fontSize: '0.78rem', color: 'var(--text)' }}>Scraped Screen Content ({scrapedPageName})</span>
+            <button onClick={() => setShowContextPreview(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }} className="hover:text-foreground">
+              <X size={13} />
+            </button>
+          </div>
+          <pre style={{
+            fontFamily: 'monospace', fontSize: '0.72rem', color: 'var(--text-secondary)',
+            whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0,
+            lineHeight: 1.45
+          }}>
+            {scrapedText}
+          </pre>
+        </div>
+      )}
 
       <div className="ai-input-bar">
         <textarea

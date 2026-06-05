@@ -46,6 +46,7 @@ export function AuthProvider({ children }) {
   const logout = () => {
     localStorage.removeItem('dashboard_token')
     localStorage.removeItem('dashboard_user')
+    localStorage.removeItem('dashboard_active_page')
     setUser(null)
   }
 

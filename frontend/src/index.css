@@ -652,6 +652,46 @@
     linear-gradient(90deg, rgba(245, 158, 11, 0.04) 1px, transparent 1px) !important;
 }
 
+/* ─── Sage Garden Theme ─── */
+.theme-sage {
+  color-scheme: light !important;
+  --bg: #eaf3ee !important;
+  --bg-2: #ddeee5 !important;
+  --surface: rgba(234, 243, 238, 0.92) !important;
+  --card: rgba(255, 255, 255, 0.82) !important;
+  --glass: rgba(255, 255, 255, 0.65) !important;
+  --glass-hover: rgba(255, 255, 255, 0.85) !important;
+  --glass-border: rgba(85, 122, 107, 0.22) !important;
+  --glass-border-subtle: rgba(85, 122, 107, 0.12) !important;
+  --glass-shadow: 0 15px 45px rgba(50, 90, 70, 0.10) !important;
+  --glass-shadow-lg: 0 25px 70px rgba(50, 90, 70, 0.16) !important;
+  --border: rgba(85, 122, 107, 0.18) !important;
+  --border-strong: rgba(85, 122, 107, 0.38) !important;
+  --text: #1a3328 !important;
+  --text-secondary: #2d5244 !important;
+  --text-muted: #527060 !important;
+  --text-muted-2: #7a9e8c !important;
+  --accent: #3d7a62 !important;
+  --accent-rgb: 61, 122, 98 !important;
+  --accent-2: #2d6b5a !important;
+  --accent-3: #5fad8c !important;
+  --accent-hover: #2d6b5a !important;
+  --accent-light: rgba(61, 122, 98, 0.10) !important;
+  --accent-glow: rgba(61, 122, 98, 0.18) !important;
+}
+
+.theme-sage .btn-primary {
+  background: linear-gradient(135deg, #3d7a62, #5fad8c) !important;
+  color: #fff !important;
+  box-shadow: 0 8px 24px rgba(61, 122, 98, 0.28) !important;
+}
+.theme-sage ::-webkit-scrollbar-thumb {
+  background: rgba(61, 122, 98, 0.3) !important;
+}
+.theme-sage ::-webkit-scrollbar-thumb:hover {
+  background: rgba(61, 122, 98, 0.5) !important;
+}
+
 /* Lined headers (e.g. ------- Text -------) */
 .lined-header {
   display: flex;

@@ -24,7 +24,7 @@ const NotionPage       = lazy(() => import('./pages/NotionPage'))
 const CodeEditorPage   = lazy(() => import('./pages/CodeEditorPage'))
 const PomodoroPage     = lazy(() => import('./pages/PomodoroPage'))
 const HabitsPage       = lazy(() => import('./pages/HabitsPage'))
-const GoalsPage        = lazy(() => import('./pages/GoalsPage'))
+const DrawingPage      = lazy(() => import('./pages/DrawingPage'))
 const PrepChecklistPage= lazy(() => import('./pages/PrepChecklistPage'))
 const JournalPage      = lazy(() => import('./pages/JournalPage'))
 const FlashcardsPage   = lazy(() => import('./pages/FlashcardsPage'))
@@ -45,7 +45,7 @@ const PAGES = {
   ai: AIPage,
   pomodoro: PomodoroPage,
   habits: HabitsPage,
-  goals: GoalsPage,
+  draw: DrawingPage,
   prep: PrepChecklistPage,
   journal: JournalPage,
   flashcards: FlashcardsPage,
@@ -58,7 +58,7 @@ const PAGE_LABELS = {
   home: 'Overview', todos: 'Kanban', notes: 'Notes', leetcode: 'LeetCode',
   hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
-  goals: 'Goals', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
+  draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',
 }
 

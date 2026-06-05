@@ -59,7 +59,7 @@ export default function HabitsPage() {
   }
 
   return (
-    <div>
+    <div style={{ maxWidth: 900, paddingBottom: 120 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
         <div>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em' }}>🔥 Habit Tracker</h1>

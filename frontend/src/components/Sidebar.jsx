@@ -5,7 +5,7 @@ import {
   LayoutDashboard, CheckSquare, FileText, Code2, BookOpen,
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
-  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat,
+  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine,
 } from 'lucide-react'
 
 const GROUPS = [
@@ -34,7 +34,7 @@ const GROUPS = [
     items: [
       { id: 'pomodoro',  label: 'Pomodoro',       icon: Timer },
       { id: 'habits',    label: 'Habits',         icon: Flame },
-      { id: 'goals',     label: 'Goals',          icon: Trophy },
+      { id: 'draw',      label: 'Drawing Board',  icon: PenLine },
       { id: 'journal',   label: 'Journal',        icon: NotebookPen },
       { id: 'timetable', label: 'Timetable',      icon: CalendarClock },
     ],
@@ -50,8 +50,8 @@ const GROUPS = [
   },
 ]
 
-const THEME_MAP = { auto: Monitor, light: Sun, dark: Moon, cat: Cat }
-const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark', cat: 'Cat Mode 🐈‍⬛' }
+const THEME_MAP = { auto: Monitor, light: Sun, dark: Moon, cat: Cat, sage: Sun }
+const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark', cat: 'Cat Mode 🐈‍⬛', sage: 'Sage Garden 🌿' }
 
 export default function Sidebar({ active, setActive, open, setOpen }) {
   const { user, logout } = useAuth()

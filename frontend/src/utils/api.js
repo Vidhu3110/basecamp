@@ -37,6 +37,7 @@ async function request(path, options = {}) {
     const err = await res.json().catch(() => ({ detail: 'Unknown error' }))
     throw new Error(err.detail || 'Request failed')
   }
+  if (res.status === 204) return null
   return res.json()
 }
 
@@ -95,8 +96,9 @@ export const api = {
   // LeetCode
   getLeetcode:    ()         => cachedGet('/leetcode'),
   createLeetcode: (data)     => mutate('/leetcode',        { method: 'POST',  body: JSON.stringify(data) }, '/leetcode', '/stats'),
-  updateLeetcode: (id, data) => mutate(`/leetcode/${id}`,  { method: 'PATCH', body: JSON.stringify(data) }, '/leetcode', '/stats'),
+  updateLeetcode: (id, d)    => mutate(`/leetcode/${id}`,  { method: 'PATCH', body: JSON.stringify(d) }, '/leetcode', '/stats'),
   deleteLeetcode: (id)       => mutate(`/leetcode/${id}`,  { method: 'DELETE' }, '/leetcode', '/stats'),
+  autoOrganizeLeetcode:()    => mutate('/leetcode/auto-organize', { method: 'POST' }, '/leetcode', '/stats'),
   fetchLCMeta:    (url)      => request(`/leetcode/fetch-meta?url=${encodeURIComponent(url)}`),
 
   // Bookmarks
@@ -115,12 +117,6 @@ export const api = {
   addHabit:    (data)       => mutate('/habits',           { method: 'POST',   body: JSON.stringify(data) }, '/habits'),
   logHabit:    (id, data)   => mutate(`/habits/${id}/log`, { method: 'POST',   body: JSON.stringify(data) }, '/habits'),
   deleteHabit: (id)         => mutate(`/habits/${id}`,     { method: 'DELETE' }, '/habits'),
-
-  // Goals
-  getGoals:   ()         => cachedGet('/goals'),
-  addGoal:    (data)     => mutate('/goals',       { method: 'POST',  body: JSON.stringify(data) }, '/goals'),
-  updateGoal: (id, data) => mutate(`/goals/${id}`, { method: 'PUT',   body: JSON.stringify(data) }, '/goals'),
-  deleteGoal: (id)       => mutate(`/goals/${id}`, { method: 'DELETE' }, '/goals'),
 
   // Journal
   getJournal:    ()         => cachedGet('/journal'),
@@ -144,6 +140,10 @@ export const api = {
 
   // Document Vault
   getDocuments:    ()        => cachedGet('/documents'),
+  getVaultStatus:  ()        => request('/documents/vault-status'),
+  setVaultPin:     (data)    => request('/documents/set-vault-pin',    { method: 'POST', body: JSON.stringify(data) }),
+  verifyVaultPin:  (data)    => request('/documents/verify-vault-pin', { method: 'POST', body: JSON.stringify(data) }),
+  autoOrganizeDocuments: ()  => request('/documents/auto-organize', { method: 'POST' }),
   uploadDocument:  (form)    => {
     const token = getToken()
     return fetch(`${BASE}/documents/upload`, {
@@ -160,6 +160,14 @@ export const api = {
   },
   deleteDocument: (id) => mutate(`/documents/${id}`, { method: 'DELETE' }, '/documents'),
   analyzeDocument: (id) => request(`/documents/${id}/analyze`, { method: 'POST' }),
+
+  // Drawings
+  getDrawings:         ()         => cachedGet('/drawings'),
+  createDrawing:       (data)     => mutate('/drawings',       { method: 'POST', body: JSON.stringify(data) }, '/drawings'),
+  getDrawing:          (id)       => request(`/drawings/${id}`),
+  updateDrawing:       (id, data) => mutate(`/drawings/${id}`, { method: 'PUT',  body: JSON.stringify(data) }, '/drawings'),
+  deleteDrawing:       (id)       => mutate(`/drawings/${id}`, { method: 'DELETE' }, '/drawings'),
+  autoOrganizeDrawings:()         => mutate('/drawings/auto-organize', { method: 'POST' }, '/drawings'),
 
   // Timetable / Day Scheduler
   getTimetable:         ()         => cachedGet('/timetable'),

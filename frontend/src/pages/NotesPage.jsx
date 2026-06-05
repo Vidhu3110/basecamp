@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { 
+import {
   Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles
 } from 'lucide-react'
 
@@ -10,7 +10,11 @@ import {
 function formatRelativeTime(dateString) {
   if (!dateString) return ''
   try {
-    const date = new Date(dateString)
+    let utcDateString = dateString
+    if (typeof dateString === 'string' && !dateString.includes('Z') && !dateString.includes('+')) {
+      utcDateString = dateString.replace(' ', 'T') + 'Z'
+    }
+    const date = new Date(utcDateString)
     const now = new Date()
     const diffMs = now - date
     const diffSec = Math.floor(diffMs / 1000)
@@ -33,7 +37,7 @@ export default function NotesPage() {
   const toast = useToast()
   const [notes, setNotes] = useState([])
   const [selected, setSelected] = useState(null)
-  
+
   // Apple Notes draft & autosave states
   const [draft, setDraft] = useState({ title: '', content: '', folder: 'General', tags: [] })
   const [syncStatus, setSyncStatus] = useState('saved') // 'saved', 'saving', 'error'
@@ -41,11 +45,11 @@ export default function NotesPage() {
   const [search, setSearch] = useState('')
   const [filterFolder, setFilterFolder] = useState('All')
   const [filterTag, setFilterTag] = useState('')
-  
+
   // Folder creation
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  
+
   // Tag creation input
   const [tagInput, setTagInput] = useState('')
 
@@ -53,15 +57,37 @@ export default function NotesPage() {
   const [isGeneratingTitle, setIsGeneratingTitle] = useState(false)
   const [isGeneratingTags, setIsGeneratingTags] = useState(false)
 
-  // Load all notes on mount
+  // Load all notes on mount (excluding HLD/LLD/System Design notes)
   useEffect(() => {
     api.getNotes().then(allNotes => {
-      setNotes(allNotes)
-      if (allNotes.length > 0) {
-        setSelected(allNotes[0])
+      const filtered = allNotes.filter(n => {
+        const folder = (n.folder || '').toUpperCase()
+        if (['HLD', 'LLD', 'SYSTEM DESIGN'].includes(folder)) return false
+        if (n.tags && n.tags.some(t => ['hld', 'lld', 'system design'].includes(t.toLowerCase()))) return false
+        return true
+      })
+      setNotes(filtered)
+      if (filtered.length > 0) {
+        setSelected(filtered[0])
       }
     })
   }, [])
+
+  useEffect(() => {
+    if (notes.length > 0) {
+      const pending = localStorage.getItem('dashboard_pending_item_select')
+      if (pending) {
+        const match = notes.find(n => 
+          n.title.toLowerCase().includes(pending.toLowerCase()) ||
+          n.tags?.some(t => t.toLowerCase() === pending.toLowerCase())
+        )
+        if (match) {
+          setSelected(match)
+          localStorage.removeItem('dashboard_pending_item_select')
+        }
+      }
+    }
+  }, [notes])
 
   // Sync draft and editor state when selected note changes
   useEffect(() => {
@@ -77,19 +103,19 @@ export default function NotesPage() {
       setDraft({ title: '', content: '', folder: 'General', tags: [] })
       setIsEditing(false)
     }
-  }, [selected])
+  }, [selected?.id])
 
   // Debounced background autosave
   useEffect(() => {
     if (!selected) return
 
     // Check if the current draft actually has differences from the selected note
-    const hasChanges = 
-      draft.title !== selected.title || 
-      draft.content !== selected.content || 
+    const hasChanges =
+      draft.title !== selected.title ||
+      draft.content !== selected.content ||
       draft.folder !== selected.folder ||
       JSON.stringify(draft.tags) !== JSON.stringify(selected.tags)
-      
+
     if (!hasChanges) return
 
     setSyncStatus('saving')
@@ -119,7 +145,21 @@ export default function NotesPage() {
     return matchSearch && matchFolder && matchTag
   })
 
+  // Blocked folder/tag names that belong to System Design only
+  const SYSTEM_DESIGN_FOLDERS = ['hld', 'lld', 'system design']
+
   const handleDraftChange = (field, value) => {
+    if (field === 'folder' && SYSTEM_DESIGN_FOLDERS.includes((value || '').toLowerCase().trim())) {
+      toast.error(`"${value}" is reserved for System Design. Use the System Design page instead.`)
+      return
+    }
+    if (field === 'tags' && Array.isArray(value)) {
+      const blocked = value.filter(t => SYSTEM_DESIGN_FOLDERS.includes(t.toLowerCase().trim()))
+      if (blocked.length > 0) {
+        toast.error(`Tags like "${blocked[0]}" belong to System Design. Use the System Design page instead.`)
+        return
+      }
+    }
     setDraft(prev => ({ ...prev, [field]: value }))
   }
 
@@ -136,7 +176,7 @@ export default function NotesPage() {
       body: JSON.stringify({
         messages: [{ role: 'user', content: prompt }],
         system: systemPrompt,
-        max_tokens: 150
+        max_tokens: 4096
       })
     })
     if (!res.ok) {
@@ -180,9 +220,9 @@ export default function NotesPage() {
         draft.content,
         "You are a tagging assistant. Output only a JSON array of 1 to 5 relevant lowercase tags (simple strings, no hashtags) for the following note content. Output nothing else but the raw JSON array (e.g., [\"react\", \"hooks\", \"state\"])."
       )
-      
+
       let parsedTags = []
-      
+
       // 1. Try to extract and parse JSON array
       const jsonMatch = suggested.match(/\[[\s\S]*\]/)
       if (jsonMatch) {
@@ -195,7 +235,7 @@ export default function NotesPage() {
           // Fall through to other parsing methods
         }
       }
-      
+
       // 2. Fallback to comma-separated parsing if no array found
       if (parsedTags.length === 0 && suggested.includes(',')) {
         parsedTags = suggested
@@ -203,7 +243,7 @@ export default function NotesPage() {
           .map(t => t.replace(/["'#\-*]/g, '').trim().toLowerCase())
           .filter(t => t && !t.includes('here are') && !t.includes('suggested') && t.length < 20)
       }
-      
+
       // 3. Fallback to line/bullet parsing if above fails
       if (parsedTags.length === 0) {
         parsedTags = suggested
@@ -213,8 +253,10 @@ export default function NotesPage() {
       }
 
       if (parsedTags.length > 0) {
-        const merged = [...new Set([...draft.tags, ...parsedTags.map(t => t.toLowerCase().trim())])]
-        handleDraftChange('tags', merged)
+        // Strip out any system-design tags the AI might suggest
+        const safeTags = parsedTags.filter(t => !SYSTEM_DESIGN_FOLDERS.includes(t.toLowerCase().trim()))
+        const merged = [...new Set([...draft.tags, ...safeTags.map(t => t.toLowerCase().trim())])]
+        setDraft(prev => ({ ...prev, tags: merged }))
         toast.success('Tags suggested by AI')
       } else {
         throw new Error('Could not parse any tags from the AI response')
@@ -239,7 +281,7 @@ export default function NotesPage() {
       setNotes(prev => [n, ...prev])
       setSelected(n)
       setIsEditing(true)
-      
+
       // Auto-focus Title Input
       setTimeout(() => {
         const titleInput = document.querySelector('input[placeholder="Title"]')
@@ -256,6 +298,11 @@ export default function NotesPage() {
   const handleCreateFolder = async () => {
     if (!newFolderName.trim()) return
     const folderName = newFolderName.trim()
+    if (SYSTEM_DESIGN_FOLDERS.includes(folderName.toLowerCase())) {
+      toast.error(`"${folderName}" is reserved for System Design. Use the System Design page instead.`)
+      setNewFolderName('')
+      return
+    }
     try {
       const n = await api.createNote({
         title: 'New Note',
@@ -297,18 +344,18 @@ export default function NotesPage() {
     try {
       const notesToDelete = notes.filter(n => n.folder === folderName)
       await Promise.all(notesToDelete.map(n => api.deleteNote(n.id)))
-      
+
       const remainingNotes = notes.filter(n => n.folder !== folderName)
       setNotes(remainingNotes)
-      
+
       if (filterFolder === folderName) {
         setFilterFolder('All')
       }
-      
+
       if (selected?.folder === folderName) {
         setSelected(remainingNotes.length > 0 ? remainingNotes[0] : null)
       }
-      
+
       toast.success(`Folder "${folderName}" deleted`)
     } catch {
       toast.error('Failed to delete folder')
@@ -334,10 +381,10 @@ export default function NotesPage() {
   }, [isEditing])
 
   return (
-    <div className="fade-in flex gap-4 w-full h-full relative" style={{height: 'calc(100vh - 120px)'}}>
-      
+    <div className="fade-in flex gap-4 w-full h-full relative" style={{ height: 'calc(100vh - 120px)' }}>
+
       {/* COLUMN 1: Folders Sidebar */}
-      <div 
+      <div
         className="w-48 shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full"
         style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
       >
@@ -348,14 +395,14 @@ export default function NotesPage() {
               const isActive = filterFolder === f
               const Icon = isActive ? FolderOpen : Folder
               return (
-                <div 
+                <div
                   key={f}
                   className="w-full flex items-center justify-between rounded-lg group/folder"
                   style={{
                     background: isActive ? 'var(--accent-glow)' : 'transparent',
                   }}
                 >
-                  <button 
+                  <button
                     onClick={() => { setFilterFolder(f); setFilterTag(''); }}
                     className="flex-1 flex items-center gap-2 px-2.5 py-1.5 text-xs text-left transition-all duration-150 font-medium"
                     style={{
@@ -366,11 +413,11 @@ export default function NotesPage() {
                     }}
                     title={f}
                   >
-                    {f === 'All' ? <FileText size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} /> : 
-                                   <Icon size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} />}
+                    {f === 'All' ? <FileText size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} /> :
+                      <Icon size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} />}
                     <span className="flex-1 truncate text-left">{f}</span>
                   </button>
-                  
+
                   {f !== 'All' && (
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDeleteFolder(f); }}
@@ -380,7 +427,7 @@ export default function NotesPage() {
                       <Trash2 size={11} />
                     </button>
                   )}
-                  
+
                   <span className="text-[10px] font-mono opacity-50 pr-2 select-none group-hover/folder:hidden flex-shrink-0">
                     {f === 'All' ? notes.length : notes.filter(n => n.folder === f).length}
                   </span>
@@ -397,8 +444,8 @@ export default function NotesPage() {
                 {allTags.map(t => {
                   const isActive = filterTag === t
                   return (
-                    <button 
-                      key={t} 
+                    <button
+                      key={t}
                       onClick={() => setFilterTag(isActive ? '' : t)}
                       className="tag-pill text-[9px] cursor-pointer flex items-center gap-0.5 transition-all hover:-translate-y-0.5"
                       style={{
@@ -421,9 +468,9 @@ export default function NotesPage() {
         <div className="pt-2 border-t flex-shrink-0" style={{ borderColor: 'var(--glass-border-subtle)' }}>
           {isCreatingFolder ? (
             <div className="flex gap-1 items-center px-1">
-              <input 
-                className="input text-[11px] py-1 px-1.5 flex-1" 
-                placeholder="Folder..." 
+              <input
+                className="input text-[11px] py-1 px-1.5 flex-1"
+                placeholder="Folder..."
                 value={newFolderName}
                 onChange={e => setNewFolderName(e.target.value)}
                 onKeyDown={e => {
@@ -432,15 +479,15 @@ export default function NotesPage() {
                 }}
                 autoFocus
               />
-              <button 
-                className="icon-btn w-6 h-6 hover:bg-accent-light" 
+              <button
+                className="icon-btn w-6 h-6 hover:bg-accent-light"
                 onClick={handleCreateFolder}
                 style={{ border: 0 }}
               >
                 <Plus size={11} />
               </button>
-              <button 
-                className="icon-btn w-6 h-6 hover:bg-red-500/10 text-red-500" 
+              <button
+                className="icon-btn w-6 h-6 hover:bg-red-500/10 text-red-500"
                 onClick={() => setIsCreatingFolder(false)}
                 style={{ border: 0 }}
               >
@@ -448,7 +495,7 @@ export default function NotesPage() {
               </button>
             </div>
           ) : (
-            <button 
+            <button
               onClick={() => setIsCreatingFolder(true)}
               className="w-full flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] text-left text-accent hover:bg-accent-light transition-colors border-0 cursor-pointer font-bold uppercase tracking-wider"
             >
@@ -460,7 +507,7 @@ export default function NotesPage() {
       </div>
 
       {/* COLUMN 2: Notes List */}
-      <div 
+      <div
         className="w-60 shrink-0 flex flex-col h-full"
         style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
       >
@@ -468,15 +515,15 @@ export default function NotesPage() {
         <div className="flex items-center gap-2 p-2 pb-3 border-b flex-shrink-0" style={{ borderColor: 'var(--glass-border-subtle)' }}>
           <div className="relative flex-1">
             <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
-            <input 
-              className="input pl-7 text-[11px] py-1.5 w-full rounded-lg" 
-              placeholder="Search..." 
-              value={search} 
-              onChange={e => setSearch(e.target.value)} 
+            <input
+              className="input pl-7 text-[11px] py-1.5 w-full rounded-lg"
+              placeholder="Search..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <button 
-            className="icon-btn hover:bg-accent-light text-accent" 
+          <button
+            className="icon-btn hover:bg-accent-light text-accent"
             onClick={createNote}
             title="New Note"
             style={{ border: 0 }}
@@ -491,9 +538,9 @@ export default function NotesPage() {
             const isSelected = selected?.id === n.id
             const noteDate = formatRelativeTime(n.updated_at)
             const cleanSnippet = (n.content || '').replace(/[#*`>_\-]/g, '').trim().slice(0, 50)
-            
+
             return (
-              <div 
+              <div
                 key={n.id}
                 onClick={() => setSelected(n)}
                 className="p-3.5 cursor-pointer relative group flex flex-col gap-1 transition-colors duration-150"
@@ -502,13 +549,13 @@ export default function NotesPage() {
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span 
+                  <span
                     className="text-[12px] font-semibold truncate flex-1"
                     style={{ color: isSelected ? 'var(--text)' : 'var(--text-secondary)' }}
                   >
                     {n.title || 'New Note'}
                   </span>
-                  <button 
+                  <button
                     onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
                     className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity duration-150 text-muted hover:text-red-500 bg-transparent border-0 cursor-pointer p-0"
                     title="Delete Note"
@@ -535,14 +582,14 @@ export default function NotesPage() {
       <div className="flex-1 flex flex-col h-full bg-[var(--surface)] overflow-hidden rounded-r-2xl">
         {selected ? (
           <div className="h-full flex flex-col overflow-hidden">
-            
+
             {/* Editor Workspace Header */}
             <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--glass-border-subtle)' }}>
-              
+
               {/* Folder Suggestion Input */}
               <div className="flex items-center gap-1 text-[11px] text-muted-2">
                 <Folder size={11} className="text-accent" />
-                <input 
+                <input
                   list="folder-list-datalist"
                   value={draft.folder}
                   onChange={e => handleDraftChange('folder', e.target.value)}
@@ -566,14 +613,14 @@ export default function NotesPage() {
               {/* View/Edit Mode Buttons */}
               <div className="flex items-center">
                 {isEditing ? (
-                  <button 
+                  <button
                     onClick={() => setIsEditing(false)}
                     className="text-[11px] font-bold text-accent hover:text-accent-hover bg-transparent border-0 cursor-pointer"
                   >
                     Done
                   </button>
                 ) : (
-                  <button 
+                  <button
                     onClick={() => setIsEditing(true)}
                     className="text-[11px] font-semibold text-muted hover:text-accent bg-transparent border-0 cursor-pointer"
                   >
@@ -587,7 +634,7 @@ export default function NotesPage() {
             <div className="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-3 scrollbar-hide">
               {/* Note Title */}
               <div className="flex items-center gap-2 group/title w-full">
-                <input 
+                <input
                   type="text"
                   className="flex-1 bg-transparent border-none outline-none text-2xl font-bold tracking-tight text-foreground font-sans placeholder-opacity-30 p-0 focus:ring-0"
                   placeholder="Title"
@@ -611,8 +658,8 @@ export default function NotesPage() {
               {/* Tags inline selector */}
               <div className="flex flex-wrap items-center gap-1.5 py-1">
                 {draft.tags?.map(t => (
-                  <span 
-                    key={t} 
+                  <span
+                    key={t}
                     className="tag-pill text-[9.5px] bg-accent-light text-accent flex items-center gap-0.5 border-0 hover:bg-red-500/10 hover:text-red-500 cursor-pointer"
                     onClick={() => handleDraftChange('tags', draft.tags.filter(x => x !== t))}
                     title="Remove tag"
@@ -620,8 +667,8 @@ export default function NotesPage() {
                     #{t}
                   </span>
                 ))}
-                <input 
-                  className="bg-transparent border-0 outline-none text-[9.5px] text-muted-2 w-20 py-0.5 pl-1 focus:ring-0" 
+                <input
+                  className="bg-transparent border-0 outline-none text-[9.5px] text-muted-2 w-20 py-0.5 pl-1 focus:ring-0"
                   placeholder="+ tag..."
                   value={tagInput}
                   onChange={e => setTagInput(e.target.value)}
@@ -633,7 +680,7 @@ export default function NotesPage() {
                       }
                       setTagInput('')
                     }
-                  }} 
+                  }}
                 />
                 <button
                   onClick={handleAutoTag}
@@ -648,7 +695,7 @@ export default function NotesPage() {
 
               {/* Editor Textarea / Preview toggle */}
               {isEditing ? (
-                <textarea 
+                <textarea
                   id="note-editor-textarea"
                   className="w-full flex-1 bg-transparent border-0 resize-none outline-none font-sans text-sm leading-relaxed text-foreground p-0 focus:ring-0 focus:outline-none"
                   placeholder="Start typing..."
@@ -657,7 +704,7 @@ export default function NotesPage() {
                   onKeyDown={handleKeyDown}
                 />
               ) : (
-                <div 
+                <div
                   onClick={() => setIsEditing(true)}
                   className="w-full flex-1 md-preview cursor-text min-h-[500px]"
                 >
@@ -669,10 +716,10 @@ export default function NotesPage() {
                 </div>
               )}
             </div>
-            
+
             {/* Note Canvas Footer */}
             {!isEditing && (
-              <div 
+              <div
                 className="px-6 py-2 flex items-center gap-1 select-none text-[10px] text-muted-2 flex-shrink-0"
                 style={{ borderTop: '1px solid var(--glass-border-subtle)' }}
               >
@@ -694,8 +741,8 @@ export default function NotesPage() {
                 Select a note from the list, or create one instantly to start writing.
               </p>
             </div>
-            <button 
-              className="btn btn-secondary py-1.5 px-3 text-[10px] flex items-center gap-1 rounded-lg mt-1" 
+            <button
+              className="btn btn-secondary py-1.5 px-3 text-[10px] flex items-center gap-1 rounded-lg mt-1"
               onClick={createNote}
             >
               <Plus size={11} /> Create Note

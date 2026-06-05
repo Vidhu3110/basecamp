@@ -1105,7 +1105,7 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
 
       {/* ── Setup Modal ──────────────────────────────────────────────────────── */}
       {showSetup && (
-        <div style={{position:'fixed',inset:0,zIndex:50,display:'flex',alignItems:'center',justifyContent:'center',padding:16,background:'rgba(0,0,0,0.65)'}}>
+        <div style={{position:'fixed',inset:0,zIndex:1100,display:'flex',alignItems:'center',justifyContent:'center',padding:16,background:'rgba(0,0,0,0.65)'}}>
           <div className="card" style={{width:'100%',maxWidth:520,maxHeight:'90vh',overflowY:'auto',position:'relative'}}>
             <button onClick={()=>setShowSetup(false)} style={{position:'absolute',top:16,right:16,background:'none',border:'none',cursor:'pointer',color:'var(--text-muted)'}}>
               <X size={16}/>
