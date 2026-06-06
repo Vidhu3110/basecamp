@@ -185,7 +185,7 @@ function TypingDots() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function GmailPage() {
   const { toast } = useToast()
-  const { theme } = useTheme()
+  const { theme } = useTheme() || {}
   const isCatTheme = theme === 'cat'
 
   const [emails, setEmails]         = useState([])

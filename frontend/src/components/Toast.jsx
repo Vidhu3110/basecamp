@@ -4,8 +4,18 @@ import { CheckCircle, XCircle, AlertCircle, Info, X } from 'lucide-react'
 const ToastContext = createContext(null)
 
 export function useToast() {
-  return useContext(ToastContext)
+  const context = useContext(ToastContext)
+  if (!context) {
+    const fallback = (msg) => console.log('Toast:', msg)
+    fallback.success = (msg) => console.log('Toast Success:', msg)
+    fallback.error = (msg) => console.error('Toast Error:', msg)
+    fallback.warning = (msg) => console.warn('Toast Warning:', msg)
+    fallback.info = (msg) => console.info('Toast Info:', msg)
+    return fallback
+  }
+  return context
 }
+
 
 const ICONS = {
   success: CheckCircle,

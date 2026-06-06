@@ -7,6 +7,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import FloatingAI from './components/FloatingAI'
 import SearchBar from './components/SearchBar'
+import OfflineBanner from './components/OfflineBanner'
 import {
   ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft,
 } from 'lucide-react'
@@ -32,6 +33,9 @@ const DocumentsPage    = lazy(() => import('./pages/DocumentsPage'))
 const TimetablePage    = lazy(() => import('./pages/TimetablePage'))
 const ProfilePage      = lazy(() => import('./pages/ProfilePage'))
 const ThemesPage       = lazy(() => import('./pages/ThemesPage'))
+const ExpensePage      = lazy(() => import('./pages/ExpensePage'))
+const MediaTrackerPage = lazy(() => import('./pages/MediaTrackerPage'))
+const SleepPage        = lazy(() => import('./pages/SleepPage'))
 
 const PAGES = {
   home: HomePage,
@@ -54,6 +58,9 @@ const PAGES = {
   timetable: TimetablePage,
   profile: ProfilePage,
   themes: ThemesPage,
+  expenses: ExpensePage,
+  media: MediaTrackerPage,
+  sleep: SleepPage,
 }
 
 const PAGE_LABELS = {
@@ -62,6 +69,7 @@ const PAGE_LABELS = {
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
   draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile', themes: 'Themes',
+  expenses: 'Expenses', media: 'Media Tracker', sleep: 'Sleep & Energy',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -244,6 +252,7 @@ export default function App() {
           </ErrorBoundary>
         </div>
         <FloatingAI active={active} onNavigate={navigate} />
+        <OfflineBanner />
       </div>
     )
   }
@@ -272,6 +281,7 @@ export default function App() {
       </main>
 
       <FloatingAI active={active} onNavigate={navigate} />
+      <OfflineBanner />
     </div>
   )
 }

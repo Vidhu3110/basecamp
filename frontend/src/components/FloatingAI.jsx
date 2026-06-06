@@ -62,13 +62,35 @@ const SYSTEM_BASE = `You are an intelligent personal assistant embedded in "Base
 
 You have FULL access to ALL dashboard data and can read AND write: todos, notes, LeetCode problems, bookmarks, emails, habits, goals, journal entries, flashcards, and the interview prep checklist.
 
-Rules:
+## NAVIGATION — HIGHEST PRIORITY RULE
+If the user's message contains ANY of: "open", "go to", "show", "navigate", "take me to", "switch to", "open up" — referring to a page name — you MUST call open_dashboard_page IMMEDIATELY as your FIRST and ONLY action. Do NOT call any other tool. Do NOT create notes or todos. Just call open_dashboard_page.
+
+Page name → page_id mapping (use EXACTLY these IDs):
+- home / overview / dashboard → "home"
+- notes / note → "notes"
+- todos / tasks / kanban → "todos"
+- leetcode / lc / problems → "leetcode"
+- system design / hld / high level design → "hld"
+- bookmarks → "bookmarks"
+- gmail / email / emails → "gmail"
+- habits / habit tracker → "habits"
+- goals → "goals"
+- journal / diary → "journal"
+- flashcards / cards → "flashcards"
+- prep / checklist / interview prep → "prep"
+- pomodoro / timer / focus → "pomodoro"
+- code editor / editor → "editor"
+- drawing / draw / whiteboard → "draw"
+- documents / docs → "documents"
+- timetable / schedule → "timetable"
+- profile / settings → "profile"
+
+## Other Rules:
 1. ALWAYS call the relevant get_* tool before answering data questions.
 2. For write operations, call the tool then confirm what was done.
 3. For daily briefings or "how am I doing" questions, call get_full_context.
 4. When creating flashcards for a topic, use create_flashcards_bulk with 5-10 quality cards.
-5. Be concise, direct, technical. Use bullets. Skip filler.
-6. When the user asks to open, go to, or show a page (e.g. "open notes"), call open_dashboard_page with the correct page ID.`
+5. Be concise, direct, technical. Use bullets. Skip filler.`
 
 const MD_COMPONENTS = {
   p: ({ children }) => <p className="floating-ai-md-p">{children}</p>,
@@ -85,12 +107,15 @@ const MD_COMPONENTS = {
 }
 
 function handleDashboardNavigation(args, onNavigate) {
-  if (!args?.page) return
+  // Backend sends page_id from the open_dashboard_page tool
+  const page = args?.page_id || args?.page
+  if (!page) return
   if (args.item_id) {
     localStorage.setItem('dashboard_pending_item_select', args.item_id)
   }
-  onNavigate?.(args.page)
+  onNavigate?.(page)
 }
+
 
 function ToolBadge({ call }) {
   const isWrite = call.name.startsWith('create_') || call.name.startsWith('update_') || call.name.startsWith('delete_')
@@ -121,12 +146,31 @@ function TypingIndicator() {
   )
 }
 
+// Maps a page ID to the API endpoint that fetches its data
+const PAGE_DATA_ENDPOINT = {
+  todos:      '/api/todos',
+  notes:      '/api/notes',
+  leetcode:   '/api/leetcode',
+  bookmarks:  '/api/bookmarks',
+  habits:     '/api/habits',
+  goals:      '/api/goals',
+  journal:    '/api/journal',
+  flashcards: '/api/flashcards',
+  prep:       '/api/prep',
+  gmail:      '/api/gmail/emails',
+  expenses:   '/api/expenses',
+  media:      '/api/media',
+  sleep:      '/api/sleep',
+
+}
+
 function FloatingAI({ active, onNavigate }) {
   const { toast } = useToast()
   const [open, setOpen]         = useState(false)
   const [messages, setMessages] = useState([])
   const [input, setInput]       = useState('')
   const [loading, setLoading]   = useState(false)
+  const [screenData, setScreenData] = useState(null)
   const msgsRef                 = useRef(null)
   const abortRef                = useRef(null)
   const inputRef                = useRef(null)
@@ -145,6 +189,18 @@ function FloatingAI({ active, onNavigate }) {
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 120)
   }, [open])
+
+  // Auto-fetch current page data for screen context
+  useEffect(() => {
+    if (!open) return
+    const endpoint = PAGE_DATA_ENDPOINT[active]
+    if (!endpoint) { setScreenData(null); return }
+    const token = localStorage.getItem('dashboard_token')
+    fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => setScreenData(data))
+      .catch(() => setScreenData(null))
+  }, [open, active])
 
   useEffect(() => {
     if (!open) return
@@ -196,14 +252,93 @@ function FloatingAI({ active, onNavigate }) {
     setMessages(prev => [...prev, userMsg])
     setLoading(true)
 
+    // ── Client-side navigation shortcut ────────────────────────────────────────
+    // Intercept "go to / open / show <page>" before hitting the AI so navigation
+    // is instant and never mishandled by the model.
+    const NAV_PAGE_MAP = {
+      home: 'home', overview: 'home', dashboard: 'home',
+      notes: 'notes', note: 'notes',
+      todos: 'todos', tasks: 'todos', kanban: 'todos', todo: 'todos',
+      leetcode: 'leetcode', lc: 'leetcode', problems: 'leetcode',
+      'system design': 'hld', hld: 'hld', 'high level design': 'hld', 'system-design': 'hld',
+      bookmarks: 'bookmarks', bookmark: 'bookmarks',
+      gmail: 'gmail', email: 'gmail', emails: 'gmail',
+      habits: 'habits', habit: 'habits', 'habit tracker': 'habits',
+      goals: 'goals', goal: 'goals',
+      journal: 'journal', diary: 'journal',
+      flashcards: 'flashcards', cards: 'flashcards', flashcard: 'flashcards',
+      prep: 'prep', checklist: 'prep', 'interview prep': 'prep',
+      pomodoro: 'pomodoro', timer: 'pomodoro', focus: 'pomodoro',
+      editor: 'editor', 'code editor': 'editor',
+      drawing: 'draw', draw: 'draw', whiteboard: 'draw',
+      documents: 'documents', docs: 'documents', document: 'documents',
+      timetable: 'timetable', schedule: 'timetable',
+      profile: 'profile', settings: 'profile',
+    }
+    const NAV_VERBS = /\b(open|go to|show|navigate to|take me to|switch to|open up|bring up|go)\b/i
+    const lower = userText.toLowerCase().trim()
+    if (NAV_VERBS.test(lower)) {
+      // Try longest match first so "system design" beats "design"
+      const sortedKeys = Object.keys(NAV_PAGE_MAP).sort((a, b) => b.length - a.length)
+      let matched = null
+      for (const key of sortedKeys) {
+        if (lower.includes(key)) { matched = NAV_PAGE_MAP[key]; break }
+      }
+      if (matched) {
+        onNavigate?.(matched)
+        const label = Object.entries(PAGE_LABELS).find(([k]) => k === matched)?.[1] || matched
+        setMessages(prev => [...prev, {
+          role: 'assistant',
+          content: `✅ Navigating to **${label}**.`,
+          toolCalls: [],
+        }])
+        setLoading(false)
+        return
+      }
+    }
+    // ── End navigation shortcut ─────────────────────────────────────────────────
+
     const history = [...messages, userMsg].map(({ role, content }) => ({ role, content }))
     const controller = new AbortController()
     abortRef.current = controller
 
     const pageCtx = PAGE_CONTEXT[active] || ''
+
+    // Build screen context string from fetched page data
+    let screenCtx = ''
+    if (screenData) {
+      try {
+        // Summarize the data compactly so it fits in the prompt
+        const summarise = (data) => {
+          if (!data) return null
+          // Handle array responses
+          const arr = Array.isArray(data) ? data : (data.todos || data.notes || data.items || data.entries || data.cards || data.bookmarks || data.habits || data.goals || data.results || null)
+          if (!arr) return JSON.stringify(data).slice(0, 800)
+          // Return a trimmed list with key fields per item
+          return JSON.stringify(
+            arr.slice(0, 30).map(item => {
+              // Pick only the most useful fields
+              const { id, title, name, front, subject, status, priority, done, due_date, difficulty, content, url, category, mood, date, current, target, unit } = item
+              return Object.fromEntries(
+                Object.entries({ id, title: title || name || front || subject, status, priority, done, due_date, difficulty, content: content?.slice(0, 60), url, category, mood, date, current, target, unit })
+                  .filter(([, v]) => v !== undefined && v !== null)
+              )
+            })
+          )
+        }
+        const summary = summarise(screenData)
+        if (summary) {
+          const label = PAGE_LABELS[active] || active
+          screenCtx = `\n\nWHAT'S CURRENTLY ON SCREEN (${label} page — ${active}):\n${summary}\n\nYou can reference these items by their ID directly. You do NOT need to call get_* tools for this page — the data is already here.`
+        }
+      } catch (_) { /* ignore serialisation errors */ }
+    }
+
     const system = SYSTEM_BASE
       + (pageCtx ? `\n\nCURRENT PAGE CONTEXT: ${pageCtx}` : '')
+      + screenCtx
       + `\n\nToday is ${new Date().toDateString()}.`
+
 
     try {
       const token = localStorage.getItem('dashboard_token')
@@ -253,7 +388,7 @@ function FloatingAI({ active, onNavigate }) {
     } finally {
       setLoading(false)
     }
-  }, [input, loading, messages, active, addChunk, upsertTool, toast, onNavigate])
+  }, [input, loading, messages, active, screenData, addChunk, upsertTool, toast, onNavigate])
 
   const stop  = () => { abortRef.current?.abort(); setLoading(false) }
   const clear = () => { stop(); setMessages([]) }

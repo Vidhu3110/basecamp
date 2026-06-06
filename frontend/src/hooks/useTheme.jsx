@@ -160,6 +160,29 @@ export function ThemeProvider({ children }) {
   )
 }
 
-export const useTheme = () => useContext(ThemeContext)
-export const useFont = () => useContext(FontContext)
+export const useTheme = () => {
+  const context = useContext(ThemeContext)
+  if (!context) {
+    return {
+      theme: 'dark',
+      setTheme: () => {},
+      toggleTheme: () => {},
+      themes: THEMES
+    }
+  }
+  return context
+}
+
+export const useFont = () => {
+  const context = useContext(FontContext)
+  if (!context) {
+    return {
+      font: 'Inter',
+      setFont: () => {},
+      fonts: FONTS
+    }
+  }
+  return context
+}
+
 

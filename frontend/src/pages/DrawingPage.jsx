@@ -75,7 +75,7 @@ const checkElementsChanged = (prev, curr) => {
 
 export default function DrawingPage() {
   const toast = useToast()
-  const { theme } = useTheme()
+  const { theme } = useTheme() || {}
   const isDark = theme === 'dark' || theme === 'cat'
   const excalidrawTheme = isDark ? 'dark' : 'light'
 

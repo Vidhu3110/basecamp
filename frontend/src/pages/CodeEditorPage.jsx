@@ -552,7 +552,7 @@ const DARK_THEME = {
 
 export default function CodeEditorPage() {
   const toast       = useToast()
-  const { theme }   = useTheme()
+  const { theme }   = useTheme() || {}
   const monaco      = useMonaco()
   const monacoTheme = theme === 'light' ? 'light' : 'catppuccin-mocha'
 

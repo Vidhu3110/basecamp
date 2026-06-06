@@ -135,7 +135,7 @@ function Stop-ExistingServers {
     $targets = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
       Where-Object {
         ($_.CommandLine -match 'uvicorn\s+main:app') -or
-        ($_.CommandLine -match 'vite(\s|$).*--port\s+5173')
+        ($_.CommandLine -match 'vite(\s|$).*--port\s+5174')
       }
 
     foreach ($proc in $targets) {
@@ -165,7 +165,7 @@ if ($py.Kind -eq 'launcher') {
   $backendCmd = "Set-Location '$BackendDir'; if (-not $NoInstall) { & '$($py.Exe)' -m pip install -r requirements.txt }; & '$($py.Exe)' -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
 }
 
-$frontendCmd = "Set-Location '$FrontendDir'; if (-not $NoInstall) { & '$npm' install }; & '$npm' run dev -- --host 0.0.0.0 --port 5173"
+$frontendCmd = "Set-Location '$FrontendDir'; if (-not $NoInstall) { & '$npm' install }; & '$npm' run dev -- --host 0.0.0.0 --port 5174"
 
 Write-Step 'Starting backend in new terminal...'
 Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoExit','-ExecutionPolicy','Bypass','-Command', $backendCmd) | Out-Null
@@ -175,7 +175,7 @@ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoExit','-ExecutionPo
 
 Write-Host ''
 Write-Host 'Base Camp is booting up.' -ForegroundColor Green
-Write-Host 'Frontend: http://localhost:5173' -ForegroundColor Green
+Write-Host 'Frontend: http://localhost:5174' -ForegroundColor Green
 Write-Host 'Backend:  http://localhost:8000' -ForegroundColor Green
 Write-Host ''
 Write-Host 'Tip: Use ./start.ps1 -NoInstall for faster restarts.' -ForegroundColor DarkGray

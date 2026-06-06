@@ -23,22 +23,304 @@ export function invalidateCache(...prefixes) {
 // ─── Core fetch helpers ─────────────────────────────────────────────────────
 function getToken() { return localStorage.getItem('dashboard_token') }
 
+function isOfflineError(err) {
+  return !navigator.onLine || 
+         err instanceof TypeError || 
+         err.name === 'TypeError' || 
+         err.message?.includes('Failed to fetch') || 
+         err.message?.includes('network') ||
+         err.message?.includes('NetworkError')
+}
+
+function getOfflineQueue() {
+  try {
+    return JSON.parse(localStorage.getItem('basecamp_offline_queue') || '[]')
+  } catch (_) {
+    return []
+  }
+}
+
+function enqueue(item) {
+  const queue = getOfflineQueue()
+  queue.push(item)
+  localStorage.setItem('basecamp_offline_queue', JSON.stringify(queue))
+}
+
+async function getCachedData(path) {
+  const hit = _cacheGet(path)
+  if (hit !== null) return hit
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const cache = await caches.open('basecamp-v3')
+      const matched = await cache.match(`${BASE}${path}`)
+      if (matched) {
+        return await matched.json()
+      }
+    } catch (_) {}
+  }
+  return null
+}
+
+function updateInMemoryCache(prefix, modifyFn) {
+  for (const [key, entry] of _cache.entries()) {
+    if (key.startsWith(prefix)) {
+      const modifiedData = modifyFn(entry.data)
+      _cacheSet(key, modifiedData)
+    }
+  }
+}
+
+async function updateSWRoutingCache(prefix, modifyFn) {
+  if (typeof window === 'undefined' || !('caches' in window)) return
+  try {
+    const cache = await caches.open('basecamp-v3')
+    const requests = await cache.keys()
+    for (const req of requests) {
+      const url = new URL(req.url)
+      if (url.pathname.startsWith('/api' + prefix)) {
+        const cachedResponse = await cache.match(req)
+        if (cachedResponse) {
+          try {
+            const data = await cachedResponse.json()
+            const modifiedData = modifyFn(data)
+            await cache.put(req, new Response(JSON.stringify(modifiedData), {
+              headers: { 'Content-Type': 'application/json' }
+            }))
+          } catch (_) {}
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function applyOptimistic(path, method, fields, tempId, invalidatePrefixes) {
+  const prefixes = invalidatePrefixes || []
+  if (prefixes.length === 0) {
+    const resource = '/' + path.split('/')[1]
+    prefixes.push(resource)
+  }
+  
+  for (const prefix of prefixes) {
+    const modifyFn = (data) => {
+      // Habit logs structure check
+      if (prefix === '/habits' && data && typeof data === 'object' && !Array.isArray(data)) {
+        const copy = { ...data }
+        copy.habits = copy.habits ? [...copy.habits] : []
+        copy.logs = copy.logs ? { ...copy.logs } : {}
+        
+        if (method === 'POST') {
+          if (path.endsWith('/log')) {
+            const parts = path.split('/')
+            const habitId = parts[parts.length - 2]
+            const dateStr = fields.date || new Date().toISOString().split('T')[0]
+            if (!copy.logs[habitId]) copy.logs[habitId] = []
+            if (!copy.logs[habitId].includes(dateStr)) {
+              copy.logs[habitId] = [...copy.logs[habitId], dateStr]
+            }
+          } else {
+            const newHabit = { id: tempId, ...fields }
+            copy.habits.push(newHabit)
+          }
+        } else if (method === 'DELETE') {
+          const parts = path.split('/')
+          const habitId = parts[parts.length - 1]
+          copy.habits = copy.habits.filter(h => String(h.id) !== String(habitId))
+          delete copy.logs[habitId]
+        }
+        return copy
+      }
+
+      if (!Array.isArray(data)) return data
+      
+      if (method === 'POST') {
+        if (path.endsWith('/progress')) {
+          const parts = path.split('/')
+          const mediaId = parts[parts.length - 2]
+          return data.map(item => String(item.id) === String(mediaId) ? { ...item, current_progress: (item.current_progress || 0) + 1 } : item)
+        }
+        
+        const newItem = { id: tempId, created_at: new Date().toISOString(), ...fields }
+        if (prefix === '/todos') {
+          newItem.done = false
+          newItem.column_id = fields.column_id || 'todo'
+        }
+        return [newItem, ...data]
+      }
+      
+      if (method === 'PATCH' || method === 'PUT') {
+        const parts = path.split('/')
+        const itemId = parts[parts.length - 1]
+        return data.map(item => String(item.id) === String(itemId) ? { ...item, ...fields } : item)
+      }
+      
+      if (method === 'DELETE') {
+        const parts = path.split('/')
+        const itemId = parts[parts.length - 1]
+        return data.filter(item => String(item.id) !== String(itemId))
+      }
+      
+      return data
+    }
+    
+    updateInMemoryCache(prefix, modifyFn)
+    updateSWRoutingCache(prefix, modifyFn)
+  }
+}
+
+let isSyncing = false
+
+export async function syncQueue() {
+  if (isSyncing) return
+  const queue = getOfflineQueue()
+  if (queue.length === 0) return
+  
+  isSyncing = true
+  console.log('[Offline Sync] Syncing queue of size:', queue.length)
+  
+  const idMap = {}
+  let hasFailed = false
+  const remainingQueue = []
+  
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i]
+    if (hasFailed) {
+      remainingQueue.push(item)
+      continue
+    }
+    
+    try {
+      let resolvedPath = item.path
+      for (const [temp, real] of Object.entries(idMap)) {
+        resolvedPath = resolvedPath.replace(temp, real)
+      }
+      
+      let resolvedBody = item.body
+      if (resolvedBody) {
+        for (const [temp, real] of Object.entries(idMap)) {
+          resolvedBody = resolvedBody.replace(new RegExp(temp, 'g'), real)
+        }
+      }
+      
+      const token = getToken()
+      const res = await fetch(`${BASE}${resolvedPath}`, {
+        method: item.method,
+        body: resolvedBody,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        }
+      })
+      
+      if (!res.ok) {
+        const errorText = await res.text()
+        console.error('[Offline Sync] Failed to sync item:', item, 'Status:', res.status, 'Response:', errorText)
+        if (res.status >= 502 && res.status <= 504) {
+          hasFailed = true
+          remainingQueue.push(item)
+        }
+        continue
+      }
+      
+      if (item.method === 'POST') {
+        const resJson = await res.json().catch(() => null)
+        if (resJson && resJson.id) {
+          idMap[item.tempId] = resJson.id
+        }
+      }
+      
+      if (item.invalidatePrefixes) {
+        invalidateCache(...item.invalidatePrefixes)
+      }
+    } catch (err) {
+      console.error('[Offline Sync] Network error syncing item:', item, err)
+      hasFailed = true
+      remainingQueue.push(item)
+    }
+  }
+  
+  if (remainingQueue.length === 0) {
+    localStorage.removeItem('basecamp_offline_queue')
+    console.log('[Offline Sync] Queue synced completely successfully!')
+    window.dispatchEvent(new CustomEvent('basecamp-sync-completed'))
+  } else {
+    localStorage.setItem('basecamp_offline_queue', JSON.stringify(remainingQueue))
+    console.log('[Offline Sync] Sync suspended, remaining items:', remainingQueue.length)
+  }
+  
+  isSyncing = false
+}
+
+// Auto-trigger sync
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    console.log('[Offline Sync] Network online, triggering sync...')
+    syncQueue()
+  })
+  window.addEventListener('load', () => {
+    syncQueue()
+  })
+}
+
 async function request(path, options = {}) {
   const token = getToken()
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'Unknown error' }))
-    throw new Error(err.detail || 'Request failed')
+  const method = options.method || 'GET'
+  
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    })
+    
+    // Success: check if we have queued tasks to sync
+    if (getOfflineQueue().length > 0) {
+      setTimeout(syncQueue, 100)
+    }
+    
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Unknown error' }))
+      throw new Error(err.detail || 'Request failed')
+    }
+    if (res.status === 204) return null
+    return res.json()
+  } catch (err) {
+    if (method === 'GET') {
+      const cached = await getCachedData(path)
+      if (cached !== null) return cached
+      throw err
+    }
+    
+    if (isOfflineError(err)) {
+      console.log(`[Offline UI] Queuing mutation for ${path}`)
+      const tempId = 'temp_' + Date.now() + Math.floor(Math.random() * 1000)
+      let fields = {}
+      try {
+        fields = options.body ? JSON.parse(options.body) : {}
+      } catch (_) {}
+      
+      const resource = '/' + path.split('/')[1]
+      const prefixes = [resource]
+      
+      enqueue({
+        queueId: 'opt_' + Math.random().toString(36).slice(2),
+        path,
+        method,
+        body: options.body,
+        invalidatePrefixes: prefixes,
+        tempId,
+        isRaw: false
+      })
+      
+      applyOptimistic(path, method, fields, tempId, prefixes)
+      
+      return { id: tempId, ...fields }
+    }
+    
+    throw err
   }
-  if (res.status === 204) return null
-  return res.json()
 }
 
 // GET with cache
@@ -59,14 +341,68 @@ async function mutate(path, options, ...invalidatePrefixes) {
 
 async function rawRequest(path, options = {}) {
   const token = getToken()
-  return fetch(`${BASE}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  })
+  const method = options.method || 'GET'
+  
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    })
+    
+    if (getOfflineQueue().length > 0) {
+      setTimeout(syncQueue, 100)
+    }
+    
+    return res
+  } catch (err) {
+    if (isOfflineError(err)) {
+      if (method === 'GET') {
+        const cachedData = await getCachedData(path)
+        if (cachedData !== null) {
+          return new Response(JSON.stringify(cachedData), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        }
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      }
+      
+      const tempId = 'temp_' + Date.now() + Math.floor(Math.random() * 1000)
+      let fields = {}
+      try {
+        fields = options.body ? JSON.parse(options.body) : {}
+      } catch (_) {}
+      
+      const resource = '/' + path.split('/')[1]
+      const prefixes = [resource]
+      
+      enqueue({
+        queueId: 'opt_' + Math.random().toString(36).slice(2),
+        path,
+        method,
+        body: options.body,
+        invalidatePrefixes: prefixes,
+        tempId,
+        isRaw: true
+      })
+      
+      applyOptimistic(path, method, fields, tempId, prefixes)
+      
+      return new Response(JSON.stringify({ id: tempId, ...fields }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    }
+    
+    throw err
+  }
 }
 
 // ─── API surface ────────────────────────────────────────────────────────────
@@ -178,6 +514,27 @@ export const api = {
   // Backup
   triggerBackup: () => request('/backup/trigger', { method: 'POST' }),
   listBackups:   () => request('/backup/list'),
+
+  // Expenses
+  getExpenses:        (month)    => cachedGet(month ? `/expenses?month=${month}` : '/expenses'),
+  getExpenseSummary:  ()         => cachedGet('/expenses/summary'),
+  createExpense:      (data)     => mutate('/expenses',         { method: 'POST',   body: JSON.stringify(data) }, '/expenses'),
+  updateExpense:      (id, data) => mutate(`/expenses/${id}`,   { method: 'PUT',    body: JSON.stringify(data) }, '/expenses'),
+  deleteExpense:      (id)       => mutate(`/expenses/${id}`,   { method: 'DELETE' }, '/expenses'),
+
+  // Media Tracker
+  getMedia:           (params)   => cachedGet(`/media${params ? '?' + new URLSearchParams(params) : ''}`),
+  createMedia:        (data)     => mutate('/media',            { method: 'POST',   body: JSON.stringify(data) }, '/media'),
+  updateMedia:        (id, data) => mutate(`/media/${id}`,      { method: 'PUT',    body: JSON.stringify(data) }, '/media'),
+  deleteMedia:        (id)       => mutate(`/media/${id}`,      { method: 'DELETE' }, '/media'),
+  incrementMedia:     (id)       => mutate(`/media/${id}/progress`, { method: 'POST' }, '/media'),
+
+  // Sleep & Energy
+  getSleep:           (days)     => cachedGet(days ? `/sleep?days=${days}` : '/sleep'),
+  getSleepStats:      ()         => cachedGet('/sleep/stats'),
+  logSleep:           (data)     => mutate('/sleep',            { method: 'POST',   body: JSON.stringify(data) }, '/sleep'),
+  updateSleep:        (id, data) => mutate(`/sleep/${id}`,      { method: 'PUT',    body: JSON.stringify(data) }, '/sleep'),
+  deleteSleep:        (id)       => mutate(`/sleep/${id}`,      { method: 'DELETE' }, '/sleep'),
 
   // Code Editor (raw — return Response so caller can handle status)
   get:    (path)       => rawRequest(path, { method: 'GET' }),

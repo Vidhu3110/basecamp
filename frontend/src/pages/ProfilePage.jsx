@@ -45,7 +45,7 @@ function Field({ label, icon: Icon, children }) {
 export default function ProfilePage() {
   const { user } = useAuth()
   const toast = useToast()
-  const { theme, setTheme, themes } = useTheme()
+  const { theme, setTheme, themes } = useTheme() || { themes: [] }
 
   const [profile, setProfile] = useState(null)
   const [stats, setStats]     = useState(null)

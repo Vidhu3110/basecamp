@@ -5,7 +5,8 @@ import {
   LayoutDashboard, CheckSquare, FileText, Code2, BookOpen,
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
-  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine, Palette
+  ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine, Palette,
+  Wallet, Tv2, MoonStar
 } from 'lucide-react'
 
 const GROUPS = [
@@ -40,6 +41,14 @@ const GROUPS = [
     ],
   },
   {
+    label: 'LIFE',
+    items: [
+      { id: 'expenses',  label: 'Expenses',        icon: Wallet },
+      { id: 'media',     label: 'Media Tracker',   icon: Tv2 },
+      { id: 'sleep',     label: 'Sleep & Energy',  icon: MoonStar },
+    ],
+  },
+  {
     label: 'CONNECT',
     items: [
       { id: 'gmail',     label: 'Emails',         icon: Mail },
@@ -55,7 +64,7 @@ const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark', cat: 'Cat Mode
 
 export default function Sidebar({ active, setActive, open, setOpen }) {
   const { user, logout } = useAuth()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, toggleTheme } = useTheme() || {}
   const ThemeIcon = THEME_MAP[theme]
 
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar_collapsed') === 'true')

@@ -17,3 +17,31 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </ThemeProvider>
   </React.StrictMode>
 )
+
+// Register or unregister service worker for PWA offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    if (import.meta.env.DEV) {
+      navigator.serviceWorker.getRegistrations().then((registrations) => {
+        for (const registration of registrations) {
+          registration.unregister().then((success) => {
+            if (success) console.log('Successfully unregistered service worker in development mode')
+          })
+        }
+      }).catch(err => console.error('Error getting SW registrations:', err))
+
+      // Clear all cache storage to prevent dev-mode assets from being served from cache
+      if ('caches' in window) {
+        caches.keys().then((keys) => {
+          return Promise.all(keys.map(key => caches.delete(key)))
+        }).then(() => {
+          console.log('Successfully cleared cache storage in development mode')
+        }).catch(err => console.error('Error clearing cache storage:', err))
+      }
+    } else {
+      navigator.serviceWorker.register('/sw.js').catch(() => {/* ignore */})
+    }
+  })
+}
+
+

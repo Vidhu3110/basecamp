@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
-  Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles
+  Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles, ChevronLeft
 } from 'lucide-react'
 
 // Relative time formatting helper
@@ -45,6 +45,8 @@ export default function NotesPage() {
   const [search, setSearch] = useState('')
   const [filterFolder, setFilterFolder] = useState('All')
   const [filterTag, setFilterTag] = useState('')
+  // Mobile: 'list' shows the notes list, 'detail' shows the editor
+  const [mobileView, setMobileView] = useState('list')
 
   // Folder creation
   const [isCreatingFolder, setIsCreatingFolder] = useState(false)
@@ -381,11 +383,13 @@ export default function NotesPage() {
   }, [isEditing])
 
   return (
-    <div className="fade-in flex gap-4 w-full h-full relative" style={{ height: 'calc(100vh - 120px)' }}>
+    <div className="fade-in flex gap-0 lg:gap-4 w-full relative" style={{ height: 'calc(100dvh - 120px)' }}>
 
-      {/* COLUMN 1: Folders Sidebar */}
+      {/* COLUMN 1: Folders Sidebar — hidden on mobile when a note is open */}
       <div
-        className="w-48 shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full"
+        className={`shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full
+          ${mobileView === 'detail' ? 'hidden lg:flex' : 'hidden lg:flex'}
+          w-48`}
         style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
       >
         <div className="flex-1 space-y-4">
@@ -506,9 +510,11 @@ export default function NotesPage() {
         </div>
       </div>
 
-      {/* COLUMN 2: Notes List */}
+      {/* COLUMN 2: Notes List — shown on mobile only when mobileView==='list', always on desktop */}
       <div
-        className="w-60 shrink-0 flex flex-col h-full"
+        className={`flex flex-col h-full
+          ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'}
+          w-full lg:w-60 lg:shrink-0`}
         style={{ borderRight: '1px solid var(--glass-border-subtle)' }}
       >
         {/* Search & Compose header */}
@@ -542,7 +548,7 @@ export default function NotesPage() {
             return (
               <div
                 key={n.id}
-                onClick={() => setSelected(n)}
+                onClick={() => { setSelected(n); setMobileView('detail') }}
                 className="p-3.5 cursor-pointer relative group flex flex-col gap-1 transition-colors duration-150"
                 style={{
                   background: isSelected ? 'var(--accent-glow)' : 'transparent',
@@ -578,13 +584,22 @@ export default function NotesPage() {
         </div>
       </div>
 
-      {/* COLUMN 3: Editor Pad Workspace */}
-      <div className="flex-1 flex flex-col h-full bg-[var(--surface)] overflow-hidden rounded-r-2xl">
+      {/* COLUMN 3: Editor — shown on mobile only when mobileView==='detail', always on desktop */}
+      <div className={`flex-1 flex flex-col h-full bg-[var(--surface)] overflow-hidden rounded-r-2xl
+        ${mobileView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
         {selected ? (
           <div className="h-full flex flex-col overflow-hidden">
 
             {/* Editor Workspace Header */}
-            <div className="flex items-center justify-between px-6 py-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--glass-border-subtle)' }}>
+            <div className="flex items-center justify-between px-3 md:px-6 py-2.5 flex-shrink-0" style={{ borderBottom: '1px solid var(--glass-border-subtle)' }}>
+
+              {/* Mobile back button */}
+              <button
+                onClick={() => setMobileView('list')}
+                className="lg:hidden flex items-center gap-1 text-xs text-foreground-muted hover:text-foreground mr-2 -ml-1 p-1"
+              >
+                <ChevronLeft size={16} />
+              </button>
 
               {/* Folder Suggestion Input */}
               <div className="flex items-center gap-1 text-[11px] text-muted-2">
@@ -631,7 +646,7 @@ export default function NotesPage() {
             </div>
 
             {/* Note Canvas Sheet */}
-            <div className="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-3 scrollbar-hide">
+            <div className="flex-1 overflow-y-auto px-4 md:px-10 py-6 md:py-8 flex flex-col gap-3 scrollbar-hide">
               {/* Note Title */}
               <div className="flex items-center gap-2 group/title w-full">
                 <input

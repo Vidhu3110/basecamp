@@ -83,7 +83,7 @@ BACKEND_PID=$!
 sleep 2
 
 # ── Start Frontend ────────────────────────────────────────────────────────────
-step "Starting frontend → http://localhost:5173"
+step "Starting frontend → http://localhost:5174"
 cd "$FRONTEND_DIR"
 npm run dev &
 FRONTEND_PID=$!
@@ -101,18 +101,18 @@ fi
 # ── Open browser ──────────────────────────────────────────────────────────────
 sleep 1
 if [[ "$(uname)" == "Darwin" ]]; then
-  open "http://localhost:5173" 2>/dev/null || true
+  open "http://localhost:5174" 2>/dev/null || true
 else
-  xdg-open "http://localhost:5173" 2>/dev/null || true
+  xdg-open "http://localhost:5174" 2>/dev/null || true
 fi
 
 echo ""
 echo "  ╔══════════════════════════════════════╗"
 echo "  ║       BaseCamp is running! 🚀        ║"
 echo "  ╠══════════════════════════════════════╣"
-echo "  ║  Local:   http://localhost:5173      ║"
+echo "  ║  Local:   http://localhost:5174      ║"
 if [ -n "$LOCAL_IP" ]; then
-printf   "  ║  Network: http://%-20s║\n" "$LOCAL_IP:5173"
+printf   "  ║  Network: http://%-20s║\n" "$LOCAL_IP:5174"
 fi
 echo "  ║  API:     http://localhost:8000      ║"
 echo "  ╚══════════════════════════════════════╝"

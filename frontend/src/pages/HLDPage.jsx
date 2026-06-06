@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { useTheme } from '../hooks/useTheme'
+import { useTheme, useFont } from '../hooks/useTheme'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import mermaid from 'mermaid'
@@ -10,7 +10,7 @@ import {
   Server, Cpu, Globe, Calculator, ChevronRight, Activity, CornerDownLeft, 
   Sparkles, Heading1, Heading2, Heading3, List, CheckSquare, Code, Quote, 
   Bold, Italic, Check, ExternalLink, FileText, ArrowRight, Layers, Loader2,
-  Image as ImageIcon
+  Image as ImageIcon, ChevronLeft, Copy
 } from 'lucide-react'
 import Editor from '@monaco-editor/react'
 
@@ -313,7 +313,8 @@ const STATUS_MAP = {
 
 export default function HLDPage({ setActive }) {
   const toast = useToast()
-  const { font, theme } = useTheme()
+  const { theme } = useTheme() || {}
+  const { font } = useFont() || {}
   const [notes, setNotes] = useState([])
   const [selected, setSelected] = useState(null)
   const [editing, setEditing] = useState(false)
@@ -323,6 +324,7 @@ export default function HLDPage({ setActive }) {
   const [showNew, setShowNew] = useState(false)
   const [newForm, setNewForm] = useState({ title: '', content: '', folder: 'HLD', tags: ['hld'] })
   const [tagInput, setTagInput] = useState('')
+  const [mobileView, setMobileView] = useState('list') // 'list' | 'detail'
   
   // Custom Drawers
   const [showCalc, setShowCalc] = useState(false)
@@ -368,6 +370,7 @@ export default function HLDPage({ setActive }) {
         if (match) {
           setSelected(match)
           setEditing(false)
+          setMobileView('detail')
           localStorage.removeItem('dashboard_pending_item_select')
         }
       }
@@ -413,6 +416,7 @@ export default function HLDPage({ setActive }) {
       setNewForm({ title: '', content: '', folder: 'HLD', tags: ['hld'] })
       setShowNew(false)
       setSelected(n)
+      setMobileView('detail')
       toast.success('System design note added!')
     } catch {
       toast.error('Failed to create note')
@@ -553,7 +557,10 @@ export default function HLDPage({ setActive }) {
     try {
       await api.deleteNote(id)
       setNotes(prev => prev.filter(x => x.id !== id))
-      if (selected?.id === id) setSelected(null)
+      if (selected?.id === id) {
+        setSelected(null)
+        setMobileView('list')
+      }
       toast.success('Note deleted')
     } catch {
       toast.error('Failed to delete')
@@ -566,6 +573,7 @@ export default function HLDPage({ setActive }) {
       const n = await api.createNote({ title: topic.name, content: template, folder: 'HLD', tags: ['hld', 'status:todo', topic.name.toLowerCase()] })
       setNotes(prev => [n, ...prev])
       setSelected(n)
+      setMobileView('detail')
       startEditing()
     } catch {
       toast.error('Failed to quick add topic')
@@ -583,6 +591,7 @@ export default function HLDPage({ setActive }) {
       setNotes(prev => [n, ...prev])
       setSelected(n)
       setEditing(false)
+      setMobileView('detail')
       setShowTemplates(false)
       toast.success(`"${template.title}" template loaded!`)
     } catch {
@@ -679,10 +688,10 @@ export default function HLDPage({ setActive }) {
 
   return (
     <>
-    <div className="page-enter flex gap-4 h-[calc(100vh-100px)] min-h-0">
+    <div className="page-enter flex flex-col lg:flex-row gap-0 lg:gap-4 h-[calc(100dvh-100px)] min-h-0">
       
       {/* LEFT PANEL */}
-      <div className="flex flex-col gap-3" style={{width: '320px', flexShrink: 0}}>
+      <div className={`flex flex-col gap-3 w-full lg:w-[320px] lg:shrink-0 ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'}`}>
         
         {/* Search and Compose */}
         <div className="flex gap-2">
@@ -750,7 +759,7 @@ export default function HLDPage({ setActive }) {
             return (
               <div 
                 key={n.id} 
-                onClick={() => { setSelected(n); setEditing(false) }}
+                onClick={() => { setSelected(n); setEditing(false); setMobileView('detail') }}
                 className={`p-4 rounded-2xl cursor-pointer group transition-all duration-300 relative border flex flex-col gap-2.5 shadow-sm
                    ${isSelected 
                      ? 'bg-[var(--glass-hover)] border-[var(--accent)]/50 ring-1 ring-[var(--accent)]/20' 
@@ -845,46 +854,55 @@ export default function HLDPage({ setActive }) {
       </div>
 
       {/* RIGHT PANEL (EDITOR/VIEWER) */}
-      <div className="card flex-1 flex flex-col overflow-hidden p-0 border border-border shadow-[var(--glass-shadow-lg)] rounded-3xl">
+      <div className={`card flex-1 flex flex-col overflow-hidden p-0 border border-border shadow-[var(--glass-shadow-lg)] rounded-3xl ${mobileView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
         {selected ? (
           <>
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between p-5 border-b border-border/30 bg-[var(--glass)] gap-4">
-              <div className="flex-1 min-w-0">
-                {editing ? (
-                  <input className="input text-lg font-bold w-full max-w-xl focus:border-[var(--accent)]" value={editForm.title}
-                         onChange={e => setEditForm(f => ({...f, title: e.target.value}))} />
-                ) : (
-                  <h2 className="text-xl font-bold truncate text-foreground leading-tight">{selected.title}</h2>
-                )}
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                {/* Mobile back button */}
+                <button
+                  onClick={() => setMobileView('list')}
+                  className="lg:hidden flex items-center justify-center p-2 -ml-2 rounded-xl text-foreground-muted hover:text-foreground hover:bg-[var(--glass-hover)] transition-colors"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+                <div className="flex-1 min-w-0">
+                  {editing ? (
+                    <input className="input text-lg font-bold w-full max-w-xl focus:border-[var(--accent)]" value={editForm.title}
+                           onChange={e => setEditForm(f => ({...f, title: e.target.value}))} />
+                  ) : (
+                    <h2 className="text-xl font-bold truncate text-foreground leading-tight">{selected.title}</h2>
+                  )}
 
-                {/* Folder & Status */}
-                {!editing && (
-                  <div className="flex flex-wrap items-center gap-3 mt-3">
-                    <span className="tag-pill text-[10px] font-bold px-2.5 py-0.5 border border-border/50 bg-background/40">{selected.folder}</span>
-                    
-                    <div className="flex bg-background/50 p-0.5 rounded-xl border border-border/40 shadow-inner">
-                      {Object.entries(STATUS_MAP).map(([s, { label, color, bg, border }]) => {
-                        const activeStatus = getNoteStatus(selected)
-                        const isActive = activeStatus === s
-                        return (
-                          <button 
-                            key={s} 
-                            onClick={() => updateNoteStatus(selected, s)}
-                            className="border-none text-[9px] uppercase font-bold px-3 py-1 rounded-lg cursor-pointer transition-all duration-150"
-                            style={{
-                              background: isActive ? bg : 'transparent',
-                              border: isActive ? `1px solid ${border}` : '1px solid transparent',
-                              color: isActive ? color : 'var(--text-muted)'
-                            }}
-                          >
-                            {label}
-                          </button>
-                        )
-                      })}
+                  {/* Folder & Status */}
+                  {!editing && (
+                    <div className="flex flex-wrap items-center gap-3 mt-3">
+                      <span className="tag-pill text-[10px] font-bold px-2.5 py-0.5 border border-border/50 bg-background/40">{selected.folder}</span>
+                      
+                      <div className="flex bg-background/50 p-0.5 rounded-xl border border-border/40 shadow-inner">
+                        {Object.entries(STATUS_MAP).map(([s, { label, color, bg, border }]) => {
+                          const activeStatus = getNoteStatus(selected)
+                          const isActive = activeStatus === s
+                          return (
+                            <button 
+                              key={s} 
+                              onClick={() => updateNoteStatus(selected, s)}
+                              className="border-none text-[9px] uppercase font-bold px-3 py-1 rounded-lg cursor-pointer transition-all duration-150"
+                              style={{
+                                background: isActive ? bg : 'transparent',
+                                border: isActive ? `1px solid ${border}` : '1px solid transparent',
+                                color: isActive ? color : 'var(--text-muted)'
+                              }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               {/* Action Buttons */}

@@ -6,7 +6,7 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse
 from pydantic import BaseModel
 from typing import Optional, List
 import sqlite3, hashlib, secrets, json, time, os, re, shutil, asyncio
@@ -316,6 +316,7 @@ def init_db():
             github TEXT DEFAULT '',
             linkedin TEXT DEFAULT '',
             website TEXT DEFAULT '',
+            vault_pin TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now'))
         );
         CREATE TABLE IF NOT EXISTS sessions (
@@ -516,6 +517,49 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_drawings_user ON drawings(user_id);
         CREATE INDEX IF NOT EXISTS idx_timetable_user ON timetable_events(user_id, day_of_week);
+        -- ── Expense Tracker ─────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS expenses (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL,
+            type        TEXT NOT NULL DEFAULT 'expense',
+            amount      REAL NOT NULL,
+            category    TEXT DEFAULT 'Other',
+            description TEXT DEFAULT '',
+            date        TEXT DEFAULT (date('now')),
+            created_at  TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_expenses_user ON expenses(user_id, date);
+        -- ── Media Tracker (anime / manga / books) ────────────────────────────────
+        CREATE TABLE IF NOT EXISTS media_tracker (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id          INTEGER NOT NULL,
+            media_type       TEXT NOT NULL DEFAULT 'anime',
+            title            TEXT NOT NULL,
+            status           TEXT DEFAULT 'watching',
+            current_progress INTEGER DEFAULT 0,
+            total_progress   INTEGER DEFAULT 0,
+            rating           INTEGER,
+            notes            TEXT DEFAULT '',
+            cover_url        TEXT DEFAULT '',
+            started_at       TEXT DEFAULT '',
+            completed_at     TEXT DEFAULT '',
+            created_at       TEXT DEFAULT (datetime('now')),
+            updated_at       TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_media_user ON media_tracker(user_id, media_type);
+        -- ── Sleep & Energy Log ──────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS sleep_log (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id        INTEGER NOT NULL,
+            date           TEXT NOT NULL,
+            sleep_time     TEXT DEFAULT '',
+            wake_time      TEXT DEFAULT '',
+            duration_hours REAL DEFAULT 0,
+            energy_level   INTEGER DEFAULT 3,
+            notes          TEXT DEFAULT '',
+            created_at     TEXT DEFAULT (datetime('now'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_sleep_date ON sleep_log(user_id, date);
     """)
     # FTS5 virtual table must be created separately (not inside executescript)
     conn.execute("""
@@ -536,6 +580,7 @@ def migrate_db():
         ("github",       "TEXT DEFAULT ''"),
         ("linkedin",     "TEXT DEFAULT ''"),
         ("website",      "TEXT DEFAULT ''"),
+        ("vault_pin",    "TEXT DEFAULT ''"),
     ]
     for col, typedef in migrations:
         if col not in existing:
@@ -1574,6 +1619,8 @@ AGENT_TOOLS = [
     {"type":"function","function":{"name":"toggle_prep_item","description":"Mark a prep checklist item as done or not done. Call get_prep first to find the item ID.","parameters":{"type":"object","properties":{"id":{"type":"integer"},"done":{"type":"boolean"}},"required":["id","done"]}}},
     # ── FULL CONTEXT ──────────────────────────────────────────────────────────
     {"type":"function","function":{"name":"get_full_context","description":"Get a complete snapshot of ALL dashboard data: todos, habits, goals, LeetCode, prep checklist %, recent journal mood, flashcard counts. Use this for daily briefings, 'how am I doing', or 'what should I focus on' questions.","parameters":{"type":"object","properties":{},"required":[]}}},
+    # ── NAVIGATION ────────────────────────────────────────────────────────────
+    {"type":"function","function":{"name":"open_dashboard_page","description":"Navigate the dashboard to a specific page. Call this whenever the user says 'open', 'go to', 'show', 'navigate to', or 'take me to' a page. Valid page_id values: home, todos, notes, leetcode, hld, bookmarks, gmail, notion, editor, pomodoro, habits, draw, prep, journal, flashcards, documents, timetable, profile.","parameters":{"type":"object","properties":{"page_id":{"type":"string","description":"The page identifier to navigate to. E.g. 'notes', 'todos', 'habits', 'flashcards', 'journal', 'leetcode', 'home', 'prep', 'bookmarks', 'gmail', 'pomodoro', 'timetable', 'profile', 'documents'."}},"required":["page_id"]}}},
 ]
 
 
@@ -1909,6 +1956,10 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
                 "notes": notes_c,
                 "bookmarks": bm_c,
             })
+
+        elif name == "open_dashboard_page":
+            # Navigation is handled client-side; just acknowledge.
+            return json.dumps({"ok": True, "page_id": args.get("page_id", "")})
 
         else:
             return json.dumps({"error": f"Unknown tool: {name}"})
@@ -2490,10 +2541,12 @@ def delete_prep(item_id: int, uid: int = Depends(verify_token)):
 
 @app.get("/api/search")
 def search_all(q: str, uid: int = Depends(verify_token)):
-    if not q or len(q.strip()) < 2:
+    if not q or len(q.strip()) < 1:
         return {"results": []}
+    # Escape LIKE special characters to prevent unintended wildcard matches
+    safe_q = q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
     conn = get_db()
-    like = f"%{q}%"
+    like = f"%{safe_q}%"
     results = []
 
     # Todos
@@ -2517,9 +2570,9 @@ def search_all(q: str, uid: int = Depends(verify_token)):
     ).fetchall():
         results.append(dict(r))
 
-    # Journal
+    # Journal (table is journal_entries)
     for r in conn.execute(
-        "SELECT id,'journal' as type,title,content as snippet FROM journal WHERE user_id=? AND (title LIKE ? OR content LIKE ?) LIMIT 10",
+        "SELECT id,'journal' as type,COALESCE(title,date) as title,content as snippet FROM journal_entries WHERE user_id=? AND (COALESCE(title,'') LIKE ? OR content LIKE ?) LIMIT 10",
         (uid, like, like)
     ).fetchall():
         results.append(dict(r))
@@ -2617,8 +2670,7 @@ def delete_document(doc_id: int, uid: int = Depends(verify_token)):
     conn.close()
 
 
-@app.post("/api/documents/{doc_id}/analyze")
-async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
+async def _analyze_document_internal(doc_id: int, uid: int):
     """Read a document's content, send to AI, get back category + description + tags."""
     conn = get_db()
     row = conn.execute(
@@ -2663,7 +2715,8 @@ async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
             pass
 
     if not text_content.strip():
-        raise HTTPException(422, "Could not extract text from this file type")
+        # Fallback to filename classification if text content couldn't be extracted
+        text_content = f"No text content could be extracted. Please categorize using filename."
 
     # ── Call AI ──────────────────────────────────────────────────────────────
     ai_url, api_key, ai_model, env_name = _ai_cfg()
@@ -2733,6 +2786,71 @@ async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
     conn.close()
 
     return {"category": category, "description": description, "tags": tags, "document": updated}
+
+
+@app.post("/api/documents/{doc_id}/analyze")
+async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
+    return await _analyze_document_internal(doc_id, uid)
+
+
+class VaultPinBody(BaseModel):
+    pin: str
+
+
+@app.get("/api/documents/vault-status")
+def get_vault_status(uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT vault_pin FROM users WHERE id=?", (uid,)).fetchone()
+    conn.close()
+    has_pin = bool(row and row["vault_pin"])
+    return {"has_pin": has_pin}
+
+
+@app.post("/api/documents/set-vault-pin")
+def set_vault_pin(body: VaultPinBody, uid: int = Depends(verify_token)):
+    if not body.pin.isdigit() or len(body.pin) != 4:
+        raise HTTPException(400, "PIN must be a 4-digit number")
+    hashed = hashlib.sha256(body.pin.encode("utf-8")).hexdigest()
+    conn = get_db()
+    conn.execute("UPDATE users SET vault_pin=? WHERE id=?", (hashed, uid))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "message": "Vault PIN set successfully"}
+
+
+@app.post("/api/documents/verify-vault-pin")
+def verify_vault_pin(body: VaultPinBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT vault_pin FROM users WHERE id=?", (uid,)).fetchone()
+    conn.close()
+    if not row or not row["vault_pin"]:
+        raise HTTPException(400, "No vault PIN set for this user")
+    hashed = hashlib.sha256(body.pin.encode("utf-8")).hexdigest()
+    if hashed == row["vault_pin"]:
+        return {"ok": True}
+    else:
+        raise HTTPException(401, "Invalid PIN")
+
+
+@app.post("/api/documents/auto-organize")
+async def auto_organize_documents(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute("SELECT id FROM documents WHERE user_id=?", (uid,)).fetchall()
+    doc_ids = [r["id"] for r in rows]
+    conn.close()
+    success_count = 0
+    for doc_id in doc_ids:
+        try:
+            await _analyze_document_internal(doc_id, uid)
+            success_count += 1
+        except Exception as e:
+            print(f"Failed to auto-organize document {doc_id}: {e}")
+    conn = get_db()
+    updated_docs = [dict(r) for r in conn.execute(
+        "SELECT * FROM documents WHERE user_id=? ORDER BY uploaded_at DESC", (uid,)
+    ).fetchall()]
+    conn.close()
+    return {"message": f"Successfully organized {success_count} documents", "documents": updated_docs}
 
 class TimetableBody(BaseModel):
     title: str
@@ -2955,3 +3073,457 @@ def list_backups(uid: int = Depends(verify_token)):
     files = sorted(BACKUP_DIR.glob("dashboard_*.db"), reverse=True)
     return [{"filename": f.name, "size_bytes": f.stat().st_size,
              "created_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat()} for f in files]
+
+
+# ─── EXPENSE TRACKER ──────────────────────────────────────────────────────────
+
+class ExpenseCreate(BaseModel):
+    type: str = "expense"          # "income" | "expense"
+    amount: float
+    category: str = "Other"
+    description: str = ""
+    date: str = ""                 # YYYY-MM-DD; empty = today
+
+class ExpenseUpdate(BaseModel):
+    type: Optional[str] = None
+    amount: Optional[float] = None
+    category: Optional[str] = None
+    description: Optional[str] = None
+    date: Optional[str] = None
+
+@app.get("/api/expenses")
+def get_expenses(month: Optional[str] = None, uid: int = Depends(verify_token)):
+    conn = get_db()
+    if month:
+        rows = conn.execute(
+            "SELECT * FROM expenses WHERE user_id=? AND date LIKE ? ORDER BY date DESC",
+            (uid, f"{month}%")
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM expenses WHERE user_id=? ORDER BY date DESC LIMIT 200",
+            (uid,)
+        ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.get("/api/expenses/summary")
+def get_expense_summary(uid: int = Depends(verify_token)):
+    conn = get_db()
+    # Monthly summaries for the last 6 months
+    rows = conn.execute("""
+        SELECT substr(date,1,7) as month,
+               SUM(CASE WHEN type='income'  THEN amount ELSE 0 END) as income,
+               SUM(CASE WHEN type='expense' THEN amount ELSE 0 END) as expenses
+        FROM expenses WHERE user_id=?
+        GROUP BY month ORDER BY month DESC LIMIT 6
+    """, (uid,)).fetchall()
+    summary = [dict(r) for r in rows]
+    for s in summary:
+        s["net"] = round(s["income"] - s["expenses"], 2)
+    # Burn rate = avg monthly expenses over available months
+    if summary:
+        avg_expense = sum(s["expenses"] for s in summary) / len(summary)
+        # Total current cash = sum of all-time net
+        all_net = conn.execute(
+            "SELECT SUM(CASE WHEN type='income' THEN amount ELSE -amount END) as net FROM expenses WHERE user_id=?",
+            (uid,)
+        ).fetchone()["net"] or 0
+        runway = round(all_net / avg_expense, 1) if avg_expense > 0 else None
+    else:
+        avg_expense = 0
+        runway = None
+    conn.close()
+    return {"monthly": summary, "avg_monthly_burn": round(avg_expense, 2), "runway_months": runway}
+
+@app.post("/api/expenses", status_code=201)
+def create_expense(body: ExpenseCreate, uid: int = Depends(verify_token)):
+    date = body.date or datetime.now().strftime("%Y-%m-%d")
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO expenses (user_id,type,amount,category,description,date) VALUES (?,?,?,?,?,?)",
+        (uid, body.type, body.amount, body.category, body.description, date)
+    )
+    row = conn.execute("SELECT * FROM expenses WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.commit(); conn.close()
+    return {"ok": True, "item": dict(row)}
+
+@app.put("/api/expenses/{eid}")
+def update_expense(eid: int, body: ExpenseUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    fields, vals = [], []
+    if body.type is not None:        fields.append("type=?");        vals.append(body.type)
+    if body.amount is not None:      fields.append("amount=?");      vals.append(body.amount)
+    if body.category is not None:    fields.append("category=?");    vals.append(body.category)
+    if body.description is not None: fields.append("description=?"); vals.append(body.description)
+    if body.date is not None:        fields.append("date=?");        vals.append(body.date)
+    if fields:
+        vals += [eid, uid]
+        conn.execute(f"UPDATE expenses SET {','.join(fields)} WHERE id=? AND user_id=?", vals)
+        conn.commit()
+    row = conn.execute("SELECT * FROM expenses WHERE id=? AND user_id=?", (eid, uid)).fetchone()
+    conn.close()
+    if not row: raise HTTPException(404, "Not found")
+    return {"ok": True, "item": dict(row)}
+
+@app.delete("/api/expenses/{eid}", status_code=204)
+def delete_expense(eid: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM expenses WHERE id=? AND user_id=?", (eid, uid))
+    conn.commit(); conn.close()
+
+
+# ─── MEDIA TRACKER ────────────────────────────────────────────────────────────
+
+class MediaCreate(BaseModel):
+    media_type: str = "anime"
+    title: str
+    status: str = "watching"
+    current_progress: int = 0
+    total_progress: int = 0
+    rating: Optional[int] = None
+    notes: str = ""
+    cover_url: str = ""
+    started_at: str = ""
+
+class MediaUpdate(BaseModel):
+    media_type: Optional[str] = None
+    title: Optional[str] = None
+    status: Optional[str] = None
+    current_progress: Optional[int] = None
+    total_progress: Optional[int] = None
+    rating: Optional[int] = None
+    notes: Optional[str] = None
+    cover_url: Optional[str] = None
+    started_at: Optional[str] = None
+    completed_at: Optional[str] = None
+
+@app.get("/api/media")
+def get_media(media_type: Optional[str] = None, status: Optional[str] = None, uid: int = Depends(verify_token)):
+    conn = get_db()
+    q = "SELECT * FROM media_tracker WHERE user_id=?"
+    params: list = [uid]
+    if media_type: q += " AND media_type=?"; params.append(media_type)
+    if status:     q += " AND status=?";     params.append(status)
+    q += " ORDER BY updated_at DESC"
+    rows = conn.execute(q, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/media", status_code=201)
+def create_media(body: MediaCreate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO media_tracker (user_id,media_type,title,status,current_progress,total_progress,rating,notes,cover_url,started_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (uid, body.media_type, body.title, body.status, body.current_progress, body.total_progress, body.rating, body.notes, body.cover_url, body.started_at)
+    )
+    row = conn.execute("SELECT * FROM media_tracker WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.commit(); conn.close()
+    return {"ok": True, "item": dict(row)}
+
+@app.put("/api/media/{mid}")
+def update_media(mid: int, body: MediaUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    fields, vals = ["updated_at=datetime('now')"], []
+    for attr, col in [("media_type","media_type"),("title","title"),("status","status"),
+                      ("current_progress","current_progress"),("total_progress","total_progress"),
+                      ("rating","rating"),("notes","notes"),("cover_url","cover_url"),
+                      ("started_at","started_at"),("completed_at","completed_at")]:
+        v = getattr(body, attr)
+        if v is not None: fields.append(f"{col}=?"); vals.append(v)
+    vals += [mid, uid]
+    conn.execute(f"UPDATE media_tracker SET {','.join(fields)} WHERE id=? AND user_id=?", vals)
+    conn.commit()
+    row = conn.execute("SELECT * FROM media_tracker WHERE id=? AND user_id=?", (mid, uid)).fetchone()
+    conn.close()
+    if not row: raise HTTPException(404, "Not found")
+    return {"ok": True, "item": dict(row)}
+
+@app.post("/api/media/{mid}/progress")
+def increment_media_progress(mid: int, uid: int = Depends(verify_token)):
+    """Quick +1 episode/chapter button."""
+    conn = get_db()
+    row = conn.execute("SELECT * FROM media_tracker WHERE id=? AND user_id=?", (mid, uid)).fetchone()
+    if not row: conn.close(); raise HTTPException(404, "Not found")
+    new_progress = row["current_progress"] + 1
+    total = row["total_progress"]
+    new_status = row["status"]
+    if total > 0 and new_progress >= total:
+        new_status = "completed"
+        conn.execute(
+            "UPDATE media_tracker SET current_progress=?,status=?,completed_at=date('now'),updated_at=datetime('now') WHERE id=? AND user_id=?",
+            (new_progress, new_status, mid, uid)
+        )
+    else:
+        conn.execute(
+            "UPDATE media_tracker SET current_progress=?,updated_at=datetime('now') WHERE id=? AND user_id=?",
+            (new_progress, mid, uid)
+        )
+    conn.commit()
+    row = conn.execute("SELECT * FROM media_tracker WHERE id=? AND user_id=?", (mid, uid)).fetchone()
+    conn.close()
+    return {"ok": True, "item": dict(row)}
+
+@app.delete("/api/media/{mid}", status_code=204)
+def delete_media(mid: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM media_tracker WHERE id=? AND user_id=?", (mid, uid))
+    conn.commit(); conn.close()
+
+
+# ─── SLEEP & ENERGY LOG ───────────────────────────────────────────────────────
+
+class SleepCreate(BaseModel):
+    date: str = ""           # YYYY-MM-DD; empty = today
+    sleep_time: str = ""     # HH:MM
+    wake_time: str = ""      # HH:MM
+    duration_hours: float = 0.0
+    energy_level: int = 3    # 1-5
+    notes: str = ""
+
+class SleepUpdate(BaseModel):
+    sleep_time: Optional[str] = None
+    wake_time: Optional[str] = None
+    duration_hours: Optional[float] = None
+    energy_level: Optional[int] = None
+    notes: Optional[str] = None
+
+def _compute_duration(sleep_time: str, wake_time: str) -> float:
+    """Compute hours between sleep_time and wake_time (handles overnight)."""
+    try:
+        sh, sm = map(int, sleep_time.split(":"))
+        wh, wm = map(int, wake_time.split(":"))
+        sleep_mins = sh * 60 + sm
+        wake_mins  = wh * 60 + wm
+        if wake_mins <= sleep_mins:  # slept past midnight
+            wake_mins += 24 * 60
+        return round((wake_mins - sleep_mins) / 60, 2)
+    except Exception:
+        return 0.0
+
+@app.get("/api/sleep")
+def get_sleep(days: int = 30, uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM sleep_log WHERE user_id=? ORDER BY date DESC LIMIT ?",
+        (uid, days)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.get("/api/sleep/stats")
+def get_sleep_stats(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM sleep_log WHERE user_id=? ORDER BY date DESC LIMIT 30", (uid,)
+    ).fetchall()]
+    conn.close()
+    if not rows:
+        return {"avg_duration": 0, "avg_energy": 0, "streak_7h": 0, "total_entries": 0}
+    avg_dur = round(sum(r["duration_hours"] for r in rows) / len(rows), 2)
+    avg_eng = round(sum(r["energy_level"] for r in rows) / len(rows), 1)
+    # Streak of consecutive nights with ≥7h
+    streak = 0
+    for r in rows:
+        if r["duration_hours"] >= 7:
+            streak += 1
+        else:
+            break
+    return {"avg_duration": avg_dur, "avg_energy": avg_eng, "streak_7h": streak, "total_entries": len(rows)}
+
+@app.post("/api/sleep", status_code=201)
+def log_sleep(body: SleepCreate, uid: int = Depends(verify_token)):
+    date = body.date or datetime.now().strftime("%Y-%m-%d")
+    dur = body.duration_hours
+    if not dur and body.sleep_time and body.wake_time:
+        dur = _compute_duration(body.sleep_time, body.wake_time)
+    conn = get_db()
+    conn.execute(
+        """INSERT INTO sleep_log (user_id,date,sleep_time,wake_time,duration_hours,energy_level,notes)
+           VALUES (?,?,?,?,?,?,?)
+           ON CONFLICT(user_id,date) DO UPDATE SET
+             sleep_time=excluded.sleep_time, wake_time=excluded.wake_time,
+             duration_hours=excluded.duration_hours, energy_level=excluded.energy_level,
+             notes=excluded.notes""",
+        (uid, date, body.sleep_time, body.wake_time, dur, body.energy_level, body.notes)
+    )
+    row = conn.execute("SELECT * FROM sleep_log WHERE user_id=? AND date=?", (uid, date)).fetchone()
+    conn.commit(); conn.close()
+    return {"ok": True, "item": dict(row)}
+
+@app.put("/api/sleep/{sid}")
+def update_sleep(sid: int, body: SleepUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM sleep_log WHERE id=? AND user_id=?", (sid, uid)).fetchone()
+    if not row: conn.close(); raise HTTPException(404, "Not found")
+    fields, vals = [], []
+    for attr, col in [("sleep_time","sleep_time"),("wake_time","wake_time"),
+                      ("duration_hours","duration_hours"),("energy_level","energy_level"),("notes","notes")]:
+        v = getattr(body, attr)
+        if v is not None: fields.append(f"{col}=?"); vals.append(v)
+    if fields:
+        vals += [sid, uid]
+        conn.execute(f"UPDATE sleep_log SET {','.join(fields)} WHERE id=? AND user_id=?", vals)
+        conn.commit()
+    row = conn.execute("SELECT * FROM sleep_log WHERE id=? AND user_id=?", (sid, uid)).fetchone()
+    conn.close()
+    return {"ok": True, "item": dict(row)}
+
+@app.delete("/api/sleep/{sid}", status_code=204)
+def delete_sleep(sid: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM sleep_log WHERE id=? AND user_id=?", (sid, uid))
+    conn.commit(); conn.close()
+
+
+# ─── MOBILE WIDGET ────────────────────────────────────────────────────────────
+
+WIDGET_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Base Camp Widget</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--accent:#8b5cf6;--bg:#0f0f13;--surface:#1a1a22;--border:#2a2a38;--fg:#e8e8f0;--muted:#888}
+  body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro',sans-serif;background:var(--bg);color:var(--fg);min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+  .logo{font-size:2rem;margin-bottom:8px}
+  h1{font-size:1.1rem;font-weight:700;margin-bottom:4px;text-align:center}
+  p.sub{font-size:0.8rem;color:var(--muted);margin-bottom:32px;text-align:center}
+  .card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:16px}
+  .tabs{display:flex;gap:8px;background:#0f0f13;border-radius:12px;padding:4px}
+  .tab{flex:1;padding:8px;border:none;border-radius:9px;background:transparent;color:var(--muted);font-size:0.85rem;font-weight:600;cursor:pointer;transition:.15s}
+  .tab.active{background:var(--accent);color:#fff}
+  label{font-size:0.78rem;color:var(--muted);margin-bottom:4px;display:block}
+  input,textarea,select{width:100%;background:#0f0f13;border:1px solid var(--border);border-radius:10px;padding:12px;color:var(--fg);font-size:0.9rem;outline:none;transition:border-color .15s}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:72px}
+  .btn{width:100%;padding:14px;background:linear-gradient(135deg,var(--accent),#a78bfa);border:none;border-radius:12px;color:#fff;font-size:1rem;font-weight:700;cursor:pointer;transition:.15s}
+  .btn:active{transform:scale(0.98)}
+  .msg{text-align:center;font-size:0.9rem;border-radius:10px;padding:12px}
+  .msg.ok{background:#14532d33;color:#4ade80;border:1px solid #166534}
+  .msg.err{background:#7f1d1d33;color:#f87171;border:1px solid #7f1d1d}
+  #habitSection{display:none}
+  .setup{text-align:center;font-size:0.8rem;color:var(--muted);line-height:1.6;margin-top:16px}
+  .setup code{background:#1a1a22;border:1px solid var(--border);padding:2px 6px;border-radius:5px;font-size:0.75rem}
+</style>
+</head>
+<body>
+<div class="logo">⛺</div>
+<h1>Base Camp</h1>
+<p class="sub">Quick add from your home screen</p>
+<div class="card">
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('todo')">➕ Todo</button>
+    <button class="tab" onclick="switchTab('habit')">🔥 Habit</button>
+  </div>
+
+  <div id="todoSection">
+    <label>Task title</label>
+    <input id="todoTitle" type="text" placeholder="e.g. Review BGP notes" autocomplete="off">
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <div style="flex:1"><label>Priority</label>
+        <select id="todoPriority"><option value="medium">Medium</option><option value="high">High</option><option value="low">Low</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div id="habitSection">
+    <label>Habit name (partial match ok)</label>
+    <input id="habitName" type="text" placeholder="e.g. Morning run">
+  </div>
+
+  <div id="msg" style="display:none" class="msg"></div>
+  <button class="btn" onclick="submit()">Add →</button>
+</div>
+
+<div class="setup" id="setupMsg" style="display:none">
+  <p>To use this widget, open it as:<br>
+  <code>/widget#YOUR_TOKEN</code><br>
+  Copy your token from Base Camp → Profile.</p>
+</div>
+
+<script>
+const token = location.hash.slice(1)
+if(!token){document.getElementById('setupMsg').style.display='block'}
+let currentTab='todo'
+function switchTab(t){
+  currentTab=t
+  document.querySelectorAll('.tab').forEach((b,i)=>b.classList.toggle('active',['todo','habit'][i]===t))
+  document.getElementById('todoSection').style.display=t==='todo'?'':'none'
+  document.getElementById('habitSection').style.display=t==='habit'?'':'none'
+}
+function showMsg(text,ok){
+  const el=document.getElementById('msg')
+  el.textContent=text;el.className='msg '+(ok?'ok':'err');el.style.display='block'
+  setTimeout(()=>el.style.display='none',3000)
+}
+async function submit(){
+  if(!token){showMsg('No token — see setup instructions below','');return}
+  const body=currentTab==='todo'
+    ?{type:'todo',title:document.getElementById('todoTitle').value.trim(),priority:document.getElementById('todoPriority').value}
+    :{type:'habit',name:document.getElementById('habitName').value.trim()}
+  if(currentTab==='todo'&&!body.title){showMsg('Enter a task title','');return}
+  if(currentTab==='habit'&&!body.name){showMsg('Enter a habit name','');return}
+  try{
+    const r=await fetch('/widget/quick-add',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)})
+    const d=await r.json()
+    if(r.ok){showMsg(d.message||'Done! ✓',true);document.getElementById('todoTitle').value='';document.getElementById('habitName').value=''}
+    else showMsg(d.detail||'Error','')
+  }catch(e){showMsg('Network error','') }
+}
+document.addEventListener('keydown',e=>{if(e.key==='Enter')submit()})
+</script>
+</body>
+</html>"""
+
+@app.get("/widget", response_class=HTMLResponse, include_in_schema=False)
+def widget_page():
+    return HTMLResponse(WIDGET_HTML)
+
+class WidgetQuickAdd(BaseModel):
+    type: str   # "todo" | "habit"
+    title: Optional[str] = None   # for todo
+    priority: Optional[str] = "medium"
+    name: Optional[str] = None    # for habit (partial match)
+
+@app.post("/widget/quick-add")
+def widget_quick_add(body: WidgetQuickAdd, uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        if body.type == "todo":
+            if not body.title: raise HTTPException(400, "title required")
+            conn.execute(
+                "INSERT INTO todos (user_id,title,status,priority) VALUES (?,?,?,?)",
+                (uid, body.title, "todo", body.priority or "medium")
+            )
+            conn.commit()
+            return {"message": f"✓ Todo added: {body.title}"}
+        elif body.type == "habit":
+            if not body.name: raise HTTPException(400, "name required")
+            row = conn.execute(
+                "SELECT id,name FROM habits WHERE user_id=? AND name LIKE ? LIMIT 1",
+                (uid, f"%{body.name}%")
+            ).fetchone()
+            if not row: raise HTTPException(404, f"No habit matching '{body.name}'")
+            today = datetime.now().strftime("%Y-%m-%d")
+            existing = conn.execute(
+                "SELECT id FROM habit_logs WHERE habit_id=? AND date=? AND user_id=?",
+                (row["id"], today, uid)
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM habit_logs WHERE id=?", (existing["id"],))
+                conn.commit()
+                return {"message": f"✓ Habit '{row['name']}' toggled off for today"}
+            conn.execute(
+                "INSERT INTO habit_logs (habit_id,date,user_id) VALUES (?,?,?)",
+                (row["id"], today, uid)
+            )
+            conn.commit()
+            return {"message": f"✓ Habit '{row['name']}' logged for today!"}
+        else:
+            raise HTTPException(400, "type must be 'todo' or 'habit'")
+    finally:
+        conn.close()
+

@@ -2,8 +2,8 @@ import { useTheme, useFont } from '../hooks/useTheme'
 import { Palette, Check, Sun, Moon, Monitor, Cat, Leaf, Type, Flame, Sparkles, Sunset, Trees, Flower2 } from 'lucide-react'
 
 export default function ThemesPage() {
-  const { theme, setTheme, themes } = useTheme()
-  const { font, setFont, fonts } = useFont()
+  const { theme, setTheme, themes } = useTheme() || { themes: [] }
+  const { font, setFont, fonts } = useFont() || { fonts: [] }
 
   // Icons matching each theme configuration
   const THEME_ICONS = {
