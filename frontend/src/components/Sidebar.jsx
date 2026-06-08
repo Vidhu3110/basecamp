@@ -6,7 +6,7 @@ import {
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
   ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine, Palette,
-  Wallet, Tv2, MoonStar
+  Wallet, Tv2, MoonStar, CookingPot
 } from 'lucide-react'
 
 const GROUPS = [
@@ -46,6 +46,7 @@ const GROUPS = [
       { id: 'expenses',  label: 'Expenses',        icon: Wallet },
       { id: 'media',     label: 'Media Tracker',   icon: Tv2 },
       { id: 'sleep',     label: 'Sleep & Energy',  icon: MoonStar },
+      { id: 'cook-tracker', label: 'Cook Tracker',  icon: CookingPot },
     ],
   },
   {
@@ -182,8 +183,12 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
                   onClick={() => { setActive(item.id); setOpen(false) }}
                   title={item.label}
                   className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors
-                    ${active === item.id ? 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.24)]' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
-                  style={active === item.id ? { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' } : undefined}
+                    ${active === item.id ? (item.id === 'cook-tracker' ? 'text-[#E8B84B] shadow-[0_0_24px_rgba(232,184,75,0.24)]' : 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.24)]') : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
+                  style={active === item.id ? (
+                    item.id === 'cook-tracker'
+                      ? { borderLeft: '3px solid #E8B84B', background: 'rgba(232, 184, 75, 0.15)', color: '#E8B84B' }
+                      : { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }
+                  ) : undefined}
                 >
                   <item.icon size={18} />
                 </button>
@@ -216,8 +221,12 @@ export default function Sidebar({ active, setActive, open, setOpen }) {
                           <button key={item.id}
                             onClick={() => { setActive(item.id); setOpen(false) }}
                             className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[0.85rem] font-medium transition-colors text-left
-                              ${active === item.id ? 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.18)]' : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
-                            style={active === item.id ? { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' } : undefined}
+                              ${active === item.id ? (item.id === 'cook-tracker' ? 'text-[#E8B84B] shadow-[0_0_24px_rgba(232,184,75,0.18)]' : 'text-[#00111c] shadow-[0_0_24px_rgba(var(--accent-rgb),0.18)]') : 'text-foreground-muted hover:bg-accent-light hover:text-foreground'}`}
+                            style={active === item.id ? (
+                              item.id === 'cook-tracker'
+                                ? { borderLeft: '3px solid #E8B84B', background: 'rgba(232, 184, 75, 0.15)', color: '#E8B84B' }
+                                : { background: 'linear-gradient(135deg, var(--accent), var(--accent-3))' }
+                            ) : undefined}
                           >
                             <item.icon size={16} className="shrink-0" />
                             <span className="truncate flex-1">{item.label}</span>

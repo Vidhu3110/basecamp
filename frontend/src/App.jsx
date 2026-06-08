@@ -36,6 +36,7 @@ const ThemesPage       = lazy(() => import('./pages/ThemesPage'))
 const ExpensePage      = lazy(() => import('./pages/ExpensePage'))
 const MediaTrackerPage = lazy(() => import('./pages/MediaTrackerPage'))
 const SleepPage        = lazy(() => import('./pages/SleepPage'))
+const CookTrackerPage  = lazy(() => import('./pages/CookTracker'))
 
 const PAGES = {
   home: HomePage,
@@ -61,6 +62,7 @@ const PAGES = {
   expenses: ExpensePage,
   media: MediaTrackerPage,
   sleep: SleepPage,
+  'cook-tracker': CookTrackerPage,
 }
 
 const PAGE_LABELS = {
@@ -70,6 +72,7 @@ const PAGE_LABELS = {
   draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile', themes: 'Themes',
   expenses: 'Expenses', media: 'Media Tracker', sleep: 'Sleep & Energy',
+  'cook-tracker': 'Cook Tracker',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
