@@ -9,8 +9,10 @@ import FloatingAI from './components/FloatingAI'
 import SearchBar from './components/SearchBar'
 import LiquidGlass from './components/LiquidGlass'
 import { PageTransition } from './components/shared'
+import useJarvisVoice from './hooks/useJarvisVoice'
+import { setJarvisContext } from './stores/jarvisContextStore'
 import {
-  ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft,
+  ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft, Zap,
 } from 'lucide-react'
 
 // ─── Lazy-load all pages (code-split into separate chunks) ─────────────────
@@ -41,6 +43,7 @@ const CookTrackerPage  = lazy(() => import('./pages/CookTracker'))
 const MockInterviewPage = lazy(() => import('./pages/MockInterviewPage'))
 const StudyCompanionPage = lazy(() => import('./pages/StudyCompanionPage'))
 const AIPlannerPage      = lazy(() => import('./pages/AIPlannerPage'))
+const JarvisPage         = lazy(() => import('./pages/JarvisPage'))
 
 const PAGES = {
   home: HomePage,
@@ -70,6 +73,7 @@ const PAGES = {
   interview: MockInterviewPage,
   companion: StudyCompanionPage,
   'ai-planner': AIPlannerPage,
+  jarvis: JarvisPage,
 }
 
 const PAGE_LABELS = {
@@ -83,6 +87,7 @@ const PAGE_LABELS = {
   interview: 'Mock Interview',
   companion: 'Study Pet',
   'ai-planner': 'AI Planner',
+  jarvis: 'Jarvis',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -117,6 +122,9 @@ const TopbarClock = memo(() => {
 export default function App() {
   const { user, logout, loading } = useAuth()
   const toast = useToast()
+  const { banner } = useJarvisVoice()
+
+  // Sync active module name into Jarvis context on every navigation
   const [active, setActive] = useState(() => {
     const saved = localStorage.getItem('dashboard_active_page')
     return saved && PAGES[saved] ? saved : 'home'
@@ -171,6 +179,7 @@ export default function App() {
     setHistory(newHistory)
     setHistoryIndex(newHistory.length - 1)
     setActive(page)
+    setJarvisContext({ activeModule: page })
   }, [active, history, historyIndex])
 
   const goBack = useCallback(() => {
@@ -270,10 +279,22 @@ export default function App() {
     </div>
   )
 
+  // ── Jarvis listening banner ────────────────────────────────────────────────
+  const JarvisBanner = banner ? (
+    <div className="fixed top-0 left-0 right-0 z-[200] flex justify-center pointer-events-none">
+      <div className="mt-3 flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-white shadow-lg"
+           style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.9), rgba(139,92,246,0.9))', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.2)' }}>
+        <Zap size={12} className="animate-pulse" />
+        Jarvis listening…
+      </div>
+    </div>
+  ) : null
+
   // ── Fullscreen overlay ─────────────────────────────────────────────────────
   if (isFullscreen) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-background overflow-hidden">
+        {JarvisBanner}
         <NavDock active={active} setActive={navigate} user={user} logout={logout} />
 
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
@@ -295,6 +316,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      {JarvisBanner}
       <NavDock active={active} setActive={navigate} user={user} logout={logout} />
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />

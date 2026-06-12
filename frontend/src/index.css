@@ -2684,6 +2684,16 @@
   font-style: italic;
 }
 
+/* Jarvis inline code review highlights */
+.jarvis-flagged-line {
+  background: rgba(245, 158, 11, 0.08) !important;
+  border-left: 2px solid rgba(245, 158, 11, 0.6) !important;
+}
+.jarvis-glyph::before {
+  content: '⚡';
+  font-size: 11px;
+}
+
 /* Apply liquid glass effect to the topbar */
 .liquid-glass-topbar {
   background: rgba(255, 255, 255, calc(var(--lg-opacity) * 0.75)) !important;
