@@ -1,20 +1,32 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { WifiOff, Wifi } from 'lucide-react'
 
 export default function OfflineBanner() {
-  const [isOnline, setIsOnline]   = useState(navigator.onLine)
+  const [isOnline, setIsOnline]   = useState(true)
   const [showBack, setShowBack]   = useState(false)
   const [syncDone, setSyncDone]   = useState(false)
+  const wasOffline = useRef(false)
 
   useEffect(() => {
+    // Initial check
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false)
+      wasOffline.current = true
+    }
+
     const goOffline = () => {
+      wasOffline.current = true
       setIsOnline(false)
       setSyncDone(false)
     }
     const goOnline  = () => {
       setIsOnline(true)
-      setShowBack(true)
-      setTimeout(() => setShowBack(false), 3000)
+      // Only show "back online" banner if we were actually offline before
+      if (wasOffline.current) {
+        wasOffline.current = false
+        setShowBack(true)
+        setTimeout(() => setShowBack(false), 3000)
+      }
     }
     const handleSyncDone = () => {
       setSyncDone(true)
@@ -23,18 +35,21 @@ export default function OfflineBanner() {
         window.location.reload()
       }, 1500)
     }
-    
+
     window.addEventListener('offline', goOffline)
     window.addEventListener('online',  goOnline)
+    window.addEventListener('basecamp-offline', () => { if (!navigator.onLine) goOffline() })
+    window.addEventListener('basecamp-online', goOnline)
     window.addEventListener('basecamp-sync-completed', handleSyncDone)
-    
+
     return () => {
       window.removeEventListener('offline', goOffline)
       window.removeEventListener('online',  goOnline)
+      window.removeEventListener('basecamp-offline', () => { if (!navigator.onLine) goOffline() })
+      window.removeEventListener('basecamp-online', goOnline)
       window.removeEventListener('basecamp-sync-completed', handleSyncDone)
     }
   }, [])
-
   if (isOnline && !showBack) return null
 
   return (

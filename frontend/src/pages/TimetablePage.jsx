@@ -5,6 +5,7 @@ import {
   Clock, BookOpen, Code2, Dumbbell, Coffee, Briefcase, Music, X
 } from 'lucide-react'
 import SchedulerWidget from './SchedulerWidget'
+import { Card, Button, Input, PageTransition } from '../components/shared'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -93,214 +94,216 @@ export default function TimetablePage() {
     return {
       top:    `${(startMin / 60) * 64}px`,
       height: `${Math.max((dur / 60) * 64, 32)}px`,
-      backgroundColor: (ev.color || '#8b5cf6') + '33',
-      borderLeftColor: ev.color || '#8b5cf6',
+      backgroundColor: (ev.color || '#8b5cf6') + '22',
+      borderLeft: `4px solid ${ev.color || '#8b5cf6'}`,
     }
   }
 
   const catColor = (cat) => CATEGORIES.find(c => c.label === cat)?.color || '#8b5cf6'
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <CalendarClock className="text-purple-650 dark:text-purple-400" size={28} />
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Timetable</h1>
-          <p className="text-foreground-muted text-sm">Plan your weekly schedule</p>
+    <PageTransition>
+      <div className="p-6 max-w-6xl mx-auto pb-32">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <CalendarClock className="text-[var(--accent)]" size={28} />
+            <div>
+              <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--text)]">Timetable</h1>
+              <p className="text-[var(--text-secondary)] text-sm">Plan your weekly schedule</p>
+            </div>
+          </div>
+          <Button onClick={openAdd} variant="primary" className="flex items-center gap-2 py-2">
+            <Plus size={16} /> Add Block
+          </Button>
         </div>
-        <button onClick={openAdd}
-          className="ml-auto flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors">
-          <Plus size={16} /> Add Block
-        </button>
-      </div>
 
-      {/* Day selector */}
-      <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
-        {DAYS.map((d, i) => {
-          const count = events.filter(e => e.day_of_week === i).length
-          return (
-            <button key={d} onClick={() => setActiveDow(i)}
-              className={`flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium transition-all flex flex-col items-center gap-0.5 border cursor-pointer
-                ${activeDow === i 
-                  ? 'bg-purple-600 text-white border-transparent shadow-lg shadow-purple-500/20' 
-                  : 'bg-surface/50 border-border text-foreground-muted hover:bg-surface hover:text-foreground'}`}>
-              <span>{SHORT_DAYS[i]}</span>
-              {count > 0 && <span className={`text-xs ${activeDow === i ? 'text-purple-200' : 'text-foreground-muted/60'}`}>{count}</span>}
-            </button>
-          )
-        })}
-      </div>
+        {/* Day selector */}
+        <div className="flex gap-2 mb-6 overflow-x-auto pb-1 scrollbar-thin">
+          {DAYS.map((d, i) => {
+            const count = events.filter(e => e.day_of_week === i).length
+            return (
+              <button key={d} onClick={() => setActiveDow(i)}
+                className={`flex-shrink-0 px-4 py-2 rounded-xl text-sm font-medium transition-all flex flex-col items-center gap-0.5 border cursor-pointer
+                  ${activeDow === i 
+                    ? 'bg-[var(--accent)] text-white border-transparent shadow-lg shadow-[var(--accent)]/20' 
+                    : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--glass-hover)] hover:text-[var(--text)]'}`}>
+                <span>{SHORT_DAYS[i]}</span>
+                {count > 0 && <span className={`text-xs ${activeDow === i ? 'text-[var(--text)]/80' : 'text-[var(--text-muted)]'}`}>{count}</span>}
+              </button>
+            )
+          })}
+        </div>
 
-      <div className="flex gap-6">
-        {/* Timeline */}
-        <div className="flex-1 relative">
-          {/* Hour labels + grid */}
-          <div className="relative" style={{ height: `${18 * 64}px` }}>
-            {HOURS.map(h => (
-              <div key={h} className="absolute w-full flex items-start gap-3" style={{ top: `${(h - 6) * 64}px`, height: '64px' }}>
-                <span className="text-foreground-muted/70 text-xs w-14 text-right flex-shrink-0 pt-1 font-medium">
-                  {h % 12 === 0 ? 12 : h % 12}{h < 12 ? ' am' : ' pm'}
-                </span>
-                <div className="flex-1 border-t border-border/40 h-full" />
-              </div>
-            ))}
-
-            {/* Event blocks */}
-            {dayEvents.map(ev => (
-              <div key={ev.id}
-                onClick={() => openEdit(ev)}
-                className="absolute left-[72px] right-0 rounded-lg border-l-4 px-3 py-1.5 cursor-pointer hover:brightness-105 active:scale-[0.99] transition-all"
-                style={blockStyle(ev)}>
-                <div className="flex items-start justify-between gap-1">
-                  <div className="min-w-0">
-                    <p className="text-foreground text-xs font-bold truncate">{ev.title}</p>
-                    <p className="text-foreground-muted text-[10.5px] flex items-center gap-1 mt-0.5">
-                      <Clock size={10} />
-                      {fmt12(ev.start_time)} – {fmt12(ev.end_time)}
-                    </p>
-                  </div>
-                  <button onClick={e => { e.stopPropagation(); doDelete(ev.id) }}
-                    className="text-foreground-muted/65 hover:text-red-500 transition-colors flex-shrink-0 cursor-pointer bg-transparent border-0">
-                    <X size={12} />
-                  </button>
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Timeline */}
+          <div className="flex-1 relative">
+            {/* Hour labels + grid */}
+            <div className="relative" style={{ height: `${18 * 64}px` }}>
+              {HOURS.map(h => (
+                <div key={h} className="absolute w-full flex items-start gap-3" style={{ top: `${(h - 6) * 64}px`, height: '64px' }}>
+                  <span className="text-[var(--text-muted)] text-xs w-14 text-right flex-shrink-0 pt-1 font-medium font-mono">
+                    {h % 12 === 0 ? 12 : h % 12}{h < 12 ? ' am' : ' pm'}
+                  </span>
+                  <div className="flex-1 border-t border-[var(--border)]/40 h-full" />
                 </div>
-                {ev.notes && <p className="text-foreground-muted text-[10.5px] mt-0.5 truncate">{ev.notes}</p>}
-              </div>
-            ))}
-          </div>
+              ))}
 
-          {dayEvents.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="text-center text-foreground-muted/50">
-                <CalendarClock size={40} className="mx-auto mb-2 opacity-45 text-purple-650 dark:text-purple-400" />
-                <p className="text-sm font-semibold">No blocks for {DAYS[activeDow]}</p>
-                <p className="text-xs mt-1">Click "Add Block" to schedule something</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Category legend + summary */}
-        <div className="w-48 flex-shrink-0 space-y-4">
-          <div className="card rounded-2xl p-4">
-            <h3 className="text-foreground text-sm font-semibold mb-3">Categories</h3>
-            <div className="space-y-2">
-              {CATEGORIES.map(cat => {
-                const Icon = cat.icon
-                return (
-                  <div key={cat.label} className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />
-                    <Icon size={13} style={{ color: cat.color }} />
-                    <span className="text-foreground-muted text-xs font-medium">{cat.label}</span>
+              {/* Event blocks */}
+              {dayEvents.map(ev => (
+                <div key={ev.id}
+                  onClick={() => openEdit(ev)}
+                  className="absolute left-[72px] right-0 rounded-xl px-4 py-2 cursor-pointer hover:brightness-110 active:scale-[0.99] transition-all duration-200 shadow-sm border border-[var(--border)]/10"
+                  style={blockStyle(ev)}>
+                  <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0">
+                      <p className="text-[var(--text)] text-xs font-bold truncate">{ev.title}</p>
+                      <p className="text-[var(--text-secondary)] text-[10.5px] flex items-center gap-1 mt-1 font-mono">
+                        <Clock size={10} />
+                        {fmt12(ev.start_time)} – {fmt12(ev.end_time)}
+                      </p>
+                    </div>
+                    <button onClick={e => { e.stopPropagation(); doDelete(ev.id) }}
+                      className="text-[var(--text-muted)] hover:text-red-400 transition-colors flex-shrink-0 cursor-pointer bg-transparent border-0">
+                      <X size={12} />
+                    </button>
                   </div>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="card rounded-2xl p-4">
-            <h3 className="text-foreground text-sm font-semibold mb-3">{DAYS[activeDow]}</h3>
-            <p className="text-2xl font-black text-purple-650 dark:text-purple-400">{dayEvents.length}</p>
-            <p className="text-foreground-muted text-xs font-medium">blocks scheduled</p>
-            <div className="mt-3 space-y-1">
-              {CATEGORIES.filter(c => dayEvents.some(e => e.category === c.label)).map(c => (
-                <div key={c.label} className="flex justify-between text-xs font-semibold">
-                  <span style={{ color: c.color }}>{c.label}</span>
-                  <span className="text-foreground-muted">{dayEvents.filter(e => e.category === c.label).length}</span>
+                  {ev.notes && <p className="text-[var(--text-secondary)] text-[10.5px] mt-1 truncate">{ev.notes}</p>}
                 </div>
               ))}
             </div>
+
+            {dayEvents.length === 0 && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="text-center text-[var(--text-muted)]/50">
+                  <CalendarClock size={40} className="mx-auto mb-2 opacity-45 text-[var(--accent)]" />
+                  <p className="text-sm font-semibold text-[var(--text-secondary)]">No blocks for {DAYS[activeDow]}</p>
+                  <p className="text-xs mt-1 text-[var(--text-muted)]">Click "Add Block" to schedule something</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Category legend + summary */}
+          <div className="w-full lg:w-56 flex-shrink-0 space-y-4">
+            <Card hoverable={false} className="bg-[var(--surface)] border border-[var(--border)] p-4 rounded-2xl">
+              <h3 className="text-[var(--text)] text-sm font-bold mb-3 font-heading">Categories</h3>
+              <div className="space-y-2.5">
+                {CATEGORIES.map(cat => {
+                  const Icon = cat.icon
+                  return (
+                    <div key={cat.label} className="flex items-center gap-2.5">
+                      <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: cat.color }} />
+                      <Icon size={14} style={{ color: cat.color }} />
+                      <span className="text-[var(--text-secondary)] text-xs font-semibold">{cat.label}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            </Card>
+
+            <Card hoverable={false} className="bg-[var(--surface)] border border-[var(--border)] p-4 rounded-2xl">
+              <h3 className="text-[var(--text)] text-sm font-bold mb-3 font-heading">{DAYS[activeDow]}</h3>
+              <p className="text-3xl font-black text-[var(--accent)] font-heading">{dayEvents.length}</p>
+              <p className="text-[var(--text-secondary)] text-xs font-medium">blocks scheduled</p>
+              <div className="mt-4 pt-3 border-t border-[var(--border)] space-y-1.5">
+                {CATEGORIES.filter(c => dayEvents.some(e => e.category === c.label)).map(c => (
+                  <div key={c.label} className="flex justify-between text-xs font-semibold">
+                    <span style={{ color: c.color }}>{c.label}</span>
+                    <span className="text-[var(--text-secondary)] font-mono">{dayEvents.filter(e => e.category === c.label).length}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
           </div>
         </div>
-      </div>
 
-      <SchedulerWidget onEventAdded={load} activeDow={activeDow} />
+        <SchedulerWidget onEventAdded={load} activeDow={activeDow} />
 
-      {/* Add/Edit Modal */}
-      {modal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1100] flex items-center justify-center p-4">
-          <div className="bg-[var(--surface)] border border-border rounded-2xl w-full max-w-md p-6 shadow-2xl backdrop-blur-2xl">
-            <div className="flex justify-between items-center mb-5">
-              <h2 className="text-foreground font-semibold text-lg">
-                {modal.editing_id ? 'Edit Block' : 'Add Block'}
-              </h2>
-              <button onClick={() => setModal(null)} className="text-foreground-muted hover:text-foreground cursor-pointer bg-transparent border-0">
+        {/* Add/Edit Modal */}
+        {modal && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1100] flex items-center justify-center p-4">
+            <div className="glass-l2 w-full max-w-md p-6 relative">
+              <button onClick={() => setModal(null)} className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors border-none bg-transparent cursor-pointer">
                 <X size={20} />
               </button>
-            </div>
+              <h2 className="text-[var(--text)] font-heading font-bold text-lg mb-4">
+                {modal.editing_id ? 'Edit Block' : 'Add Block'}
+              </h2>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-foreground-muted text-xs block mb-1 font-semibold">Title *</label>
-                <input value={modal.title}
-                  onChange={e => setModal(m => ({ ...m, title: e.target.value }))}
-                  placeholder="e.g. DSA Practice"
-                  className="input w-full" />
-              </div>
-
-              <div>
-                <label className="text-foreground-muted text-xs block mb-1 font-semibold">Category</label>
-                <div className="flex flex-wrap gap-2">
-                  {CATEGORIES.map(c => (
-                    <button key={c.label} onClick={() => setModal(m => ({ ...m, category: c.label }))}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors border cursor-pointer
-                        ${modal.category === c.label 
-                          ? 'text-white border-transparent' 
-                          : 'bg-transparent text-foreground-muted border-border hover:border-border-strong hover:text-foreground'}`}
-                      style={modal.category === c.label ? { backgroundColor: c.color } : {}}>
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-foreground-muted text-xs block mb-1 font-semibold">Day</label>
-                <select value={modal.day_of_week}
-                  onChange={e => setModal(m => ({ ...m, day_of_week: Number(e.target.value) }))}
-                  className="input w-full cursor-pointer">
-                  {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-4">
                 <div>
-                  <label className="text-foreground-muted text-xs block mb-1 font-semibold">Start</label>
-                  <input type="time" value={modal.start_time}
-                    onChange={e => setModal(m => ({ ...m, start_time: e.target.value }))}
-                    className="input w-full cursor-pointer" />
+                  <label className="text-[var(--text-secondary)] text-xs block mb-1 font-semibold">Title *</label>
+                  <Input value={modal.title}
+                    onChange={e => setModal(m => ({ ...m, title: e.target.value }))}
+                    placeholder="e.g. DSA Practice"
+                    className="w-full" />
                 </div>
+
                 <div>
-                  <label className="text-foreground-muted text-xs block mb-1 font-semibold">End</label>
-                  <input type="time" value={modal.end_time}
-                    onChange={e => setModal(m => ({ ...m, end_time: e.target.value }))}
-                    className="input w-full cursor-pointer" />
+                  <label className="text-[var(--text-secondary)] text-xs block mb-1.5 font-semibold">Category</label>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORIES.map(c => (
+                      <button key={c.label} onClick={() => setModal(m => ({ ...m, category: c.label }))}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors border cursor-pointer
+                          ${modal.category === c.label 
+                            ? 'text-white border-transparent' 
+                            : 'bg-transparent text-[var(--text-secondary)] border-[var(--border)] hover:border-[var(--text-muted)] hover:text-[var(--text)]'}`}
+                        style={modal.category === c.label ? { backgroundColor: c.color } : {}}>
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[var(--text-secondary)] text-xs block mb-1 font-semibold">Day</label>
+                  <select value={modal.day_of_week}
+                    onChange={e => setModal(m => ({ ...m, day_of_week: Number(e.target.value) }))}
+                    className="input w-full cursor-pointer bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl py-2 px-3 focus:outline-none focus:border-[var(--accent)]">
+                    {DAYS.map((d, i) => <option key={d} value={i} className="bg-[var(--bg-2)] text-[var(--text)]">{d}</option>)}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[var(--text-secondary)] text-xs block mb-1 font-semibold">Start</label>
+                    <Input type="time" value={modal.start_time}
+                      onChange={e => setModal(m => ({ ...m, start_time: e.target.value }))}
+                      className="w-full cursor-pointer" />
+                  </div>
+                  <div>
+                    <label className="text-[var(--text-secondary)] text-xs block mb-1 font-semibold">End</label>
+                    <Input type="time" value={modal.end_time}
+                      onChange={e => setModal(m => ({ ...m, end_time: e.target.value }))}
+                      className="w-full cursor-pointer" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[var(--text-secondary)] text-xs block mb-1 font-semibold">Notes (optional)</label>
+                  <Input value={modal.notes}
+                    onChange={e => setModal(m => ({ ...m, notes: e.target.value }))}
+                    placeholder="Any extra details…"
+                    className="w-full" />
                 </div>
               </div>
 
-              <div>
-                <label className="text-foreground-muted text-xs block mb-1 font-semibold">Notes (optional)</label>
-                <input value={modal.notes}
-                  onChange={e => setModal(m => ({ ...m, notes: e.target.value }))}
-                  placeholder="Any extra details…"
-                  className="input w-full" />
+              <div className="flex gap-3 mt-6">
+                <Button onClick={() => setModal(null)}
+                  variant="secondary"
+                  className="flex-1 py-2">
+                  Cancel
+                </Button>
+                <button onClick={saveEvent} disabled={saving || !modal.title.trim()}
+                  className="flex-1 text-white py-2 rounded-xl text-sm font-semibold transition-all hover:brightness-115 active:scale-[0.98] cursor-pointer disabled:opacity-50 border-none"
+                  style={saving ? {} : { backgroundColor: catColor(modal.category) }}>
+                  {saving ? 'Saving…' : modal.editing_id ? 'Update' : 'Add Block'}
+                </button>
               </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button onClick={() => setModal(null)}
-                className="flex-1 btn btn-secondary py-2">
-                Cancel
-              </button>
-              <button onClick={saveEvent} disabled={saving || !modal.title.trim()}
-                className="flex-1 text-white py-2 rounded-xl text-sm font-semibold transition-all hover:brightness-105 active:scale-95 cursor-pointer disabled:opacity-50 border-none"
-                style={saving ? {} : { backgroundColor: catColor(modal.category) }}>
-                {saving ? 'Saving…' : modal.editing_id ? 'Update' : 'Add Block'}
-              </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </PageTransition>
   )
 }

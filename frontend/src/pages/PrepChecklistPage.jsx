@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { api } from '../utils/api'
 import { Check, ClipboardList, ChevronDown, ChevronRight, Plus, X } from 'lucide-react'
+import { Card, Button, Input, PageTransition } from '../components/shared'
 
 const DEFAULT_ITEMS = [
   { category: 'Data Structures', items: ['Arrays & Strings','Linked Lists','Stacks & Queues','Trees & Graphs','Heaps / Priority Queues','Hash Tables','Tries'] },
@@ -54,88 +55,168 @@ export default function PrepChecklistPage() {
   const totalDone = items.filter(i => i.done).length
 
   return (
-    <div style={{ maxWidth: 900, paddingBottom: 120 }}>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
-        <div>
-          <h1 style={{ fontSize:'1.5rem', fontWeight:800, color:'var(--text)', letterSpacing:'-0.03em' }}>📋 Interview Prep Checklist</h1>
-          <p style={{ color:'var(--text-muted)', fontSize:'0.875rem', marginTop:4 }}>
-            {totalDone}/{items.length} topics covered
-            {allDone && ' · 🎉 Interview ready!'}
-          </p>
-        </div>
-        <button onClick={() => setShowAdd(true)} style={{ display:'flex', alignItems:'center', gap:6, padding:'9px 16px', borderRadius:10, background:'linear-gradient(135deg, #7c3aed, #a855f7)', color:'#fff', border:'none', cursor:'pointer', fontWeight:600, fontSize:'0.85rem', boxShadow:'0 4px 16px rgba(124,58,237,0.4)' }}>
-          <Plus size={16} /> Add Topic
-        </button>
-      </div>
-
-      {/* Overall progress bar */}
-      <div style={{ marginBottom:24, padding:'16px 20px', borderRadius:14, background:'rgba(139,92,246,0.06)', border:'1px solid rgba(139,92,246,0.15)' }}>
-        <div style={{ display:'flex', justifyContent:'space-between', marginBottom:8 }}>
-          <span style={{ fontSize:'0.8rem', fontWeight:600, color:'var(--text)' }}>Overall Progress</span>
-          <span style={{ fontSize:'0.8rem', fontWeight:700, color:'#8b5cf6' }}>{items.length > 0 ? Math.round((totalDone/items.length)*100) : 0}%</span>
-        </div>
-        <div style={{ height:10, borderRadius:99, background:'rgba(139,92,246,0.12)', overflow:'hidden' }}>
-          <div style={{ height:'100%', width:`${items.length > 0 ? (totalDone/items.length)*100 : 0}%`, background:'linear-gradient(90deg, #7c3aed, #a855f7)', borderRadius:99, transition:'width 0.8s ease', boxShadow:'0 0 12px rgba(124,58,237,0.5)' }} />
-        </div>
-      </div>
-
-      {/* Add modal */}
-      {showAdd && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.6)', backdropFilter:'blur(8px)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1100 }}>
-          <div style={{ background:'var(--bg-2)', border:'1px solid rgba(139,92,246,0.3)', borderRadius:20, padding:28, width:'100%', maxWidth:420 }}>
-            <div style={{ display:'flex', justifyContent:'space-between', marginBottom:20 }}>
-              <h3 style={{ fontWeight:700, color:'var(--text)' }}>Add Topic</h3>
-              <button onClick={() => setShowAdd(false)} style={{ background:'none', border:'none', cursor:'pointer', color:'var(--text-muted)' }}><X size={18} /></button>
-            </div>
-            <form onSubmit={add} style={{ display:'flex', flexDirection:'column', gap:14 }}>
-              <input value={newItem.category} onChange={e => setNewItem({...newItem, category:e.target.value})} placeholder="Category" required
-                list="cats" style={{ padding:'10px 14px', borderRadius:10, border:'1px solid rgba(139,92,246,0.25)', background:'rgba(139,92,246,0.08)', color:'var(--text)', fontSize:'0.9rem', outline:'none' }} />
-              <datalist id="cats">{categories.map(c => <option key={c} value={c} />)}</datalist>
-              <input value={newItem.text} onChange={e => setNewItem({...newItem, text:e.target.value})} placeholder="Topic / item..." required
-                style={{ padding:'10px 14px', borderRadius:10, border:'1px solid rgba(139,92,246,0.25)', background:'rgba(139,92,246,0.08)', color:'var(--text)', fontSize:'0.9rem', outline:'none' }} />
-              <button type="submit" style={{ padding:'11px', borderRadius:10, background:'linear-gradient(135deg, #7c3aed, #a855f7)', color:'#fff', border:'none', cursor:'pointer', fontWeight:700 }}>Add</button>
-            </form>
+    <PageTransition>
+      <div className="max-w-4xl pb-32">
+        {/* Header */}
+        <div className="flex justify-between items-start mb-6">
+          <div>
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
+              <ClipboardList size={26} className="text-[var(--accent)]" /> Interview Prep Checklist
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
+              {totalDone}/{items.length} topics covered
+              {allDone && ' · 🎉 Interview ready!'}
+            </p>
           </div>
+          <Button onClick={() => setShowAdd(true)} variant="primary" className="flex items-center gap-1.5 py-2">
+            <Plus size={16} /> Add Topic
+          </Button>
         </div>
-      )}
 
-      {/* Categories */}
-      <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
-        {categories.map(cat => {
-          const catItems = items.filter(i => i.category === cat)
-          const done = doneCount(cat), total = totalCount(cat)
-          const pct = total > 0 ? (done/total)*100 : 0
-          const isOpen = !collapsed[cat]
-          const catColor = pct === 100 ? '#06d6a0' : pct > 50 ? '#8b5cf6' : '#f59e0b'
-          return (
-            <div key={cat} style={{ borderRadius:14, background:'rgba(139,92,246,0.04)', border:'1px solid rgba(139,92,246,0.12)', overflow:'hidden' }}>
-              <button onClick={() => toggleCollapse(cat)} style={{ width:'100%', padding:'14px 16px', background:'none', border:'none', cursor:'pointer', display:'flex', alignItems:'center', gap:12 }}>
-                {isOpen ? <ChevronDown size={16} style={{ color:'var(--text-muted)', flexShrink:0 }} /> : <ChevronRight size={16} style={{ color:'var(--text-muted)', flexShrink:0 }} />}
-                <span style={{ fontWeight:700, fontSize:'0.9rem', color:'var(--text)', flex:1, textAlign:'left' }}>{cat}</span>
-                <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-                  <div style={{ width:80, height:5, borderRadius:99, background:'rgba(139,92,246,0.1)', overflow:'hidden' }}>
-                    <div style={{ height:'100%', width:`${pct}%`, background:catColor, borderRadius:99 }} />
-                  </div>
-                  <span style={{ fontSize:'0.75rem', fontWeight:700, color:catColor }}>{done}/{total}</span>
-                </div>
+        {/* Overall progress bar */}
+        <Card hoverable={false} className="mb-6 p-4 border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">Overall Progress</span>
+            <span className="text-sm font-bold text-[var(--accent)]">
+              {items.length > 0 ? Math.round((totalDone / items.length) * 100) : 0}%
+            </span>
+          </div>
+          <div className="h-2.5 rounded-full bg-[var(--bg-2)] overflow-hidden border border-[var(--border)]/10">
+            <div
+              className="h-full bg-gradient-to-r from-[var(--accent)] to-[#a78bfa] rounded-full transition-all duration-500 ease-out"
+              style={{ width: `${items.length > 0 ? (totalDone / items.length) * 100 : 0}%` }}
+            />
+          </div>
+        </Card>
+
+        {/* Add modal */}
+        {showAdd && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-[1100]">
+            <div className="glass-l2 w-full max-w-md p-6 relative">
+              <button
+                onClick={() => setShowAdd(false)}
+                className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors border-none bg-transparent cursor-pointer"
+              >
+                <X size={20} />
               </button>
-              {isOpen && (
-                <div style={{ padding:'0 16px 14px', display:'flex', flexDirection:'column', gap:6 }}>
-                  {catItems.map(item => (
-                    <div key={item.id} style={{ display:'flex', alignItems:'center', gap:10, padding:'8px 10px', borderRadius:9, background: item.done ? 'rgba(6,214,160,0.06)' : 'rgba(139,92,246,0.04)', border: item.done ? '1px solid rgba(6,214,160,0.2)' : '1px solid rgba(139,92,246,0.08)' }}>
-                      <button onClick={() => toggle(item.id, item.done)} style={{ width:22, height:22, borderRadius:6, border: item.done ? 'none' : '1.5px solid rgba(139,92,246,0.4)', background: item.done ? '#06d6a0' : 'transparent', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0, transition:'all 0.2s', boxShadow: item.done ? '0 0 8px rgba(6,214,160,0.5)' : 'none' }}>
-                        {item.done && <Check size={12} color="#fff" />}
-                      </button>
-                      <span style={{ flex:1, fontSize:'0.85rem', color: item.done ? 'var(--text-muted)' : 'var(--text)', textDecoration: item.done ? 'line-through' : 'none' }}>{item.text}</span>
-                      <button onClick={() => del(item.id)} style={{ background:'none', border:'none', cursor:'pointer', color:'var(--text-muted)', opacity:0.4, padding:4 }}><X size={12} /></button>
-                    </div>
-                  ))}
+              <h3 className="font-heading text-lg font-bold text-[var(--text)] mb-4">Add Topic</h3>
+              <form onSubmit={add} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Category</label>
+                  <Input
+                    value={newItem.category}
+                    onChange={e => setNewItem({ ...newItem, category: e.target.value })}
+                    placeholder="e.g. Data Structures"
+                    required
+                    list="cats"
+                    className="w-full"
+                  />
+                  <datalist id="cats">
+                    {categories.map(c => <option key={c} value={c} />)}
+                  </datalist>
                 </div>
-              )}
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">Topic Text</label>
+                  <Input
+                    value={newItem.text}
+                    onChange={e => setNewItem({ ...newItem, text: e.target.value })}
+                    placeholder="e.g. Segment Trees"
+                    required
+                    className="w-full"
+                  />
+                </div>
+                <Button type="submit" variant="primary" className="w-full py-2">
+                  Add Topic
+                </Button>
+              </form>
             </div>
-          )
-        })}
+          </div>
+        )}
+
+        {/* Categories */}
+        <div className="space-y-4">
+          {categories.map(cat => {
+            const catItems = items.filter(i => i.category === cat)
+            const done = doneCount(cat), total = totalCount(cat)
+            const pct = total > 0 ? (done / total) * 100 : 0
+            const isOpen = !collapsed[cat]
+            const catColor = pct === 100 ? '#10b981' : pct > 50 ? 'var(--accent)' : '#f59e0b'
+            
+            return (
+              <Card
+                key={cat}
+                hoverable={false}
+                moduleHue="var(--accent)"
+                className="overflow-hidden border border-[var(--border)] bg-[var(--surface)] p-0"
+              >
+                <button
+                  onClick={() => toggleCollapse(cat)}
+                  className="w-full flex items-center justify-between p-4 bg-transparent border-0 text-left cursor-pointer hover:bg-[var(--glass-hover)] transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    {isOpen ? (
+                      <ChevronDown size={18} className="text-[var(--text-muted)]" />
+                    ) : (
+                      <ChevronRight size={18} className="text-[var(--text-muted)]" />
+                    )}
+                    <span className="font-heading text-sm font-bold text-[var(--text)]">{cat}</span>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="w-24 h-1.5 rounded-full bg-[var(--border)] overflow-hidden hidden sm:block">
+                      <div className="h-full rounded-full transition-all duration-300" style={{ width: `${pct}%`, backgroundColor: catColor }} />
+                    </div>
+                    <span className="text-xs font-bold font-mono" style={{ color: catColor }}>
+                      {done}/{total}
+                    </span>
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="px-4 pb-4 space-y-2">
+                    {catItems.map(item => (
+                      <div
+                        key={item.id}
+                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all duration-200 ${
+                          item.done
+                            ? 'bg-emerald-500/5 border-emerald-500/15'
+                            : 'bg-[var(--glass)] border-[var(--border)]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            onClick={() => toggle(item.id, item.done)}
+                            className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-all duration-200 border-none ${
+                              item.done
+                                ? 'bg-emerald-500 text-black shadow-[0_0_8px_rgba(16,185,129,0.3)]'
+                                : 'bg-transparent border border-[var(--border)] hover:border-[var(--text-muted)]'
+                            }`}
+                          >
+                            {item.done && <Check size={13} strokeWidth={3} className="text-black" />}
+                          </button>
+                          <span
+                            className={`text-sm truncate transition-all ${
+                              item.done ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text)]'
+                            }`}
+                          >
+                            {item.text}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => del(item.id)}
+                          className="text-[var(--text-muted)] hover:text-red-400 p-1 border-none bg-transparent cursor-pointer transition-colors"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )
+          })}
+        </div>
       </div>
-    </div>
+    </PageTransition>
   )
 }
+

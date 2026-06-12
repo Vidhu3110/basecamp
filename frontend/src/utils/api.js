@@ -24,12 +24,11 @@ export function invalidateCache(...prefixes) {
 function getToken() { return localStorage.getItem('dashboard_token') }
 
 function isOfflineError(err) {
-  return !navigator.onLine || 
-         err instanceof TypeError || 
-         err.name === 'TypeError' || 
-         err.message?.includes('Failed to fetch') || 
-         err.message?.includes('network') ||
-         err.message?.includes('NetworkError')
+  if (!navigator.onLine) return true
+  const msg = err?.message || ''
+  return msg.includes('Failed to fetch') ||
+         msg.includes('NetworkError') ||
+         msg.includes('fetch') && err instanceof TypeError
 }
 
 function getOfflineQueue() {
@@ -274,9 +273,9 @@ async function request(path, options = {}) {
         ...(options.headers || {}),
       },
     })
-    
-    // Success: check if we have queued tasks to sync
+    // Only signal "back online" when we actually had queued offline work
     if (getOfflineQueue().length > 0) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('basecamp-online'))
       setTimeout(syncQueue, 100)
     }
     
@@ -287,6 +286,9 @@ async function request(path, options = {}) {
     if (res.status === 204) return null
     return res.json()
   } catch (err) {
+    if (isOfflineError(err)) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('basecamp-offline'))
+    }
     if (method === 'GET') {
       const cached = await getCachedData(path)
       if (cached !== null) return cached
@@ -535,6 +537,24 @@ export const api = {
   logSleep:           (data)     => mutate('/sleep',            { method: 'POST',   body: JSON.stringify(data) }, '/sleep'),
   updateSleep:        (id, data) => mutate(`/sleep/${id}`,      { method: 'PUT',    body: JSON.stringify(data) }, '/sleep'),
   deleteSleep:        (id)       => mutate(`/sleep/${id}`,      { method: 'DELETE' }, '/sleep'),
+
+  // NL Quick Entry
+  quickEntry: (text) => request('/ai/quick-entry', { method: 'POST', body: JSON.stringify({ text }) }),
+  undoAction: ({ method, path }) => mutate(path.replace(/^\/api/, ''), { method }, '/todos', '/habits', '/notes', '/timetable', '/revision'),
+
+  // Revision Queue + spaced repetition
+  getRevisionQueue:       ()     => request('/revision'),
+  addRevisionItem:        (data) => mutate('/revision', { method: 'POST', body: JSON.stringify(data) }, '/revision'),
+  deleteRevisionItem:     (id)   => mutate(`/revision/${id}`, { method: 'DELETE' }, '/revision'),
+  getRevisionSuggestions: ()     => request('/revision/suggestions'),
+
+  // AI LeetCode Coach
+  reviewLeetcode: (problem_id, code) => request('/leetcode/review', { method: 'POST', body: JSON.stringify({ problem_id, code }) }),
+
+  // Mock Interviewer
+  getInterviewQuestion: ()     => request('/interview/question'),
+  evaluateInterview:    (data) => request('/interview/evaluate', { method: 'POST', body: JSON.stringify(data) }),
+  getInterviewSessions: ()     => request('/interview/sessions'),
 
   // Code Editor (raw — return Response so caller can handle status)
   get:    (path)       => rawRequest(path, { method: 'GET' }),

@@ -356,7 +356,7 @@ Fixed Commitments (meetings/calls at specific times): ${commitments || 'None'}`
   const selectedModelInfo = MODELS.find(m => m.id === selectedModel)
 
   return (
-    <div className="card w-full mt-8 p-6 md:p-8 rounded-3xl border border-border shadow-[var(--glass-shadow-lg)] backdrop-blur-3xl transition-all">
+    <div className="card w-full mt-8 p-6 md:p-8 rounded-3xl border border-[var(--border)] shadow-[var(--glass-shadow-lg)] transition-all">
       {/* Widget Header */}
       <div className="flex items-center gap-3 border-b border-border/40 pb-5 mb-6">
         <div className="h-10 w-10 rounded-2xl flex items-center justify-center bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 text-white shadow-lg shadow-purple-500/20">
@@ -653,7 +653,7 @@ Fixed Commitments (meetings/calls at specific times): ${commitments || 'None'}`
                         <button 
                           type="button" 
                           onClick={() => { setEditingIndex(null); setEditForm(null); }}
-                          className="px-3.5 py-1.5 bg-zinc-800 text-zinc-300 hover:bg-zinc-700 text-[11px] font-semibold rounded-lg cursor-pointer transition-colors"
+                          className="px-3.5 py-1.5 bg-[var(--glass)] text-foreground border border-[var(--border)] hover:bg-[var(--glass-hover)] text-[11px] font-semibold rounded-lg cursor-pointer transition-colors"
                         >
                           Cancel
                         </button>
@@ -686,14 +686,14 @@ Fixed Commitments (meetings/calls at specific times): ${commitments || 'None'}`
                           <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity duration-200 ml-1">
                             <button
                               onClick={() => startEdit(index)}
-                              className="p-1 text-foreground-muted hover:text-white rounded bg-zinc-800 border border-zinc-700 cursor-pointer"
+                              className="p-1 text-foreground-muted hover:text-foreground rounded bg-[var(--glass)] border border-[var(--border)] cursor-pointer"
                               title="Edit Block"
                             >
                               <Edit3 size={11} />
                             </button>
                             <button
                               onClick={() => handleDeleteItem(index)}
-                              className="p-1 text-foreground-muted hover:text-red-400 rounded bg-zinc-800 border border-zinc-700 cursor-pointer"
+                              className="p-1 text-foreground-muted hover:text-red-450 rounded bg-[var(--glass)] border border-[var(--border)] cursor-pointer"
                               title="Delete Block"
                             >
                               <Trash2 size={11} />

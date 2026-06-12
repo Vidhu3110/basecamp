@@ -8,6 +8,11 @@ import {
   FileText, Copy, Clock, ChevronDown, Send, Award, Video, XCircle,
   ChevronRight, Briefcase, Trash2
 } from 'lucide-react'
+import Card from '../components/shared/Card'
+import Button from '../components/shared/Button'
+import Input from '../components/shared/Input'
+import Badge from '../components/shared/Badge'
+import PageTransition from '../components/shared/PageTransition'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const INTERVIEW_KEYWORDS = ['interview','offer','recruitment','hiring','position','opportunity','assessment','coding','technical','round','shortlist','schedule','HR','recruiter']
@@ -22,18 +27,18 @@ function avatarColor(name = '') {
 }
 
 const TYPE_CFG = {
-  'interview-invite': { label:'Interview', color:'#007AFF', bg:'rgba(0,122,255,0.12)' },
-  'offer-letter':     { label:'Offer',     color:'#34C759', bg:'rgba(52,199,89,0.12)' },
-  'rejection':        { label:'Rejection', color:'#FF3B30', bg:'rgba(255,59,48,0.12)' },
-  'assessment':       { label:'Assessment',color:'#FF9500', bg:'rgba(255,149,0,0.12)' },
+  'interview-invite': { label:'Interview', color:'#7C6CFF', bg:'rgba(124,108,255,0.12)' },
+  'offer-letter':     { label:'Offer',     color:'#10B981', bg:'rgba(16,185,129,0.12)' },
+  'rejection':        { label:'Rejection', color:'#EF4444', bg:'rgba(239,68,68,0.12)' },
+  'assessment':       { label:'Assessment',color:'#F59E0B', bg:'rgba(245,158,11,0.12)' },
   'follow-up':        { label:'Follow-up', color:'#AF52DE', bg:'rgba(175,82,222,0.12)' },
   'scheduling':       { label:'Scheduling',color:'#00C7BE', bg:'rgba(0,199,190,0.12)' },
   'general':          { label:'General',   color:'var(--text-muted)', bg:'var(--glass)' },
 }
 const URGENCY_CFG = {
-  high:   { color:'#FF3B30', label:'Urgent' },
-  medium: { color:'#FF9500', label:'Normal' },
-  low:    { color:'#34C759', label:'Low'    },
+  high:   { color:'#EF4444', label:'Urgent' },
+  medium: { color:'#F59E0B', label:'Normal' },
+  low:    { color:'#10B981', label:'Low'    },
 }
 
 // ─── Pure helpers ─────────────────────────────────────────────────────────────
@@ -162,21 +167,17 @@ function SenderAvatar({ name, size = 34 }) {
 function TypeBadge({ type }) {
   const cfg = TYPE_CFG[type] || TYPE_CFG.general
   return (
-    <span style={{
-      fontSize:'0.65rem', fontWeight:600, letterSpacing:'0.03em',
-      padding:'2px 7px', borderRadius:20, background:cfg.bg, color:cfg.color,
-      border:`1px solid ${cfg.color}30`, whiteSpace:'nowrap',
-    }}>{cfg.label}</span>
+    <Badge color={cfg.color} style={{ backgroundColor: cfg.bg, borderColor: `${cfg.color}30` }}>
+      {cfg.label}
+    </Badge>
   )
 }
 
 function TypingDots() {
   return (
-    <span style={{display:'inline-flex',gap:3,alignItems:'center',padding:'2px 0'}}>
+    <span className="inline-flex gap-1 items-center py-0.5">
       {[0,1,2].map(i=>(
-        <span key={i} className="typing-dot" style={{
-          display:'inline-block',width:5,height:5,borderRadius:'50%',background:'var(--text-muted)'
-        }}/>
+        <span key={i} className="typing-dot inline-block w-1.5 h-1.5 rounded-full bg-foreground-muted"/>
       ))}
     </span>
   )
@@ -351,7 +352,7 @@ export default function GmailPage() {
     e.preventDefault()
   }
 
-  // ── GIS OAuth ────────────────────────────────────────────────────────────────
+  // ─── GIS OAuth ────────────────────────────────────────────────────────────────
   const loadGIS = () => new Promise((resolve, reject) => {
     if (window.google?.accounts?.oauth2) return resolve()
     const s = document.createElement('script')
@@ -614,549 +615,551 @@ DEADLINE: [specific date/time if mentioned, or "None mentioned"]`,
 
   // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div className={`fade-in`} style={{display:'flex',flexDirection:'column',height:'calc(100vh - 120px)',overflow:'hidden'}}>
+    <PageTransition pageKey="gmail">
+      <div className="flex flex-col h-[calc(100vh-120px)] overflow-hidden">
+        
+        {/* ── Top bar ────────────────────────────────────────────────────────── */}
+        <div className="flex-shrink-0 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="font-heading font-bold text-2xl text-foreground flex items-center gap-2">
+                Interview Tracker {isCatTheme ? '🐈‍⬛' : '✉️'}
+              </h2>
+              <p className="text-xs text-foreground-muted flex items-center gap-1.5 mt-1 font-sans">
+                <Clock size={12} />
+                {lastSyncLabel}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {signedIn ? (
+                <Button variant="ghost" onClick={signOut} className="flex items-center gap-1.5 text-xs py-1.5 px-3">
+                  <LogOut size={14} /> Sign out
+                </Button>
+              ) : (
+                <Button variant="ghost" onClick={forceSignIn} disabled={!clientId} className="flex items-center gap-1.5 text-xs py-1.5 px-3">
+                  <LogIn size={14} /> Sign In
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => setShowSetup(true)} className="py-1.5 px-3">
+                <Settings size={14} />
+              </Button>
+              <Button variant="primary" onClick={syncGmail} disabled={syncLoading} className="flex items-center gap-1.5 text-xs py-1.5 px-3">
+                <RefreshCw size={14} className={syncLoading ? 'animate-spin' : ''} />
+                {syncLoading ? 'Syncing…' : 'Sync'}
+              </Button>
+            </div>
+          </div>
 
-      {/* ── Top bar ────────────────────────────────────────────────────────── */}
-      <div style={{flexShrink:0, padding:'0 0 12px'}}>
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h2 style={{margin:0,fontFamily:'Syne,sans-serif',fontWeight:700,fontSize:'1.2rem',color:'var(--text)', display:'flex', alignItems:'center', gap:6}}>
-              Interview Tracker {isCatTheme ? '🐈‍⬛' : '✉️'}
-            </h2>
-            <p style={{margin:0,fontSize:'0.75rem',color:'var(--text-muted)',display:'flex',alignItems:'center',gap:6,marginTop:2}}>
-              <Clock size={12}/>
-              {lastSyncLabel}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {signedIn
-              ? <button className="btn btn-ghost" onClick={signOut}><LogOut size={15}/> Sign out</button>
-              : <button className="btn btn-ghost" onClick={forceSignIn} disabled={!clientId}><LogIn size={15}/> Sign In</button>
-            }
-            <button className="btn btn-ghost" onClick={()=>setShowSetup(true)}><Settings size={15}/></button>
-            <button className="btn btn-primary" onClick={syncGmail} disabled={syncLoading}>
-              <RefreshCw size={15} className={syncLoading?'animate-spin':''}/>
-              {syncLoading?'Syncing…':'Sync'}
-            </button>
-          </div>
+          {/* Status banner */}
+          {status && (
+            <div className={`flex items-center gap-2 p-3.5 rounded-xl mb-4 text-xs font-medium border ${
+              status.startsWith('✓') 
+                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                : status.startsWith('Error') 
+                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
+                  : 'bg-accent/10 text-accent border-accent/20'
+            }`}>
+              {status.startsWith('✓') ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+              <span className="flex-1">{status}</span>
+              <button onClick={() => setStatus('')} className="text-foreground-muted hover:text-foreground transition-colors bg-transparent border-none p-0 cursor-pointer">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {/* Search + tabs */}
+          {clientId && (
+            <>
+              <div className="relative mb-3">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+                <Input
+                  className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted"
+                  placeholder="Search company, subject, sender…"
+                  value={searchQ}
+                  onChange={e => setSearchQ(e.target.value)}
+                />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-2 mb-4 scrollbar-hide">
+                {TABS.map(tab => {
+                  const isActive = activeTab === tab.id
+                  return (
+                    <Button
+                      key={tab.id}
+                      variant={isActive ? 'primary' : 'glass'}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`text-xs py-1 px-3 flex items-center gap-1.5 rounded-full ${
+                        isActive ? 'text-background' : 'text-foreground-secondary hover:text-foreground'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.count > 0 && (
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-white/10 text-foreground-muted'
+                        }`}>
+                          {tab.count}
+                        </span>
+                      )}
+                    </Button>
+                  )
+                })}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Status banner */}
-        {status && (
-          <div className="flex items-center gap-2 p-3 rounded-xl mb-3 text-sm" style={{
-            background: status.startsWith('✓')?'rgba(16,185,129,0.1)':status.startsWith('Error')?'rgba(239,68,68,0.1)':'rgba(14,165,233,0.08)',
-            color: status.startsWith('✓')?'#10b981':status.startsWith('Error')?'#ef4444':'var(--accent)',
-            border:`1px solid ${status.startsWith('✓')?'rgba(16,185,129,0.2)':status.startsWith('Error')?'rgba(239,68,68,0.2)':'rgba(14,165,233,0.15)'}`,
-          }}>
-            {status.startsWith('✓')?<CheckCircle size={14}/>:<AlertCircle size={14}/>}
-            <span style={{flex:1}}>{status}</span>
-            <button onClick={()=>setStatus('')} style={{background:'none',border:'none',cursor:'pointer',color:'inherit',padding:0}}>
-              <X size={13}/>
-            </button>
+        {/* ── No client ID ────────────────────────────────────────────────────── */}
+        {!clientId && (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3">
+            <Mail size={40} className="text-foreground-muted" />
+            <p className="font-semibold text-foreground">Gmail not connected</p>
+            <p className="text-xs text-foreground-muted text-center max-w-xs leading-relaxed">Add your OAuth 2.0 Client ID to get started</p>
+            <Button variant="primary" onClick={() => setShowSetup(true)} className="mt-2 flex items-center gap-1.5 text-xs py-2 px-4">
+              <Settings size={15} /> Connect Gmail
+            </Button>
           </div>
         )}
 
-        {/* Search + tabs */}
+        {/* ── Email list / Kanban Board + detail ─────────────────────────────────────────────── */}
         {clientId && (
-          <>
-            <div style={{position:'relative',marginBottom:10}}>
-              <Search size={14} style={{position:'absolute',left:11,top:'50%',transform:'translateY(-50%)',color:'var(--text-muted)',pointerEvents:'none'}}/>
-              <input
-                className="input"
-                style={{paddingLeft:32,fontSize:'0.85rem'}}
-                placeholder="Search company, subject, sender…"
-                value={searchQ}
-                onChange={e=>setSearchQ(e.target.value)}
-              />
+          <div className="flex-1 flex gap-4 overflow-hidden h-full">
+            {/* Pipeline Kanban Board View */}
+            {activeTab === 'pipeline' ? (
+              <div className="flex-1 flex gap-4 overflow-x-auto pb-4 scrollbar-hide h-full">
+                {Object.entries(pipelineData).map(([stage, cards]) => {
+                  const colors = {
+                    Applied: { border: '#64748b', text: 'var(--text-muted)', icon: Send },
+                    Assessment: { border: '#f59e0b', text: '#f59e0b', icon: Award },
+                    Interviewing: { border: '#3b82f6', text: '#3b82f6', icon: Video },
+                    Offer: { border: '#10b981', text: '#10b981', icon: CheckCircle },
+                    Rejected: { border: '#ef4444', text: '#ef4444', icon: XCircle }
+                  }
+                  const colCfg = colors[stage] || colors.Applied
+                  const StageIcon = colCfg.icon
+                  
+                  return (
+                    <div 
+                      key={stage}
+                      onDragOver={handleDragOver}
+                      onDrop={(e) => handleDrop(e, stage)}
+                      className="flex-1 min-w-[240px] max-w-[280px] flex flex-col gap-3 rounded-2xl p-3 h-full border border-[var(--border)] bg-[var(--glass)]"
+                    >
+                      {/* Column Header */}
+                      <div className="flex items-center justify-between pb-1 flex-shrink-0 select-none">
+                        <div className="font-heading text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                          <StageIcon size={13} style={{ color: colCfg.border }} />
+                          <span>{stage}</span>
+                        </div>
+                        <Badge color={colCfg.border} className="font-mono text-[10px]">
+                          {cards.length}
+                        </Badge>
+                      </div>
+
+                      {/* Cards Feed */}
+                      <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 scrollbar-hide">
+                        {cards.length === 0 ? (
+                          <div className="text-center py-12 text-[10px] text-foreground-muted italic select-none">
+                            No jobs here {isCatTheme ? '🐈‍⬛' : ''}
+                          </div>
+                        ) : (
+                          cards.map(card => {
+                            const isSelected = selectedCompany === card.company
+                            const sentimentColor = card.email.sentiment === 'positive' ? '#34C759' : 
+                                                   card.email.sentiment === 'rejection' ? '#FF3B30' : 'var(--text-muted)'
+                            return (
+                              <Card
+                                key={card.company}
+                                draggable
+                                onDragStart={(e) => handleDragStart(e, card.company)}
+                                onClick={() => selectEmail(card.email)}
+                                moduleHue={sentimentColor}
+                                className={`p-3 rounded-xl cursor-grab transition-all border flex flex-col gap-1.5 ${
+                                  isSelected ? 'border-[var(--accent)] bg-[var(--accent-glow)]' : 'border-[var(--glass-border-subtle)]'
+                                }`}
+                                style={{
+                                  boxShadow: isSelected ? 'var(--glass-shadow-lg)' : 'none',
+                                }}
+                              >
+                                {/* Company Header */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-bold text-foreground flex items-center gap-1.5 select-none font-heading">
+                                    {isCatTheme ? '🐾' : '💼'} {card.company}
+                                  </span>
+                                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: sentimentColor }} />
+                                </div>
+
+                                {/* Latest subject */}
+                                <p className="text-[10.5px] leading-relaxed text-foreground-secondary line-clamp-2 font-sans">
+                                  {card.email.subject}
+                                </p>
+
+                                {/* Card Footer */}
+                                <div className="flex items-center justify-between text-[9.5px] text-foreground-muted mt-1 font-mono">
+                                  <span className="flex items-center gap-1">
+                                    <Clock size={9} />
+                                    {relativeTime(card.email.date)}
+                                  </span>
+                                  <span className="opacity-60">
+                                    {card.allEmails.length > 1 ? `${card.allEmails.length} mails` : '1 mail'}
+                                  </span>
+                                </div>
+                              </Card>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              /* Email standard list view */
+              <div className="flex-1 overflow-y-auto flex flex-col gap-2 pr-1 scrollbar-hide">
+                {filteredEmails.length === 0 && (
+                  <div className="text-center py-16 text-foreground-muted">
+                    <span className="text-4xl mb-3 block">{isCatTheme ? '🐈‍⬛' : '📬'}</span>
+                    <p className="font-semibold text-foreground">
+                      {isCatTheme ? 'Meow! No job emails found.' : (emails.length === 0 ? 'No emails synced yet' : 'No emails match')}
+                    </p>
+                    {isCatTheme && <p className="text-xs text-foreground-muted mt-1 opacity-70">A black cat crossed your path — expect good news! 🐾</p>}
+                    {emails.length === 0 && (
+                      <Button variant="primary" className="mt-4 flex items-center gap-1.5 mx-auto text-xs" onClick={signedIn ? syncGmail : forceSignIn}>
+                        {signedIn ? <><RefreshCw size={14} /> Sync now</> : <><LogIn size={14} /> Sign In</>}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {filteredEmails.map(e => {
+                  const isSelected = selected?.id === e.id
+                  const sc = { positive: '#34C759', neutral: 'var(--text-muted)', rejection: '#FF3B30' }[e.sentiment] || 'var(--text-muted)'
+                  return (
+                    <Card
+                      key={e.id}
+                      onClick={() => selectEmail(e)}
+                      hoverable
+                      moduleHue={sc}
+                      className={`p-3.5 rounded-xl cursor-pointer flex flex-col gap-2 ${
+                        isSelected ? 'border-[var(--accent)] bg-[var(--accent-glow)]' : 'border-[var(--glass-border-subtle)]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <SenderAvatar name={senderName(e.sender)} size={34} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            {e.is_unread === 1 && (
+                              <span className="text-xs shrink-0 select-none mr-0.5">
+                                {isCatTheme ? '🐾' : <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] flex-shrink-0 inline-block shadow-[0_0_8px_var(--accent)]" />}
+                              </span>
+                            )}
+                            <p className={`text-xs text-foreground truncate flex-1 ${e.is_unread ? 'font-bold' : 'font-medium'}`}>
+                              {e.subject || '(no subject)'}
+                            </p>
+                            <span className="text-[10px] text-foreground-muted flex-shrink-0 font-mono">{relativeTime(e.date)}</span>
+                          </div>
+                          <p className="text-[11px] text-foreground-secondary mb-1.5 font-sans">{senderName(e.sender)}</p>
+                          <div className="flex items-center gap-3">
+                            <p className="text-[11px] text-foreground-muted flex-1 truncate font-sans">{e.snippet}</p>
+                            {e.sentiment && e.sentiment !== 'neutral' && (
+                              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: sc }} />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* Email detailed workspace panel */}
+            {selected && (
+              <Card
+                hoverable={false}
+                className="w-[380px] shrink-0 overflow-y-auto flex flex-col gap-4 p-5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-xl scrollbar-hide"
+              >
+                {/* Timeline Header */}
+                <div className="flex flex-col gap-2 border-b border-[var(--border)] pb-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-heading text-sm font-bold text-[var(--accent)] uppercase tracking-wider">
+                      {selectedCompany} Pipeline
+                    </h3>
+                    <Button variant="icon" onClick={() => setSelected(null)} className="text-foreground-muted hover:text-foreground p-1">
+                      <X size={15} />
+                    </Button>
+                  </div>
+                  
+                  {/* Stage selector */}
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-[10px] font-bold text-foreground-muted uppercase tracking-wider">Stage:</span>
+                    <select
+                      value={manualStages[selectedCompany] || getComputedStage(companyEmailsList)}
+                      onChange={(e) => {
+                        const nextStage = e.target.value
+                        setManualStages(prev => {
+                          const next = { ...prev, [selectedCompany]: nextStage }
+                          localStorage.setItem('job_pipeline_overrides', JSON.stringify(next))
+                          return next
+                        })
+                        toast.success(`Updated ${selectedCompany} to ${nextStage}`)
+                      }}
+                      className="input font-bold py-0.5 px-2 text-[11px] w-auto inline-block h-6 border-[var(--border)]"
+                    >
+                      {['Applied', 'Assessment', 'Interviewing', 'Offer', 'Rejected'].map(st => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Email Timeline */}
+                <div className="border-b border-[var(--border)] pb-4">
+                  <div className="font-heading text-[10px] font-extrabold uppercase tracking-widest text-foreground-secondary mb-3">
+                    Timeline ({companyEmailsList.length})
+                  </div>
+                  <div className="flex flex-col gap-3.5 pl-2 relative">
+                    <div className="absolute left-1.5 top-2 bottom-2 w-0.5 bg-[var(--border)]" />
+                    
+                    {companyEmailsList.map((email) => {
+                      const isCurrent = email.id === selected.id
+                      const dateObj = new Date(email.date)
+                      const dateStr = dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                      
+                      let pointColor = '#64748b' // Applied
+                      if (email.sentiment === 'positive' || /interview|schedule/i.test(email.subject)) pointColor = '#3b82f6'
+                      if (/offer/i.test(email.subject) || (email.sentiment === 'positive' && /offer/i.test(email.subject))) pointColor = '#10b981'
+                      if (email.sentiment === 'rejection' || /rejection|reject|unfortunately/i.test(email.subject)) pointColor = '#ef4444'
+                      if (/assessment|coding|test/i.test(email.subject)) pointColor = '#f59e0b'
+
+                      return (
+                        <div key={email.id} 
+                             onClick={() => selectEmail(email)}
+                             className={`flex gap-3 items-start cursor-pointer transition-all ${
+                               isCurrent ? 'opacity-100 scale-[1.01]' : 'opacity-60 hover:opacity-90'
+                             }`}
+                        >
+                          <div className={`w-3.5 h-3.5 rounded-full z-10 flex-shrink-0 mt-0.5 flex items-center justify-center border-2 bg-[var(--bg)] ${
+                            isCurrent ? 'border-[var(--accent)] shadow-[0_0_8px_var(--accent)] bg-[var(--accent)]' : ''
+                          }`}
+                          style={{ borderColor: isCurrent ? 'var(--accent)' : pointColor }}
+                          >
+                            {isCurrent && <span className="w-1 h-1 rounded-full bg-[var(--bg)]" />}
+                          </div>
+                          <div className="flex-1 min-w-0 font-sans">
+                            <p className={`text-[11px] leading-tight truncate ${isCurrent ? 'font-bold text-foreground' : 'font-medium text-foreground-secondary'}`}>
+                              {email.subject}
+                            </p>
+                            <p className="text-[10px] text-foreground-muted mt-0.5 font-mono">
+                              {dateStr}
+                            </p>
+                          </div>
+                          {email.is_unread === 1 && (
+                            <Badge color="var(--accent)" className="text-[9px] font-bold py-0 px-1 rounded">
+                              {isCatTheme ? '🐾' : 'NEW'}
+                            </Badge>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Active Email Header */}
+                <div className="flex gap-3 items-start border-b border-[var(--border)] pb-3">
+                  <SenderAvatar name={senderName(selected.sender)} size={36} />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-xs text-foreground leading-normal">
+                      {selected.subject || '(no subject)'}
+                    </p>
+                    <p className="text-[10.5px] text-foreground-muted mt-1">{senderName(selected.sender)}</p>
+                    <p className="text-[9.5px] text-foreground-muted mt-0.5 font-mono">{relativeTime(selected.date)}</p>
+                  </div>
+                </div>
+
+                {/* Analysis badges */}
+                {analysis && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {analysis.type && <TypeBadge type={analysis.type} />}
+                    {analysis.urgency && (() => {
+                      const uc = URGENCY_CFG[analysis.urgency] || URGENCY_CFG.medium
+                      return (
+                        <Badge color={uc.color} borderColor={`${uc.color}30`} bg={`${uc.color}10`}>
+                          {uc.label}
+                        </Badge>
+                      )
+                    })()}
+                    {analysis.deadline && analysis.deadline.toLowerCase() !== 'none mentioned' && (
+                      <Badge color="#FF9500" bg="rgba(255,149,0,0.1)" borderColor="rgba(255,149,0,0.25)">
+                        📅 {analysis.deadline}
+                      </Badge>
+                    )}
+                  </div>
+                )}
+
+                {/* AI Section */}
+                <div className="bg-[var(--glass)] rounded-xl p-4 border border-[var(--border)]">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-1.5 select-none">
+                      <Sparkles size={14} className="text-violet-400" />
+                      <span className="text-xs font-semibold text-foreground">
+                        {aiMode === 'reply' ? 'AI Draft Reply' : 'AI Summary'}
+                      </span>
+                      {aiLoading && <TypingDots />}
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        variant={aiMode === 'summary' && !aiLoading ? 'primary' : 'glass'}
+                        onClick={() => streamAI('summary', selected, fullBody || selected.snippet)}
+                        className={`text-[10px] py-0.5 px-2 rounded-lg ${
+                          aiMode === 'summary' && !aiLoading ? 'text-background' : 'text-foreground-secondary'
+                        }`}
+                      >
+                        Summary
+                      </Button>
+                      <Button
+                        variant={aiMode === 'reply' && !aiLoading ? 'primary' : 'glass'}
+                        onClick={() => streamAI('reply', selected, fullBody || selected.snippet)}
+                        className={`text-[10px] py-0.5 px-2 rounded-lg ${
+                          aiMode === 'reply' && !aiLoading ? 'text-background' : 'text-foreground-secondary'
+                        }`}
+                      >
+                        Reply
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="text-[11.5px] leading-relaxed text-foreground-secondary min-h-10">
+                    {aiText ? (
+                      aiMode === 'summary' ? (
+                        analysis?.summary ? (
+                          <div className="flex flex-col gap-2.5">
+                            <p className="margin-0 text-foreground">{analysis.summary}</p>
+                            {analysis.action && analysis.action.toLowerCase() !== 'none required' && (
+                              <div className="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 text-foreground">
+                                <span className="text-[10px] font-bold text-amber-500 block mb-0.5">RECOMMENDED ACTION</span>
+                                <span className="text-xs">{analysis.action}</span>
+                              </div>
+                            )}
+                          </div>
+                        ) : <span className="whitespace-pre-wrap">{aiText}</span>
+                      ) : (
+                        <div>
+                          <div className="whitespace-pre-wrap bg-[var(--glass)] p-3 rounded-lg font-mono text-[11px] mb-2 border border-[var(--border)] overflow-x-auto">
+                            {aiText}
+                          </div>
+                          {!aiLoading && (
+                            <Button variant="ghost" className="w-full justify-center text-xs py-1.5 flex items-center gap-1.5" onClick={copyReply}>
+                              <Copy size={13} /> Copy reply
+                            </Button>
+                          )}
+                        </div>
+                      )
+                    ) : aiLoading ? (
+                      <span className="text-foreground-muted">Analyzing…</span>
+                    ) : (
+                      <span className="text-foreground-muted">Click Summary or Reply above</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action buttons */}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="ghost" className="justify-center text-[11px] py-1.5 flex items-center gap-1.5" onClick={addToTasks}>
+                    <CheckSquare size={13} /> Add to Tasks
+                  </Button>
+                  <Button variant="ghost" className="justify-center text-[11px] py-1.5 flex items-center gap-1.5" onClick={saveAsNote}>
+                    <FileText size={13} /> Save as Note
+                  </Button>
+                  <Button variant="ghost" className="justify-center text-[11px] py-1.5 flex items-center gap-1.5" onClick={openReply}>
+                    <MessageSquare size={13} /> Reply in Gmail
+                  </Button>
+                  <a href={`https://mail.google.com/mail/u/0/#inbox/${selected.id}`}
+                     target="_blank" rel="noopener noreferrer"
+                     className="btn btn-ghost justify-center text-[11px] py-1.5 flex items-center gap-1.5">
+                    <ExternalLink size={13} /> Open Gmail
+                  </a>
+                </div>
+
+                {/* Email body */}
+                <div className="flex flex-col gap-2">
+                  <div className="font-heading text-[10px] font-extrabold uppercase tracking-widest text-foreground-secondary">
+                    Message Body
+                  </div>
+                  <div className="bg-[var(--glass)] rounded-xl p-3.5 text-xs leading-relaxed text-foreground-secondary border border-[var(--border)] max-h-56 overflow-y-auto font-sans">
+                    {bodyLoading ? (
+                      <span className="text-foreground-muted">Loading full message…</span>
+                    ) : (
+                      <span className="whitespace-pre-wrap">{fullBody || selected.snippet}</span>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* ── Setup Modal ──────────────────────────────────────────────────────── */}
+        {showSetup && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            <div className="glass-l2 w-full max-w-[520px] max-h-[90vh] overflow-y-auto p-6 relative flex flex-col gap-4">
+              <Button variant="icon" onClick={() => setShowSetup(false)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+                <X size={16} />
+              </Button>
+              <div>
+                <h3 className="font-heading font-bold text-lg text-foreground">Gmail Setup</h3>
+                <p className="text-xs text-foreground-muted mt-0.5">Connect Gmail via Google OAuth 2.0</p>
+              </div>
+
+              <div className="p-3.5 rounded-xl text-xs bg-[var(--glass)] border border-[var(--border)] text-foreground-secondary flex flex-col gap-2">
+                <p className="font-semibold text-foreground flex items-center gap-1.5 font-heading">
+                  <Info size={13} className="text-blue-400" /> Requires OAuth 2.0 Client ID — not an API key
+                </p>
+                <ol className="list-decimal pl-4 space-y-1 text-foreground-muted leading-relaxed font-sans">
+                  <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">Google Cloud → Credentials ↗</a></li>
+                  <li>Enable <strong className="text-foreground font-semibold">Gmail API</strong></li>
+                  <li>Create <strong className="text-foreground font-semibold">OAuth client ID → Web application</strong></li>
+                  <li>Add <code className="bg-white/5 px-1 py-0.5 rounded text-[11px] font-mono">http://localhost:5173</code> to <em>Authorised JavaScript origins</em></li>
+                  <li>Google blocks private-IP origins (for example <code className="bg-white/5 px-1 py-0.5 rounded text-[11px] font-mono">http://192.168.x.x:5173</code>) for OAuth web clients</li>
+                  <li>Use a LAN alias with a public TLD — convert your IP by replacing dots with dashes and appending <code className="bg-white/5 px-1 py-0.5 rounded text-[11px] font-mono">.nip.io</code><br/>Example: <code className="bg-white/5 px-1 py-0.5 rounded text-[11px] font-mono">192.168.1.50 → http://192-168-1-50.nip.io:5173</code></li>
+                  <li>Add that exact URL to <em>Authorised JavaScript origins</em> in Google Cloud</li>
+                  <li><strong className="text-foreground font-semibold">Open the dashboard on your phone/tablet using that nip.io URL</strong> — Gmail OAuth will then work</li>
+                  <li>Add your Gmail as a <strong className="text-foreground font-semibold">Test user</strong> on the consent screen</li>
+                </ol>
+              </div>
+
+              <div className="flex flex-col gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-foreground-muted mb-1.5 uppercase tracking-wider font-heading">OAuth 2.0 Client ID</label>
+                  <Input
+                    className="font-mono text-xs py-2"
+                    placeholder="xxxxxxxxxxxx.apps.googleusercontent.com"
+                    value={draftId}
+                    onChange={e => setDraftId(e.target.value)}
+                  />
+                  <p className="text-[10px] text-foreground-muted mt-1">Stored in localStorage only</p>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-foreground-muted mb-1.5 uppercase tracking-wider font-heading">Filter Keywords</label>
+                  <Input
+                    as="textarea"
+                    rows={3}
+                    className="text-xs py-2"
+                    value={kwDraft}
+                    onChange={e => setKwDraft(e.target.value)}
+                    placeholder="interview, offer, recruitment, …"
+                  />
+                  <p className="text-[10px] text-foreground-muted mt-1">Comma-separated. Used to filter which emails are synced.</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="primary" className="flex-1 justify-center py-2" onClick={() => { saveClientId(); saveKeywords() }} disabled={!draftId.trim()}>
+                    Save &amp; Close
+                  </Button>
+                  <Button variant="ghost" className="py-2 px-4" onClick={() => setShowSetup(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
             </div>
-            <div style={{display:'flex',gap:6,overflowX:'auto',paddingBottom:2}} className="scrollbar-hide">
-              {TABS.map(tab=>(
-                <button key={tab.id} onClick={()=>setActiveTab(tab.id)}
-                  style={{
-                    padding:'5px 12px', borderRadius:20, fontSize:'0.78rem', fontWeight:500,
-                    border:`1px solid ${activeTab===tab.id?'var(--accent)':'var(--glass-border)'}`,
-                    background: activeTab===tab.id?'var(--accent)':'var(--glass)',
-                    color: activeTab===tab.id?'var(--bg-2)':'var(--text-secondary)',
-                    cursor:'pointer', whiteSpace:'nowrap', transition:'all 0.15s',
-                    display:'flex', alignItems:'center', gap:5,
-                  }}
-                  className={activeTab===tab.id?'text-background':''}
-                >
-                  {tab.label}
-                  {tab.count > 0 && (
-                    <span style={{
-                      fontSize:'0.68rem',padding:'1px 5px',borderRadius:10,
-                      background: activeTab===tab.id?'rgba(255,255,255,0.25)':'var(--glass-hover)',
-                    }}>{tab.count}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </>
+          </div>
         )}
       </div>
-
-      {/* ── No client ID ────────────────────────────────────────────────────── */}
-      {!clientId && (
-        <div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:12}}>
-          <Mail size={40} style={{color:'var(--text-muted)'}}/>
-          <p style={{fontWeight:600,color:'var(--text)',margin:0}}>Gmail not connected</p>
-          <p style={{fontSize:'0.85rem',color:'var(--text-muted)',margin:0}}>Add your OAuth 2.0 Client ID to get started</p>
-          <button className="btn btn-primary" onClick={()=>setShowSetup(true)}><Settings size={15}/> Connect Gmail</button>
-        </div>
-      )}
-
-      {/* ── Email list / Kanban Board + detail ─────────────────────────────────────────────── */}
-      {clientId && (
-        <div style={{flex:1,display:'flex',gap:12,overflow:'hidden'}}>
-
-          {/* Pipeline Kanban Board View */}
-          {activeTab === 'pipeline' ? (
-            <div className="flex-1 flex gap-4 overflow-x-auto pb-4 scrollbar-hide h-full">
-              {Object.entries(pipelineData).map(([stage, cards]) => {
-                const colors = {
-                  Applied: { border: '#64748b', text: 'var(--text-muted)', icon: Send },
-                  Assessment: { border: '#f59e0b', text: '#f59e0b', icon: Award },
-                  Interviewing: { border: '#3b82f6', text: '#3b82f6', icon: Video },
-                  Offer: { border: '#10b981', text: '#10b981', icon: CheckCircle },
-                  Rejected: { border: '#ef4444', text: '#ef4444', icon: XCircle }
-                }
-                const colCfg = colors[stage] || colors.Applied
-                const StageIcon = colCfg.icon
-                
-                return (
-                  <div 
-                    key={stage}
-                    onDragOver={handleDragOver}
-                    onDrop={(e) => handleDrop(e, stage)}
-                    className="flex-1 min-w-[240px] max-w-[280px] flex flex-col gap-3 rounded-2xl p-3 h-full transition-all duration-200"
-                    style={{
-                      background: 'var(--glass)',
-                      border: '1px solid var(--glass-border-subtle)',
-                    }}
-                  >
-                    {/* Column Header */}
-                    <div className="flex items-center justify-between pb-2 flex-shrink-0">
-                      <div className="lined-header flex-1 select-none text-[10px] font-bold uppercase tracking-wider text-foreground">
-                        <span className="flex items-center gap-1.5 px-1">
-                          <StageIcon size={12} style={{ color: colCfg.border }} />
-                          {stage}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-mono opacity-50 px-1.5 py-0.5 rounded bg-glass-hover text-foreground ml-1">
-                        {cards.length}
-                      </span>
-                    </div>
-
-                    {/* Cards Feed */}
-                    <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-hide">
-                      {cards.length === 0 ? (
-                        <div className="text-center py-12 text-[10px] text-muted italic select-none">
-                          No jobs here {isCatTheme ? '🐈‍⬛' : ''}
-                        </div>
-                      ) : (
-                        cards.map(card => {
-                          const isSelected = selectedCompany === card.company
-                          return (
-                            <div
-                              key={card.company}
-                              draggable
-                              onDragStart={(e) => handleDragStart(e, card.company)}
-                              onClick={() => selectEmail(card.email)}
-                              className="p-3.5 rounded-xl cursor-pointer transition-all duration-200 border flex flex-col gap-1.5 hover:scale-[1.01] active:opacity-60 bg-[var(--card)]"
-                              style={{
-                                background: isSelected ? 'var(--accent-glow)' : 'var(--glass-hover)',
-                                borderColor: isSelected ? 'var(--accent)' : 'var(--glass-border-subtle)',
-                                boxShadow: isSelected ? 'var(--glass-shadow-lg)' : 'none',
-                                cursor: 'grab',
-                              }}
-                            >
-                              {/* Company Header */}
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11.5px] font-bold text-foreground flex items-center gap-1 select-none">
-                                  {isCatTheme ? '🐾' : '💼'} {card.company}
-                                </span>
-                                <span className="w-1.5 h-1.5 rounded-full" style={{ 
-                                  backgroundColor: card.email.sentiment === 'positive' ? '#34C759' : 
-                                                   card.email.sentiment === 'rejection' ? '#FF3B30' : 'var(--text-muted)' 
-                                }} />
-                              </div>
-
-                              {/* Latest subject */}
-                              <p className="text-[10.5px] leading-relaxed text-muted line-clamp-2">
-                                {card.email.subject}
-                              </p>
-
-                              {/* Card Footer */}
-                              <div className="flex items-center justify-between text-[9.5px] text-muted-2 mt-1 font-mono">
-                                <span className="flex items-center gap-1">
-                                  <Clock size={9} />
-                                  {relativeTime(card.email.date)}
-                                </span>
-                                <span className="opacity-50">
-                                  {card.allEmails.length > 1 ? `${card.allEmails.length} mails` : '1 mail'}
-                                </span>
-                              </div>
-                            </div>
-                          )
-                        })
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            /* Email standard list view */
-            <div style={{flex:1,overflowY:'auto',display:'flex',flexDirection:'column',gap:6}} className="scrollbar-hide">
-              {filteredEmails.length === 0 && (
-                <div style={{textAlign:'center',paddingTop:48,color:'var(--text-muted)'}}>
-                  <span className="text-4xl mb-3 block">{isCatTheme ? '🐈‍⬛' : '📬'}</span>
-                  <p style={{margin:0,fontWeight:500,color:'var(--text)'}}>
-                    {isCatTheme ? 'Meow! No job emails found.' : (emails.length===0?'No emails synced yet':'No emails match')}
-                  </p>
-                  {isCatTheme && <p className="text-[10.5px] text-muted mt-1 opacity-70">A black cat crossed your path — expect good news! 🐾</p>}
-                  {emails.length === 0 && (
-                    <button className="btn btn-primary" style={{marginTop:12}} onClick={signedIn?syncGmail:forceSignIn}>
-                      {signedIn?<><RefreshCw size={14}/> Sync now</>:<><LogIn size={14}/> Sign In</>}
-                    </button>
-                  )}
-                </div>
-              )}
-              {filteredEmails.map(e => {
-                const isSelected = selected?.id === e.id
-                const sc = { positive:'#34C759', neutral:'var(--text-muted)', rejection:'#FF3B30' }[e.sentiment] || 'var(--text-muted)'
-                return (
-                  <div key={e.id} onClick={()=>selectEmail(e)}
-                    style={{
-                      padding:'10px 12px', borderRadius:12, cursor:'pointer',
-                      background: isSelected?'rgba(var(--accent-rgb,0,122,255),0.08)':'var(--glass)',
-                      border:`1px solid ${isSelected?'var(--accent)':'var(--glass-border-subtle)'}`,
-                      transition:'all 0.15s',
-                    }}>
-                    <div style={{display:'flex',alignItems:'flex-start',gap:10}}>
-                      <SenderAvatar name={senderName(e.sender)} size={34}/>
-                      <div style={{flex:1,minWidth:0}}>
-                        <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:2}}>
-                          {e.is_unread===1 && (
-                            <span className="text-xs shrink-0 select-none mr-0.5">{isCatTheme ? '🐾' : <span style={{width:7,height:7,borderRadius:'50%',background:'var(--accent)',flexShrink:0,display:'inline-block'}}/>}</span>
-                          )}
-                          <p style={{
-                            margin:0,fontSize:'0.83rem',
-                            fontWeight: e.is_unread?700:500,
-                            color:'var(--text)',
-                            overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1,
-                          }}>{e.subject || '(no subject)'}</p>
-                          <span style={{fontSize:'0.7rem',color:'var(--text-muted)',flexShrink:0}}>{relativeTime(e.date)}</span>
-                        </div>
-                        <p style={{margin:0,fontSize:'0.75rem',color:'var(--text-secondary)',marginBottom:3}}>
-                          {senderName(e.sender)}
-                        </p>
-                        <div style={{display:'flex',alignItems:'center',gap:6}}>
-                          <p style={{margin:0,fontSize:'0.73rem',color:'var(--text-muted)',flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                            {e.snippet}
-                          </p>
-                          {e.sentiment && e.sentiment !== 'neutral' && (
-                            <span style={{width:7,height:7,borderRadius:'50%',background:sc,flexShrink:0}}/>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Email detailed workspace panel */}
-          {selected && (
-            <div style={{
-              width:380, flexShrink:0, overflowY:'auto',
-              background:'var(--glass)', backdropFilter:'blur(20px)',
-              borderRadius:16, border:'1px solid var(--glass-border)',
-              padding:20, display:'flex', flexDirection:'column', gap:16,
-            }} className="scrollbar-hide">
-              
-              {/* Timeline Header */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 800, color: 'var(--accent)', fontFamily: 'Syne, sans-serif' }}>
-                    {selectedCompany} Pipeline
-                  </h3>
-                  <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                    <X size={15} />
-                  </button>
-                </div>
-                
-                {/* Stage selector */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Stage:</span>
-                  <select
-                    value={manualStages[selectedCompany] || getComputedStage(companyEmailsList)}
-                    onChange={(e) => {
-                      const nextStage = e.target.value
-                      setManualStages(prev => {
-                        const next = { ...prev, [selectedCompany]: nextStage }
-                        localStorage.setItem('job_pipeline_overrides', JSON.stringify(next))
-                        return next
-                      })
-                      toast.success(`Updated ${selectedCompany} to ${nextStage}`)
-                    }}
-                    className="input font-bold"
-                    style={{ padding: '2px 8px', fontSize: '0.72rem', width: 'auto', display: 'inline-block', height: '24px' }}
-                  >
-                    {['Applied', 'Assessment', 'Interviewing', 'Offer', 'Rejected'].map(st => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Email Timeline */}
-              <div style={{ borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 14 }}>
-                <div className="lined-header text-[9px] font-extrabold uppercase tracking-widest text-foreground mb-3">
-                  Timeline ({companyEmailsList.length})
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingLeft: 6, position: 'relative' }}>
-                  <div style={{
-                    position: 'absolute', left: 13, top: 10, bottom: 10, width: 2,
-                    background: 'var(--glass-border-subtle)'
-                  }} />
-                  
-                  {companyEmailsList.map((email) => {
-                    const isCurrent = email.id === selected.id
-                    const dateObj = new Date(email.date)
-                    const dateStr = dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-                    
-                    let pointColor = '#64748b' // Applied
-                    if (email.sentiment === 'positive' || /interview|schedule/i.test(email.subject)) pointColor = '#3b82f6'
-                    if (/offer/i.test(email.subject) || email.sentiment === 'positive' && /offer/i.test(email.subject)) pointColor = '#10b981'
-                    if (email.sentiment === 'rejection' || /rejection|reject|unfortunately/i.test(email.subject)) pointColor = '#ef4444'
-                    if (/assessment|coding|test/i.test(email.subject)) pointColor = '#f59e0b'
-
-                    return (
-                      <div key={email.id} 
-                           onClick={() => selectEmail(email)}
-                           style={{
-                             display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer',
-                             opacity: isCurrent ? 1 : 0.6,
-                             transform: isCurrent ? 'scale(1.01)' : 'none',
-                             transition: 'all 0.15s'
-                           }}
-                      >
-                        <div style={{
-                          width: 16, height: 16, borderRadius: '50%', background: isCurrent ? 'var(--accent)' : 'var(--bg)',
-                          border: `2.5px solid ${isCurrent ? 'var(--accent)' : pointColor}`,
-                          zIndex: 2, flexShrink: 0, marginTop: 2,
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          boxShadow: isCurrent ? '0 0 8px var(--accent)' : 'none'
-                        }}>
-                          {isCurrent && <span style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--bg-2)' }} />}
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{
-                            margin: 0, fontSize: '0.76rem', fontWeight: isCurrent ? 700 : 500,
-                            color: isCurrent ? 'var(--text)' : 'var(--text-secondary)',
-                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-                          }}>
-                            {email.subject}
-                          </p>
-                          <p style={{ margin: '1px 0 0', fontSize: '0.65rem', color: 'var(--text-muted)' }}>
-                            {dateStr}
-                          </p>
-                        </div>
-                        {email.is_unread === 1 && (
-                          <span style={{ fontSize: '9px', padding: '1px 4px', borderRadius: 4, background: 'var(--accent)', color: '#0c0c10', fontWeight: 'bold' }}>
-                            {isCatTheme ? '🐾' : 'NEW'}
-                          </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Active Email Header */}
-              <div style={{display:'flex',gap:10,alignItems:'flex-start', borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: 12}}>
-                <SenderAvatar name={senderName(selected.sender)} size={36}/>
-                <div style={{flex:1,minWidth:0}}>
-                  <p style={{margin:0,fontWeight:700,fontSize:'0.82rem',color:'var(--text)',lineHeight:1.3}}>
-                    {selected.subject || '(no subject)'}
-                  </p>
-                  <p style={{margin:'3px 0 0',fontSize:'0.72rem',color:'var(--text-muted)'}}>{senderName(selected.sender)}</p>
-                  <p style={{margin:'2px 0 0',fontSize:'0.68rem',color:'var(--text-muted)'}}>{relativeTime(selected.date)}</p>
-                </div>
-              </div>
-
-              {/* Analysis badges */}
-              {analysis && (
-                <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
-                  {analysis.type && <TypeBadge type={analysis.type}/>}
-                  {analysis.urgency && (() => {
-                    const uc = URGENCY_CFG[analysis.urgency] || URGENCY_CFG.medium
-                    return <span style={{fontSize:'0.65rem',fontWeight:600,padding:'2px 7px',borderRadius:20,background:`${uc.color}18`,color:uc.color,border:`1px solid ${uc.color}30`}}>{uc.label}</span>
-                  })()}
-                  {analysis.deadline && analysis.deadline.toLowerCase()!=='none mentioned' && (
-                    <span style={{fontSize:'0.65rem',fontWeight:600,padding:'2px 7px',borderRadius:20,background:'rgba(255,149,0,0.12)',color:'#FF9500',border:'1px solid rgba(255,149,0,0.25)'}}>
-                      📅 {analysis.deadline}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* AI Section */}
-              <div style={{background:'var(--bg)',borderRadius:12,padding:14,border:'1px solid var(--glass-border-subtle)'}}>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:10}}>
-                  <div style={{display:'flex',alignItems:'center',gap:6}}>
-                    <Sparkles size={14} style={{color:'#AF52DE'}}/>
-                    <span style={{fontSize:'0.78rem',fontWeight:600,color:'var(--text)'}}>
-                      {aiMode==='reply'?'AI Draft Reply':'AI Summary'}
-                    </span>
-                    {aiLoading && <TypingDots/>}
-                  </div>
-                  <div style={{display:'flex',gap:4}}>
-                    <button
-                      onClick={()=>streamAI('summary', selected, fullBody||selected.snippet)}
-                      style={{fontSize:'0.7rem',padding:'3px 8px',borderRadius:8,background:aiMode==='summary'&&!aiLoading?'var(--accent)':'var(--glass)',
-                        color:aiMode==='summary'&&!aiLoading?'var(--bg-2)':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
-                      className={aiMode==='summary'&&!aiLoading?'text-background':''}
-                    >Summary</button>
-                    <button
-                      onClick={()=>streamAI('reply', selected, fullBody||selected.snippet)}
-                      style={{fontSize:'0.7rem',padding:'3px 8px',borderRadius:8,background:aiMode==='reply'&&!aiLoading?'var(--accent)':'var(--glass)',
-                        color:aiMode==='reply'&&!aiLoading?'var(--bg-2)':'var(--text-secondary)',border:'1px solid var(--glass-border)',cursor:'pointer'}}
-                      className={aiMode==='reply'&&!aiLoading?'text-background':''}
-                    >Reply</button>
-                  </div>
-                </div>
-                <div style={{fontSize:'0.82rem',lineHeight:1.65,color:'var(--text)',minHeight:40}}>
-                  {aiText ? (
-                    aiMode === 'summary' ? (
-                      analysis?.summary ? (
-                        <div style={{display:'flex',flexDirection:'column',gap:8}}>
-                          <p style={{margin:0,color:'var(--text)'}}>{analysis.summary}</p>
-                          {analysis.action && analysis.action.toLowerCase()!=='none required' && (
-                            <div style={{padding:'8px 10px',borderRadius:8,background:'rgba(255,149,0,0.08)',border:'1px solid rgba(255,149,0,0.2)'}}>
-                              <span style={{fontSize:'0.72rem',fontWeight:600,color:'#FF9500'}}>ACTION: </span>
-                              <span style={{fontSize:'0.78rem',color:'var(--text)'}}>{analysis.action}</span>
-                            </div>
-                          )}
-                        </div>
-                      ) : <span style={{whiteSpace:'pre-wrap'}}>{aiText}</span>
-                    ) : (
-                      <div>
-                        <div style={{whiteSpace:'pre-wrap',background:'var(--glass)',padding:'10px 12px',borderRadius:8,fontFamily:'inherit',fontSize:'0.82rem',marginBottom:8,border:'1px solid var(--glass-border)'}}>
-                          {aiText}
-                        </div>
-                        {!aiLoading && (
-                          <button className="btn btn-ghost" style={{width:'100%',justifyContent:'center',fontSize:'0.78rem',padding:'6px'}} onClick={copyReply}>
-                            <Copy size={13}/> Copy reply
-                          </button>
-                        )}
-                      </div>
-                    )
-                  ) : aiLoading ? (
-                    <span style={{color:'var(--text-muted)'}}>Analyzing…</span>
-                  ) : (
-                    <span style={{color:'var(--text-muted)'}}>Click Summary or Reply above</span>
-                  )}
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={addToTasks}>
-                  <CheckSquare size={13}/> Add to Tasks
-                </button>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={saveAsNote}>
-                  <FileText size={13}/> Save as Note
-                </button>
-                <button className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem'}} onClick={openReply}>
-                  <MessageSquare size={13}/> Reply in Gmail
-                </button>
-                <a href={`https://mail.google.com/mail/u/0/#inbox/${selected.id}`}
-                   target="_blank" rel="noopener noreferrer"
-                   className="btn btn-ghost" style={{justifyContent:'center',fontSize:'0.78rem',display:'inline-flex',alignItems:'center'}}>
-                  <ExternalLink size={13}/> Open Gmail
-                </a>
-              </div>
-
-              {/* Email body */}
-              <div>
-                <div className="lined-header text-[9px] font-extrabold uppercase tracking-widest text-foreground mb-3">
-                  Message Body
-                </div>
-                <div style={{
-                  background:'var(--bg)',borderRadius:10,padding:14,
-                  fontSize:'0.82rem',lineHeight:1.7,color:'var(--text)',
-                  border:'1px solid var(--glass-border-subtle)',
-                  maxHeight:200,overflowY:'auto',
-                }}>
-                  {bodyLoading
-                    ? <span style={{color:'var(--text-muted)'}}>Loading full message…</span>
-                    : <span style={{whiteSpace:'pre-wrap'}}>{fullBody || selected.snippet}</span>
-                  }
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Setup Modal ──────────────────────────────────────────────────────── */}
-      {showSetup && (
-        <div style={{position:'fixed',inset:0,zIndex:1100,display:'flex',alignItems:'center',justifyContent:'center',padding:16,background:'rgba(0,0,0,0.65)'}}>
-          <div className="card" style={{width:'100%',maxWidth:520,maxHeight:'90vh',overflowY:'auto',position:'relative'}}>
-            <button onClick={()=>setShowSetup(false)} style={{position:'absolute',top:16,right:16,background:'none',border:'none',cursor:'pointer',color:'var(--text-muted)'}}>
-              <X size={16}/>
-            </button>
-            <h3 style={{margin:'0 0 4px',fontFamily:'Syne',fontWeight:700,fontSize:'1.1rem',color:'var(--text)'}}>Gmail Setup</h3>
-            <p style={{margin:'0 0 16px',fontSize:'0.83rem',color:'var(--text-muted)'}}>Connect Gmail via Google OAuth 2.0</p>
-
-            <div style={{padding:'12px 14px',borderRadius:10,fontSize:'0.8rem',background:'var(--bg)',border:'1px solid var(--glass-border-subtle)',marginBottom:20}}>
-              <p style={{margin:'0 0 8px',fontWeight:600,color:'var(--text)',display:'flex',alignItems:'center',gap:6}}>
-                <Info size={13}/> Requires OAuth 2.0 Client ID — not an API key
-              </p>
-              <ol style={{margin:0,paddingLeft:18,color:'var(--text-muted)',lineHeight:1.8}}>
-                <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" style={{color:'var(--accent)'}}>Google Cloud → Credentials ↗</a></li>
-                <li>Enable <strong style={{color:'var(--text)'}}>Gmail API</strong></li>
-                <li>Create <strong style={{color:'var(--text)'}}>OAuth client ID → Web application</strong></li>
-                <li>Add <code style={{background:'var(--glass)',padding:'1px 5px',borderRadius:4}}>http://localhost:5173</code> to <em>Authorised JavaScript origins</em></li>
-                <li>Google blocks private-IP origins (for example <code style={{background:'var(--glass)',padding:'1px 5px',borderRadius:4}}>http://192.168.x.x:5173</code>) for OAuth web clients</li>
-                <li>Use a LAN alias with a public TLD — convert your IP by replacing dots with dashes and appending <code style={{background:'var(--glass)',padding:'1px 5px',borderRadius:4}}>.nip.io</code><br/>Example: <code style={{background:'var(--glass)',padding:'1px 5px',borderRadius:4}}>192.168.1.50 → http://192-168-1-50.nip.io:5173</code></li>
-                <li>Add that exact URL to <em>Authorised JavaScript origins</em> in Google Cloud</li>
-                <li><strong style={{color:'var(--text)'}}>Open the dashboard on your phone/tablet using that nip.io URL</strong> — Gmail OAuth will then work</li>
-                <li>Add your Gmail as a <strong style={{color:'var(--text)'}}>Test user</strong> on the consent screen</li>
-              </ol>
-            </div>
-
-            <div style={{display:'flex',flexDirection:'column',gap:14}}>
-              <div>
-                <label style={{display:'block',fontSize:'0.72rem',fontWeight:600,color:'var(--text-muted)',marginBottom:6,textTransform:'uppercase',letterSpacing:'0.05em'}}>OAuth 2.0 Client ID</label>
-                <input className="input" style={{fontFamily:'monospace',fontSize:'0.83rem'}}
-                       placeholder="xxxxxxxxxxxx.apps.googleusercontent.com"
-                       value={draftId} onChange={e=>setDraftId(e.target.value)}/>
-                <p style={{margin:'4px 0 0',fontSize:'0.72rem',color:'var(--text-muted)'}}>Stored in localStorage only</p>
-              </div>
-              <div>
-                <label style={{display:'block',fontSize:'0.72rem',fontWeight:600,color:'var(--text-muted)',marginBottom:6,textTransform:'uppercase',letterSpacing:'0.05em'}}>Filter Keywords</label>
-                <textarea className="input" rows={3} style={{resize:'vertical',fontSize:'0.82rem'}}
-                          value={kwDraft}
-                          onChange={e=>setKwDraft(e.target.value)}
-                          placeholder="interview, offer, recruitment, …"/>
-                <p style={{margin:'4px 0 0',fontSize:'0.72rem',color:'var(--text-muted)'}}>Comma-separated. Used to filter which emails are synced.</p>
-              </div>
-              <div style={{display:'flex',gap:8}}>
-                <button className="btn btn-primary" style={{flex:1,justifyContent:'center'}}
-                        onClick={()=>{saveClientId();saveKeywords()}} disabled={!draftId.trim()}>
-                  Save &amp; Close
-                </button>
-                <button className="btn btn-ghost" onClick={()=>setShowSetup(false)}>Cancel</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </PageTransition>
   )
 }

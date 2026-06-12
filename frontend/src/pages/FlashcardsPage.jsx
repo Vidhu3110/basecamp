@@ -4,24 +4,25 @@ import {
   Plus, X, ChevronLeft, ChevronRight, BookOpen, Sparkles,
   Brain, Tag, RotateCcw, Check, Layers, Grid3X3, Zap, TrendingUp
 } from 'lucide-react'
+import { Card, Button, Input, Badge, EmptyState, PageTransition } from '../components/shared'
 
 /* ─── tiny markdown-like renderer for AI summary ─── */
 function AISummaryText({ text }) {
   if (!text) return null
   return (
-    <div style={{ fontSize: '0.88rem', lineHeight: 1.75, color: 'var(--text)' }}>
+    <div className="text-sm leading-relaxed text-[var(--text)] space-y-3">
       {text.split('\n').map((line, i) => {
-        if (line.startsWith('## ')) return <h3 key={i} style={{ fontWeight: 700, fontSize: '0.95rem', color: '#a78bfa', marginTop: 14, marginBottom: 4 }}>{line.slice(3)}</h3>
-        if (line.startsWith('# '))  return <h2 key={i} style={{ fontWeight: 800, fontSize: '1rem', color: '#c4b5fd', marginTop: 16, marginBottom: 6 }}>{line.slice(2)}</h2>
-        if (line.startsWith('**') && line.endsWith('**')) return <p key={i} style={{ fontWeight: 700, color: '#ddd6fe', margin: '8px 0 2px' }}>{line.slice(2, -2)}</p>
+        if (line.startsWith('## ')) return <h3 key={i} className="font-heading font-bold text-base text-[var(--accent-2)] mt-4 mb-2">{line.slice(3)}</h3>
+        if (line.startsWith('# '))  return <h2 key={i} className="font-heading font-extrabold text-lg text-[var(--accent)] mt-6 mb-3">{line.slice(2)}</h2>
+        if (line.startsWith('**') && line.endsWith('**')) return <p key={i} className="font-bold text-[var(--text)] mt-2">{line.slice(2, -2)}</p>
         if (line.startsWith('- ') || line.startsWith('• ')) return (
-          <div key={i} style={{ display: 'flex', gap: 8, margin: '3px 0', paddingLeft: 4 }}>
-            <span style={{ color: '#8b5cf6', marginTop: 2, flexShrink: 0 }}>▸</span>
+          <div key={i} className="flex gap-2 items-start my-1 pl-1">
+            <span className="text-[var(--accent)] mt-1 shrink-0">▸</span>
             <span><InlineCode text={line.slice(2)} /></span>
           </div>
         )
-        if (line.trim() === '') return <div key={i} style={{ height: 6 }} />
-        return <p key={i} style={{ margin: '3px 0' }}><InlineCode text={line} /></p>
+        if (line.trim() === '') return <div key={i} className="h-2" />
+        return <p key={i} className="my-1"><InlineCode text={line} /></p>
       })}
     </div>
   )
@@ -30,7 +31,6 @@ function AISummaryText({ text }) {
 /* ─── renders text with `inline code` and ```code blocks``` support ─── */
 function CardText({ text }) {
   if (!text) return null
-  // split on triple-backtick blocks first
   const blockParts = text.split(/(```[\s\S]*?```)/g)
   return (
     <>
@@ -38,12 +38,9 @@ function CardText({ text }) {
         if (part.startsWith('```') && part.endsWith('```')) {
           const inner = part.slice(3, -3).replace(/^\w+\n/, '') // strip optional lang hint
           return (
-            <pre key={i} style={{
-              background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(139,92,246,0.25)',
-              borderRadius: 10, padding: '12px 14px', overflowX: 'auto', textAlign: 'left',
-              fontSize: '0.82rem', lineHeight: 1.6, fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
-              color: '#e2e8f0', margin: '10px 0', whiteSpace: 'pre'
-            }}>{inner.trim()}</pre>
+            <pre key={i} className="bg-[var(--bg-2)] border border-[var(--border)] rounded-xl p-3.5 overflow-x-auto text-left text-xs font-mono text-[var(--text-secondary)] my-3 leading-relaxed">
+              {inner.trim()}
+            </pre>
           )
         }
         return <InlineCode key={i} text={part} />
@@ -61,7 +58,7 @@ function InlineCode({ text }) {
     <>
       {parts.map((p, i) =>
         p.startsWith('`') && p.endsWith('`') && p.length > 2
-          ? <code key={i} style={{ background: 'rgba(139,92,246,0.2)', color: '#c4b5fd', padding: '1px 6px', borderRadius: 5, fontSize: '0.85em', fontFamily: "'JetBrains Mono', 'Fira Code', monospace" }}>{p.slice(1, -1)}</code>
+          ? <code key={i} className="bg-[var(--accent-light)] text-[var(--accent-2)] px-1.5 py-0.5 rounded font-mono text-xs">{p.slice(1, -1)}</code>
           : <span key={i}>{p}</span>
       )}
     </>
@@ -82,7 +79,6 @@ export default function FlashcardsPage() {
   const [search, setSearch]       = useState('')
   const [animDir, setAnimDir]     = useState(null)
   const cardRef                   = useRef(null)
-
 
   useEffect(() => { load() }, [])
 
@@ -127,6 +123,7 @@ export default function FlashcardsPage() {
   }
 
   const del = async (id) => {
+    if (!confirm('Delete this flashcard?')) return
     await api.delete(`/flashcards/${id}`)
     load()
   }
@@ -156,339 +153,279 @@ export default function FlashcardsPage() {
   const progress = cards.length > 0 ? Math.round((mastered / cards.length) * 100) : 0
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 4px' }}>
-
-      {/* ── Header ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: '1.5rem' }}>🎴</span> Flashcards
-          </h1>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: 4 }}>
-            {cards.length} cards · {mastered} mastered · {learning} learning
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button onClick={generateSummary} style={{
-            display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px',
-            borderRadius: 10, background: 'rgba(168,85,247,0.12)', color: '#a855f7',
-            border: '1px solid rgba(168,85,247,0.3)', cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem'
-          }}>
-            <Sparkles size={14} /> AI Summary
-          </button>
-          <button onClick={() => setView(v => v === 'browse' ? 'study' : 'browse')} style={{
-            display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px',
-            borderRadius: 10, background: view === 'study' ? 'rgba(99,102,241,0.2)' : 'rgba(139,92,246,0.08)',
-            color: view === 'study' ? '#818cf8' : 'var(--text-muted)',
-            border: `1px solid ${view === 'study' ? 'rgba(99,102,241,0.4)' : 'rgba(139,92,246,0.15)'}`,
-            cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem'
-          }}>
-            {view === 'study' ? <><Grid3X3 size={14} /> Browse</> : <><Zap size={14} /> Study</>}
-          </button>
-          <button onClick={() => setShowAdd(true)} style={{
-            display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px',
-            borderRadius: 10, background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-            color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem',
-            boxShadow: '0 4px 20px rgba(124,58,237,0.35)'
-          }}>
-            <Plus size={15} /> Add Card
-          </button>
-        </div>
-      </div>
-
-      {/* ── Stats bar ── */}
-      {cards.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 20 }}>
-          {[
-            { label: 'Total', value: cards.length, icon: <Layers size={16} />, color: '#8b5cf6' },
-            { label: 'Mastered', value: mastered, icon: <Check size={16} />, color: '#10b981' },
-            { label: 'Progress', value: `${progress}%`, icon: <TrendingUp size={16} />, color: '#f59e0b' },
-          ].map(s => (
-            <div key={s.label} style={{
-              padding: '12px 16px', borderRadius: 12,
-              background: 'rgba(139,92,246,0.05)', border: '1px solid rgba(139,92,246,0.12)',
-              display: 'flex', alignItems: 'center', gap: 10
-            }}>
-              <span style={{ color: s.color }}>{s.icon}</span>
-              <div>
-                <p style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text)' }}>{s.value}</p>
-                <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 1 }}>{s.label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* ── Progress bar ── */}
-      {cards.length > 0 && (
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ height: 6, borderRadius: 99, background: 'rgba(139,92,246,0.1)', overflow: 'hidden' }}>
-            <div style={{
-              height: '100%', borderRadius: 99, width: `${progress}%`,
-              background: 'linear-gradient(90deg, #7c3aed, #10b981)',
-              transition: 'width 0.5s ease'
-            }} />
+    <PageTransition>
+      <div className="max-w-6xl mx-auto pb-24">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
+              <Layers size={26} className="text-[var(--accent)]" /> Flashcards
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1 font-medium">
+              {cards.length} cards · {mastered} mastered · {learning} learning
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button onClick={generateSummary} variant="ghost" className="flex items-center gap-1.5 py-2 text-xs">
+              <Sparkles size={14} className="text-[var(--accent)]" /> AI Summary
+            </Button>
+            <Button onClick={() => setView(v => v === 'browse' ? 'study' : 'browse')} variant="glass" className="flex items-center gap-1.5 py-2 text-xs border border-[var(--border)]">
+              {view === 'study' ? <><Grid3X3 size={14} /> Browse</> : <><Zap size={14} /> Study Mode</>}
+            </Button>
+            <Button onClick={() => setShowAdd(true)} variant="primary" className="flex items-center gap-1.5 py-2 text-xs">
+              <Plus size={15} /> Add Card
+            </Button>
           </div>
         </div>
-      )}
 
-      {/* ── Add Modal ── */}
-      {showAdd && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
-          backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 1100, padding: 16
-        }}>
-          <div style={{
-            background: 'var(--bg-2)', border: '1px solid rgba(139,92,246,0.3)',
-            borderRadius: 20, padding: 28, width: '100%', maxWidth: 500,
-            boxShadow: '0 25px 60px rgba(0,0,0,0.4)'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Brain size={20} style={{ color: '#8b5cf6' }} />
-                <h3 style={{ fontWeight: 700, color: 'var(--text)', fontSize: '1rem' }}>New Flashcard</h3>
-              </div>
-              <button onClick={() => setShowAdd(false)} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                <X size={15} />
-              </button>
-            </div>
-            <form onSubmit={add} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: '#a78bfa', textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block', marginBottom: 6 }}>
-                  Front — Question / Term
-                </label>
-                <textarea value={form.front} onChange={e => setForm({ ...form, front: e.target.value })} placeholder="e.g. What is the time complexity of QuickSort?" required
-                  style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(139,92,246,0.25)', background: 'rgba(139,92,246,0.07)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none', resize: 'vertical', minHeight: 80, fontFamily: 'inherit', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block', marginBottom: 6 }}>
-                  Back — Answer / Definition
-                </label>
-                <textarea value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} placeholder="e.g. O(n log n) average, O(n²) worst case..." required
-                  style={{ width: '100%', padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(52,211,153,0.2)', background: 'rgba(52,211,153,0.05)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none', resize: 'vertical', minHeight: 80, fontFamily: 'inherit', boxSizing: 'border-box' }} />
-              </div>
-              <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 600, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block', marginBottom: 6 }}>
-                  <Tag size={11} style={{ display: 'inline', marginRight: 4 }} /> Tags
-                </label>
-                <input value={form.tags} onChange={e => setForm({ ...form, tags: e.target.value })} placeholder="e.g. Sorting, DP, OS, DBMS"
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(245,158,11,0.2)', background: 'rgba(245,158,11,0.05)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box' }} />
-              </div>
-              <button type="submit" style={{ padding: '12px', borderRadius: 12, marginTop: 4, background: 'linear-gradient(135deg, #7c3aed, #a855f7)', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem', boxShadow: '0 4px 20px rgba(124,58,237,0.4)' }}>
-                ✨ Add Flashcard
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── AI Summary Modal ── */}
-      {showSummary && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
-          backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', zIndex: 1100, padding: 16
-        }}>
-          <div style={{
-            background: 'var(--bg-2)', border: '1px solid rgba(168,85,247,0.35)',
-            borderRadius: 20, padding: 28, width: '100%', maxWidth: 620,
-            maxHeight: '80vh', display: 'flex', flexDirection: 'column',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.5)'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Sparkles size={18} style={{ color: '#a855f7' }} />
+        {/* Stats Grid */}
+        {cards.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            {[
+              { label: 'Total Cards', value: cards.length, icon: <Layers size={18} />, color: 'var(--accent)' },
+              { label: 'Mastered', value: mastered, icon: <Check size={18} />, color: '#10b981' },
+              { label: 'Progress', value: `${progress}%`, icon: <TrendingUp size={18} />, color: '#f59e0b' },
+            ].map((s, index) => (
+              <Card key={index} hoverable={false} className="flex items-center gap-4 p-4 border border-[var(--border)] bg-[var(--surface)]">
+                <span className="p-3 rounded-xl bg-[var(--glass)]" style={{ color: s.color }}>{s.icon}</span>
                 <div>
-                  <h3 style={{ fontWeight: 700, color: 'var(--text)', fontSize: '1rem' }}>AI Key Points Summary</h3>
-                  <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                    Based on {filtered.length > 0 ? filtered.length : cards.length} {filter !== 'all' ? `"${filter}"` : ''} cards
+                  <p className="text-2xl font-black font-heading text-[var(--text)]">{s.value}</p>
+                  <p className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">{s.label}</p>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {/* Progress bar */}
+        {cards.length > 0 && (
+          <div className="mb-6">
+            <div className="h-2 rounded-full bg-[var(--bg-2)] overflow-hidden border border-[var(--border)]/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[#10b981] transition-all duration-500 ease-out" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+        )}
+
+        {/* Add Modal */}
+        {showAdd && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-[1100]">
+            <div className="glass-l2 w-full max-w-lg p-6 relative">
+              <button onClick={() => setShowAdd(false)} className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors border-none bg-transparent cursor-pointer">
+                <X size={20} />
+              </button>
+              <div className="flex items-center gap-2 mb-4">
+                <Brain size={20} className="text-[var(--accent)]" />
+                <h3 className="font-heading text-lg font-bold text-[var(--text)]">New Flashcard</h3>
+              </div>
+              <form onSubmit={add} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                    Front — Question / Term
+                  </label>
+                  <Input as="textarea" value={form.front} onChange={e => setForm({ ...form, front: e.target.value })} placeholder="e.g. What is the time complexity of QuickSort?" required className="w-full h-24" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                    Back — Answer / Definition
+                  </label>
+                  <Input as="textarea" value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} placeholder="e.g. O(n log n) average, O(n²) worst case..." required className="w-full h-24" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                    Tags
+                  </label>
+                  <Input value={form.tags} onChange={e => setForm({ ...form, tags: e.target.value })} placeholder="e.g. Sorting, DP, OS, DBMS" className="w-full" />
+                </div>
+                <Button type="submit" variant="primary" className="w-full py-2.5">
+                  ✨ Add Flashcard
+                </Button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* AI Summary Modal */}
+        {showSummary && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-[1100]">
+            <div className="glass-l2 w-full max-w-2xl p-6 relative max-h-[85vh] flex flex-col">
+              <button onClick={() => setShowSummary(false)} className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors border-none bg-transparent cursor-pointer">
+                <X size={20} />
+              </button>
+              <div className="flex items-center gap-2 mb-4 border-b border-[var(--border)]/30 pb-3">
+                <Sparkles size={20} className="text-[var(--accent)]" />
+                <div>
+                  <h3 className="font-heading text-lg font-bold text-[var(--text)]">AI Key Points Summary</h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                    Based on {filtered.length > 0 ? filtered.length : cards.length} cards
                   </p>
                 </div>
               </div>
-              <button onClick={() => setShowSummary(false)} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-muted)' }}>
-                <X size={15} />
-              </button>
-            </div>
-            <div style={{ overflowY: 'auto', flex: 1, paddingRight: 4 }}>
-              {summaryLoading ? (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
-                  <div style={{ width: 40, height: 40, borderRadius: '50%', border: '3px solid rgba(168,85,247,0.2)', borderTopColor: '#a855f7', animation: 'spin 0.8s linear infinite', margin: '0 auto 14px' }} />
-                  <p style={{ fontSize: '0.85rem' }}>Analysing your flashcards…</p>
-                  <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
+              <div className="overflow-y-auto flex-1 pr-2 scrollbar-thin">
+                {summaryLoading ? (
+                  <div className="text-center py-12 text-[var(--text-secondary)] flex flex-col items-center justify-center gap-3">
+                    <RefreshCw size={24} className="animate-spin text-[var(--accent)]" />
+                    <p className="text-sm">Analysing flashcard concepts…</p>
+                  </div>
+                ) : (
+                  <AISummaryText text={summary} />
+                )}
+              </div>
+              {!summaryLoading && (
+                <div className="mt-4 pt-3 border-t border-[var(--border)]/30 flex justify-end">
+                  <Button onClick={generateSummary} variant="ghost" className="flex items-center gap-1.5 text-xs py-2">
+                    <RotateCcw size={13} /> Regenerate
+                  </Button>
                 </div>
-              ) : (
-                <AISummaryText text={summary} />
               )}
             </div>
-            {!summaryLoading && (
-              <button onClick={generateSummary} style={{ marginTop: 16, padding: '9px', borderRadius: 10, fontSize: '0.82rem', background: 'rgba(168,85,247,0.1)', border: '1px solid rgba(168,85,247,0.25)', color: '#a855f7', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                <RotateCcw size={13} /> Regenerate
-              </button>
-            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── Empty state ── */}
-      {cards.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)' }}>
-          <div style={{ width: 70, height: 70, borderRadius: 20, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-            <BookOpen size={30} style={{ color: '#8b5cf6' }} />
-          </div>
-          <p style={{ fontWeight: 700, color: 'var(--text)', fontSize: '1rem' }}>No flashcards yet</p>
-          <p style={{ fontSize: '0.82rem', marginTop: 6, maxWidth: 280, margin: '6px auto 0' }}>Add cards for DS/Algo patterns, OS concepts, DBMS, system design and more.</p>
-          <button onClick={() => setShowAdd(true)} style={{ marginTop: 20, padding: '10px 22px', borderRadius: 10, background: 'linear-gradient(135deg, #7c3aed, #a855f7)', color: '#fff', border: 'none', cursor: 'pointer', fontWeight: 700, fontSize: '0.85rem' }}>
-            Create First Card
-          </button>
-        </div>
-      )}
+        {/* Empty state */}
+        {cards.length === 0 && (
+          <EmptyState 
+            icon={BookOpen}
+            iconColor="var(--accent)"
+            title="No flashcards yet"
+            description="Add cards for DS/Algo patterns, OS concepts, DBMS, system design and more."
+            actionLabel="Create First Card"
+            onAction={() => setShowAdd(true)}
+          />
+        )}
 
-      {/* ── Content ── */}
-      {cards.length > 0 && (
-        <>
-          {/* Filter + Search */}
-          <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input value={search} onChange={e => { setSearch(e.target.value); setIdx(0) }} placeholder="🔍  Search cards…"
-              style={{ flex: 1, minWidth: 160, padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(139,92,246,0.2)', background: 'rgba(139,92,246,0.06)', color: 'var(--text)', fontSize: '0.85rem', outline: 'none' }} />
-            <div style={{ display: 'flex', gap: 6 }}>
-              {[
-                { key: 'all', label: 'All' },
-                { key: 'learning', label: '📖 Learning' },
-                { key: 'mastered', label: '✅ Mastered' },
-              ].map(f => (
-                <button key={f.key} onClick={() => { setFilter(f.key); setIdx(0); setFlipped(false) }} style={{ padding: '7px 14px', borderRadius: 20, fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', border: 'none', whiteSpace: 'nowrap', background: filter === f.key ? '#8b5cf6' : 'rgba(139,92,246,0.1)', color: filter === f.key ? '#fff' : 'var(--text-muted)' }}>{f.label}</button>
-              ))}
+        {/* Content */}
+        {cards.length > 0 && (
+          <>
+            {/* Filter + Search */}
+            <div className="flex flex-col sm:flex-row gap-3 mb-6 items-stretch sm:items-center">
+              <Input value={search} onChange={e => { setSearch(e.target.value); setIdx(0) }} placeholder="Search cards by question, answer, tags…" className="flex-1 text-sm py-2 px-3 bg-[var(--surface)] border-[var(--border)]" />
+              <div className="flex gap-1.5 self-start">
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'learning', label: 'Learning' },
+                  { key: 'mastered', label: 'Mastered' },
+                ].map(f => (
+                  <button key={f.key} onClick={() => { setFilter(f.key); setIdx(0); setFlipped(false) }}
+                    className={`text-xs px-3.5 py-2 rounded-full font-semibold cursor-pointer border transition-all
+                      ${filter === f.key 
+                        ? 'bg-[var(--accent)] text-white border-transparent shadow-sm' 
+                        : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--glass-hover)] hover:text-[var(--text)]'}`}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* ── STUDY MODE ── */}
-          {view === 'study' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {filtered.length === 0 ? 'No cards match' : `Card ${idx + 1} of ${filtered.length}`}
-              </p>
+            {/* STUDY MODE */}
+            {view === 'study' && (
+              <div className="flex flex-col items-center gap-6 max-w-xl mx-auto">
+                <p className="text-xs text-[var(--text-muted)] font-semibold font-mono">
+                  {filtered.length === 0 ? 'No cards match filters' : `Card ${idx + 1} of ${filtered.length}`}
+                </p>
 
-              {card ? (
-                <>
-                  {/* Flip card with CSS 3D */}
-                  <div style={{ width: '100%', maxWidth: 540, perspective: '1000px' }}>
-                    <div ref={cardRef} onClick={() => setFlipped(f => !f)} style={{
-                      width: '100%', minHeight: 260, cursor: 'pointer', position: 'relative',
-                      transformStyle: 'preserve-3d',
-                      transition: 'transform 0.55s cubic-bezier(0.4,0,0.2,1)',
-                      transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-                    }}>
-                      {/* Front */}
-                      <div style={{
-                        position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-                        borderRadius: 20, padding: '32px 28px',
-                        background: 'linear-gradient(135deg, rgba(124,58,237,0.12), rgba(139,92,246,0.06))',
-                        border: '1px solid rgba(139,92,246,0.25)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center',
-                        justifyContent: 'center', gap: 14, textAlign: 'center',
-                        boxShadow: '0 8px 32px rgba(124,58,237,0.15)'
-                      }}>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#a78bfa', textTransform: 'uppercase', letterSpacing: '0.1em', background: 'rgba(139,92,246,0.15)', padding: '4px 12px', borderRadius: 99 }}>❓ Question</span>
-                        <div style={{ fontSize: '1.05rem', color: 'var(--text)', lineHeight: 1.65, fontWeight: 500, textAlign: 'center' }}>
-                          <CardText text={card.front} />
-                        </div>
-                        {card.tags && (
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
-                            {card.tags.split(',').map(t => (
-                              <span key={t} style={{ fontSize: '0.68rem', color: '#f59e0b', background: 'rgba(245,158,11,0.12)', padding: '2px 10px', borderRadius: 99, fontWeight: 600 }}>{t.trim()}</span>
-                            ))}
+                {card ? (
+                  <>
+                    {/* Flip card container */}
+                    <div className="w-full h-80 relative select-none" style={{ perspective: '1000px' }}>
+                      <div ref={cardRef} onClick={() => setFlipped(f => !f)} className="w-full h-full cursor-pointer relative transition-transform duration-500 ease-out" style={{ transformStyle: 'preserve-3d', transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)' }}>
+                        
+                        {/* Front Face */}
+                        <div className="absolute inset-0 rounded-2xl p-8 border border-[var(--border)] bg-[var(--surface)] flex flex-col items-center justify-center gap-4 text-center shadow-lg backface-hidden" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}>
+                          <span className="text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] bg-[var(--accent-light)] px-3 py-1 rounded-full">❓ Question</span>
+                          <div className="text-base text-[var(--text)] font-semibold leading-relaxed overflow-y-auto max-h-[70%] pr-1 scrollbar-thin">
+                            <CardText text={card.front} />
                           </div>
-                        )}
-                        <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>Tap to reveal →</p>
-                      </div>
-                      {/* Back */}
-                      <div style={{
-                        position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden',
-                        transform: 'rotateY(180deg)', borderRadius: 20, padding: '32px 28px',
-                        background: 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.06))',
-                        border: '1px solid rgba(16,185,129,0.25)',
-                        display: 'flex', flexDirection: 'column', alignItems: 'center',
-                        justifyContent: 'center', gap: 14, textAlign: 'center',
-                        boxShadow: '0 8px 32px rgba(16,185,129,0.1)'
-                      }}>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.1em', background: 'rgba(16,185,129,0.12)', padding: '4px 12px', borderRadius: 99 }}>✅ Answer</span>
-                        <div style={{ fontSize: '1.05rem', color: 'var(--text)', lineHeight: 1.65, textAlign: 'center' }}>
-                          <CardText text={card.back} />
+                          {card.tags && (
+                            <div className="flex gap-1.5 flex-wrap justify-center mt-2">
+                              {card.tags.split(',').map(t => (
+                                <Badge key={t} color="var(--accent)" className="normal-case text-[9px] py-0 px-2.5 font-bold">
+                                  {t.trim()}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-[10px] text-[var(--text-muted)] mt-2">Click card to reveal answer</p>
                         </div>
+
+                        {/* Back Face */}
+                        <div className="absolute inset-0 rounded-2xl p-8 border border-[var(--border)] bg-[var(--surface)] flex flex-col items-center justify-center gap-4 text-center shadow-lg backface-hidden" style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+                          <span className="text-[10px] font-bold tracking-wider uppercase text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-full border border-emerald-400/20">✅ Answer</span>
+                          <div className="text-base text-[var(--text)] font-medium leading-relaxed overflow-y-auto max-h-[80%] pr-1 scrollbar-thin">
+                            <CardText text={card.back} />
+                          </div>
+                        </div>
+
                       </div>
                     </div>
-                  </div>
 
-                  {/* Controls */}
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-                    <button onClick={() => navigate('left')} style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                      <ChevronLeft size={18} />
-                    </button>
-                    {flipped ? (
-                      <>
-                        <button onClick={() => rate(1)} style={{ padding: '10px 18px', borderRadius: 10, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }}>😓 Hard</button>
-                        <button onClick={() => rate(2)} style={{ padding: '10px 18px', borderRadius: 10, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', color: '#fbbf24', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }}>🤔 Okay</button>
-                        <button onClick={() => rate(4)} style={{ padding: '10px 18px', borderRadius: 10, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', cursor: 'pointer', fontWeight: 700, fontSize: '0.82rem' }}>🚀 Easy</button>
-                      </>
-                    ) : (
-                      <button onClick={() => navigate('right')} style={{ padding: '10px 22px', borderRadius: 10, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)', color: 'var(--text-muted)', cursor: 'pointer', fontWeight: 600, fontSize: '0.82rem' }}>Skip →</button>
-                    )}
-                    <button onClick={() => navigate('right')} style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(139,92,246,0.1)', border: '1px solid rgba(139,92,246,0.2)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                      <ChevronRight size={18} />
-                    </button>
-                  </div>
-                  <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', opacity: 0.6 }}>Click card to flip</p>
-                </>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>No cards match this filter</div>
-              )}
-            </div>
-          )}
-
-          {/* ── BROWSE MODE ── */}
-          {view === 'browse' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
-              {filtered.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', gridColumn: '1/-1', textAlign: 'center', padding: '30px 0' }}>No cards match your search / filter.</p>
-              ) : filtered.map(c => (
-                <div key={c.id} style={{
-                  borderRadius: 16, padding: '18px 18px 14px', cursor: 'default',
-                  background: c.ease >= 3 ? 'linear-gradient(135deg, rgba(16,185,129,0.08), rgba(6,182,212,0.04))' : 'linear-gradient(135deg, rgba(124,58,237,0.07), rgba(139,92,246,0.04))',
-                  border: `1px solid ${c.ease >= 3 ? 'rgba(16,185,129,0.2)' : 'rgba(139,92,246,0.18)'}`,
-                  transition: 'transform 0.15s, box-shadow 0.15s', boxShadow: '0 2px 12px rgba(0,0,0,0.08)'
-                }}
-                  onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.15)' }}
-                  onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.08)' }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <span style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: c.ease >= 3 ? '#34d399' : '#a78bfa', background: c.ease >= 3 ? 'rgba(16,185,129,0.12)' : 'rgba(139,92,246,0.12)', padding: '3px 9px', borderRadius: 99 }}>
-                      {c.ease >= 3 ? '✅ Mastered' : '📖 Learning'}
-                    </span>
-                    <button onClick={() => del(c.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', opacity: 0.45, padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center' }}
-                      onMouseEnter={e => e.currentTarget.style.opacity = 1}
-                      onMouseLeave={e => e.currentTarget.style.opacity = 0.45}
-                    ><X size={13} /></button>
-                  </div>
-                  <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text)', marginBottom: 8, lineHeight: 1.4 }}>
-                    <CardText text={c.front} />
-                  </p>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', borderTop: '1px solid rgba(139,92,246,0.1)', paddingTop: 8, lineHeight: 1.5 }}>
-                    <CardText text={c.back} />
-                  </div>
-                  {c.tags && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 10 }}>
-                      {c.tags.split(',').map(t => (
-                        <span key={t} style={{ fontSize: '0.65rem', color: '#f59e0b', background: 'rgba(245,158,11,0.1)', padding: '2px 8px', borderRadius: 99, fontWeight: 600 }}>{t.trim()}</span>
-                      ))}
+                    {/* Study Controls */}
+                    <div className="flex items-center gap-2 justify-center flex-wrap mt-4">
+                      <Button onClick={() => navigate('left')} variant="ghost" className="p-2 border border-[var(--border)]">
+                        <ChevronLeft size={18} />
+                      </Button>
+                      {flipped ? (
+                        <>
+                          <Button onClick={() => rate(1)} variant="danger" className="text-xs px-4 py-2 font-bold">Hard</Button>
+                          <Button onClick={() => rate(2)} variant="glass" className="text-xs px-4 py-2 font-bold text-amber-500 hover:text-amber-600 border border-amber-500/20">Okay</Button>
+                          <Button onClick={() => rate(4)} variant="glass" className="text-xs px-4 py-2 font-bold text-emerald-500 hover:text-emerald-600 border border-emerald-500/20">Easy</Button>
+                        </>
+                      ) : (
+                        <Button onClick={() => navigate('right')} variant="secondary" className="text-xs px-5 py-2">Skip Card</Button>
+                      )}
+                      <Button onClick={() => navigate('right')} variant="ghost" className="p-2 border border-[var(--border)]">
+                        <ChevronRight size={18} />
+                      </Button>
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+                  </>
+                ) : (
+                  <div className="text-center py-12 text-[var(--text-secondary)] text-sm">No flashcards match active filters</div>
+                )}
+              </div>
+            )}
+
+            {/* BROWSE MODE */}
+            {view === 'browse' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filtered.length === 0 ? (
+                  <p className="text-[var(--text-secondary)] text-sm col-span-full text-center py-12">No cards matched your query.</p>
+                ) : filtered.map(c => (
+                  <Card key={c.id} hoverable={true} className="border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-4 relative group">
+                    <div>
+                      <div className="flex justify-between items-center mb-3">
+                        <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                          c.ease >= 3 
+                            ? 'bg-emerald-500/15 border-emerald-500/25 text-emerald-400' 
+                            : 'bg-[var(--accent-light)] border-[var(--accent)]/20 text-[var(--accent-2)]'
+                        }`}>
+                          {c.ease >= 3 ? 'Mastered' : 'Learning'}
+                        </span>
+                        <button onClick={() => del(c.id)} className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-[var(--text-muted)] hover:text-red-400 border-none bg-transparent cursor-pointer">
+                          <X size={14} />
+                        </button>
+                      </div>
+                      <h4 className="text-sm font-bold text-[var(--text)] leading-snug mb-2 pr-4">
+                        <CardText text={c.front} />
+                      </h4>
+                      <div className="text-xs text-[var(--text-secondary)] leading-relaxed border-t border-[var(--border)]/30 pt-2.5">
+                        <CardText text={c.back} />
+                      </div>
+                    </div>
+                    {c.tags && (
+                      <div className="flex gap-1.5 flex-wrap mt-2">
+                        {c.tags.split(',').map(t => (
+                          <Badge key={t} color="var(--accent)" className="normal-case text-[9px] py-0 px-2.5 font-bold">
+                            {t.trim()}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </PageTransition>
   )
 }

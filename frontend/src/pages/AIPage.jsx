@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useToast } from '../components/Toast'
+import { PageTransition } from '../components/shared'
 import {
   Sparkles, Send, RotateCcw, StopCircle,
   CheckSquare, Code2, FileText, BookOpen, Bookmark, Plus, Mail,
@@ -454,6 +455,19 @@ export default function AIPage({ setActive }) {
           let evt
           try { evt = JSON.parse(raw) } catch { continue }
           switch (evt.type) {
+            case 'sources':
+              setMessages(prev => {
+                const copy = [...prev]
+                let idx = copy.length - 1
+                while (idx >= 0 && copy[idx].role !== 'assistant') idx--
+                if (idx < 0) {
+                  copy.push({ role: 'assistant', content: '', toolCalls: [], sources: evt.sources })
+                } else {
+                  copy[idx] = { ...copy[idx], sources: evt.sources }
+                }
+                return copy
+              })
+              break
             case 'tool_call':
               if (evt.name === 'open_dashboard_page') {
                 const args = evt.args || {}
@@ -504,7 +518,8 @@ export default function AIPage({ setActive }) {
   const onKey = (e) => { if (e.key==='Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
   return (
-    <div className="ai-page">
+    <PageTransition>
+      <div className="ai-page">
       <div className="ai-header">
         <div style={{ display:'flex', alignItems:'center', gap:'10px', flexWrap:'wrap' }}>
           <Sparkles size={20} style={{ color:'var(--accent)' }} />
@@ -745,6 +760,29 @@ export default function AIPage({ setActive }) {
                   ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{msg.content}</ReactMarkdown>
                   : <span>{msg.content}</span>
                 }
+                {msg.role === 'assistant' && msg.sources?.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--glass-border)' }}>
+                    <span style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', alignSelf: 'center' }}>Sources</span>
+                    {msg.sources.map((s, si) => (
+                      <button
+                        key={si}
+                        onClick={() => {
+                          localStorage.setItem('dashboard_pending_item_select', String(s.source_id))
+                          setActive?.(s.source_type === 'bookmark' ? 'bookmarks' : s.source_type === 'hld-note' ? 'hld' : 'notes')
+                        }}
+                        title={s.content?.slice(0, 200)}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '5px',
+                          padding: '3px 9px', borderRadius: '999px', cursor: 'pointer',
+                          background: 'var(--accent-light)', border: '1px solid var(--glass-border)',
+                          color: 'var(--accent)', fontSize: '0.7rem', fontWeight: 600,
+                        }}
+                      >
+                        {s.source_type === 'bookmark' ? '🔖' : '📄'} {s.title || 'Untitled'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -793,7 +831,7 @@ export default function AIPage({ setActive }) {
                   padding: '4px 10px', borderRadius: 8, transition: 'all 0.2s',
                   fontSize: '0.74rem', fontWeight: 500,
                 }}
-                className="hover:bg-zinc-800/40 text-xs"
+                className="hover:bg-[rgba(var(--accent-rgb),0.12)] text-xs"
               >
                 <Eye size={13} />
                 {showContextPreview ? 'Hide Scanned' : 'Preview Scanned'}
@@ -884,6 +922,7 @@ export default function AIPage({ setActive }) {
         }
       </div>
       </>)}
-    </div>
+      </div>
+    </PageTransition>
   )
 }

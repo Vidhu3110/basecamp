@@ -72,10 +72,10 @@ export default function SearchBar({ onNavigate }) {
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1100] flex items-start justify-center pt-[15vh] p-4"
       onClick={() => setOpen(false)}>
-      <div className="glass rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden"
+      <div className="glass-l2 w-full max-w-xl overflow-hidden"
         onClick={e => e.stopPropagation()}>
         {/* Input */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--glass-border-subtle)]">
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
           <Search size={18} className="text-foreground-muted flex-shrink-0" />
           <input
             ref={inputRef}
@@ -85,7 +85,7 @@ export default function SearchBar({ onNavigate }) {
             className="flex-1 bg-transparent text-foreground text-sm placeholder:text-foreground-muted focus:outline-none"
           />
           {loading && <span className="text-foreground-muted text-xs animate-pulse">Searching...</span>}
-          <button onClick={() => setOpen(false)} className="text-foreground-muted hover:text-foreground transition-colors">
+          <button onClick={() => setOpen(false)} className="text-foreground-muted hover:text-foreground transition-colors border-none bg-transparent cursor-pointer">
             <X size={18} />
           </button>
         </div>
@@ -103,7 +103,7 @@ export default function SearchBar({ onNavigate }) {
             const Icon = meta.icon
             return (
               <button key={i} onClick={() => pick(r)}
-                className="w-full flex items-start gap-3 px-4 py-3 hover:bg-[var(--accent-light)] transition-colors text-left border-b border-[var(--glass-border-subtle)] last:border-0">
+                className="w-full flex items-start gap-3 px-4 py-3 hover:bg-[var(--accent-light)] transition-colors text-left border-b border-[var(--border)] last:border-0 cursor-pointer bg-transparent">
                 <Icon size={16} className={`flex-shrink-0 mt-0.5 ${meta.color}`} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
@@ -122,9 +122,9 @@ export default function SearchBar({ onNavigate }) {
         </div>
 
         {results.length > 0 && (
-          <div className="px-4 py-2 border-t border-[var(--glass-border-subtle)] flex items-center gap-4 text-foreground-muted text-xs">
+          <div className="px-4 py-2 border-t border-[var(--border)] flex items-center gap-4 text-foreground-muted text-xs">
             <span>{results.length} results</span>
-            <span>Press <kbd className="bg-[var(--glass)] px-1 rounded border border-[var(--glass-border-subtle)]">Esc</kbd> to close</span>
+            <span>Press <kbd className="bg-[var(--glass)] px-1 rounded border border-[var(--border)]">Esc</kbd> to close</span>
           </div>
         )}
       </div>

@@ -3,8 +3,13 @@ import { api } from '../utils/api'
 import {
   FolderOpen, Upload, Download, Trash2, FileText,
   FileImage, File, Search, Tag, Info, X, CheckCircle, Eye,
-  ZoomIn, ZoomOut, RotateCw, Sparkles, Loader2, Lock, Unlock
+  ZoomIn, ZoomOut, RotateCw, Sparkles, Loader2, Lock, Unlock, ShieldCheck
 } from 'lucide-react'
+import Card from '../components/shared/Card'
+import Button from '../components/shared/Button'
+import Input from '../components/shared/Input'
+import Badge from '../components/shared/Badge'
+import PageTransition from '../components/shared/PageTransition'
 
 const CATEGORIES = ['All', 'Resume', 'Certificate', 'ID', 'Academic', 'Finance', 'Medical', 'Other']
 
@@ -34,37 +39,35 @@ export default function DocumentsPage() {
   const [search, setSearch]       = useState('')
   const [dragging, setDragging]   = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [modal, setModal]         = useState(null)   // upload modal
-  const [viewer, setViewer]       = useState(null)   // { doc, blobUrl, type, textContent? }
+  const [modal, setModal]         = useState(null)
+  const [viewer, setViewer]       = useState(null)
   const [viewerLoading, setViewerLoading] = useState(false)
   const [imgZoom, setImgZoom]     = useState(1)
   const [imgRotation, setImgRotation] = useState(0)
   const [toast, setToast]         = useState(null)
   const [analyzingId, setAnalyzingId] = useState(null)
+  const [organizing, setOrganizing] = useState(false)
   const fileRef = useRef()
   const confirmPinRef = useRef(null)
 
-  // Vault PIN lock/unlock states
+  // Vault PIN state
   const [isUnlocked, setIsUnlocked] = useState(false)
   const [hasPin, setHasPin]         = useState(false)
-  const [pinLoading, setPinLoading] = useState(true)
   const [pinInput, setPinInput]     = useState('')
   const [confirmPin, setConfirmPin] = useState('')
   const [errorMsg, setErrorMsg]     = useState('')
-  const [organizing, setOrganizing] = useState(false)
+  const [checkingPin, setCheckingPin] = useState(true)
 
+  // On mount, check if user has a PIN set
   useEffect(() => {
-    async function checkVault() {
-      try {
-        const res = await api.getVaultStatus()
-        setHasPin(res.has_pin)
-      } catch (err) {
-        console.error('Failed to get vault status:', err)
-      } finally {
-        setPinLoading(false)
-      }
-    }
-    checkVault()
+    api.getVaultStatus().then(res => {
+      setHasPin(res.has_pin)
+      if (!res.has_pin) setIsUnlocked(true)
+      setCheckingPin(false)
+    }).catch(() => {
+      setIsUnlocked(true)
+      setCheckingPin(false)
+    })
   }, [])
 
   const load = useCallback(async () => {
@@ -108,7 +111,6 @@ export default function DocumentsPage() {
       await load()
       showToast('Uploaded!')
       setModal(null)
-      // Auto-analyze right after upload if it's a PDF or text file
       const t = modal.file.type || ''
       if (t.includes('pdf') || t.startsWith('text/') || t.includes('json')) {
         setAnalyzingId(uploaded.id)
@@ -116,7 +118,7 @@ export default function DocumentsPage() {
           const res = await api.analyzeDocument(uploaded.id)
           setDocs(d => d.map(x => x.id === uploaded.id ? res.document : x))
           showToast(`✨ AI tagged: ${res.tags?.slice(0, 3).join(', ')}`)
-        } catch { /* AI optional — don't block */ }
+        } catch { /* AI optional */ }
         setAnalyzingId(null)
       }
     } catch { showToast('Upload failed', false) }
@@ -140,8 +142,6 @@ export default function DocumentsPage() {
       const blob = await api.downloadDocument(doc.id)
       const blobUrl = URL.createObjectURL(blob)
       const type = doc.file_type || ''
-
-      // For text-like files, read as text so we can display in a <pre>
       if (type.startsWith('text/') || type.includes('json') || type.includes('javascript')) {
         const textContent = await blob.text()
         setViewer({ doc, blobUrl, type, textContent })
@@ -168,7 +168,6 @@ export default function DocumentsPage() {
     setAnalyzingId(doc.id)
     try {
       const res = await api.analyzeDocument(doc.id)
-      // Update local state with the refreshed document from server
       setDocs(d => d.map(x => x.id === doc.id ? res.document : x))
       showToast(`✨ AI tagged: ${res.tags?.slice(0, 3).join(', ')}`)
     } catch (e) {
@@ -177,41 +176,32 @@ export default function DocumentsPage() {
     setAnalyzingId(null)
   }
 
+  // ── PIN logic ────────────────────────────────────────────────────────────────
   const verifyPin = async (pinValue) => {
     setErrorMsg('')
     if (pinValue.length !== 4 || !/^\d+$/.test(pinValue)) {
-      setErrorMsg('PIN must be 4 digits')
-      return
+      setErrorMsg('PIN must be 4 digits'); return
     }
     try {
       const res = await api.verifyVaultPin({ pin: pinValue })
-      if (res.ok) {
-        setIsUnlocked(true)
-        setPinInput('')
-      }
+      if (res.ok) { setIsUnlocked(true); setPinInput('') }
     } catch (err) {
       setErrorMsg(err.message || 'Incorrect PIN')
       setPinInput('')
     }
   }
 
-  const setPin = async (pinValue, confirmValue) => {
+  const setVaultPin = async (pinValue, confirmValue) => {
     setErrorMsg('')
     if (pinValue.length !== 4 || !/^\d+$/.test(pinValue)) {
-      setErrorMsg('PIN must be 4 digits')
-      return
+      setErrorMsg('PIN must be 4 digits'); return
     }
-    if (pinValue !== confirmValue) {
-      setErrorMsg('PINs do not match')
-      return
-    }
+    if (pinValue !== confirmValue) { setErrorMsg('PINs do not match'); return }
     try {
       const res = await api.setVaultPin({ pin: pinValue })
       if (res.ok) {
-        setHasPin(true)
-        setIsUnlocked(true)
-        setPinInput('')
-        setConfirmPin('')
+        setHasPin(true); setIsUnlocked(true)
+        setPinInput(''); setConfirmPin('')
         showToast('Vault PIN set successfully!')
       }
     } catch (err) {
@@ -219,44 +209,23 @@ export default function DocumentsPage() {
     }
   }
 
-  const handleVerifyPin = async (e) => {
-    if (e) e.preventDefault()
-    await verifyPin(pinInput)
-  }
-
-  const handleSetPin = async (e) => {
-    if (e) e.preventDefault()
-    await setPin(pinInput, confirmPin)
-  }
-
   const handlePinInputChange = (e) => {
-    const val = e.target.value.replace(/\D/g, '')
+    const val = e.target.value.replace(/\D/g, '').slice(0, 4)
     setPinInput(val)
     if (val.length === 4) {
-      if (hasPin) {
-        verifyPin(val)
-      } else {
-        setTimeout(() => {
-          confirmPinRef.current?.focus()
-        }, 10)
-      }
+      if (hasPin) verifyPin(val)
+      else setTimeout(() => confirmPinRef.current?.focus(), 10)
     }
   }
 
   const handleConfirmPinInputChange = (e) => {
-    const val = e.target.value.replace(/\D/g, '')
+    const val = e.target.value.replace(/\D/g, '').slice(0, 4)
     setConfirmPin(val)
-    if (val.length === 4) {
-      setPin(pinInput, val)
-    }
+    if (val.length === 4) setVaultPin(pinInput, val)
   }
 
   const handleLockVault = () => {
-    setIsUnlocked(false)
-    setPinInput('')
-    setConfirmPin('')
-    setErrorMsg('')
-    setDocs([])
+    setIsUnlocked(false); setPinInput(''); setConfirmPin(''); setErrorMsg(''); setDocs([])
   }
 
   const handleAutoOrganize = async () => {
@@ -264,12 +233,10 @@ export default function DocumentsPage() {
     try {
       const res = await api.autoOrganizeDocuments()
       setDocs(res.documents)
-      showToast(res.message || 'Vault successfully organized by AI!')
+      showToast(res.message || 'Vault organized by AI!')
     } catch (err) {
       showToast(err.message || 'Failed to organize vault', false)
-    } finally {
-      setOrganizing(false)
-    }
+    } finally { setOrganizing(false) }
   }
 
   const visible = docs.filter(d =>
@@ -278,425 +245,493 @@ export default function DocumentsPage() {
       d.description?.toLowerCase().includes(search.toLowerCase()))
   )
 
-  if (pinLoading) {
+  // ── Locked screen ───────────────────────────────────────────────────────────
+  if (checkingPin) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <Loader2 size={36} className="animate-spin text-purple-500" />
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 size={32} className="animate-spin text-[var(--accent)]" />
       </div>
     )
   }
 
   if (!isUnlocked) {
     return (
-      <div className="flex flex-col items-center justify-center p-6 min-h-[500px] animate-fade-in">
-        <div className="w-full max-w-sm rounded-2xl p-8 shadow-2xl transition-all"
-             style={{ 
-               background: 'var(--surface)', 
-               border: '1px solid var(--glass-border)',
-               boxShadow: '0 8px 32px rgba(0,0,0,0.5), 0 0 40px rgba(139, 92, 246, 0.05)'
-             }}>
-          
-          <div className="flex flex-col items-center gap-3 mb-6 text-center">
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-1"
-                 style={{ 
-                   background: 'rgba(168, 85, 247, 0.1)', 
-                   border: '1.5px solid rgba(168, 85, 247, 0.3)',
-                   boxShadow: '0 0 20px rgba(168, 85, 247, 0.15)'
-                 }}>
-              <Lock className="text-purple-400" size={26} />
+      <PageTransition pageKey="documents-locked">
+        <div className="flex items-center justify-center min-h-[70vh] p-4">
+          <Card
+            hoverable={false}
+            className="w-full max-w-[380px] p-8 text-center flex flex-col items-center bg-[var(--card)] border-[var(--border)] shadow-2xl"
+          >
+            <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[var(--accent)] to-indigo-500 flex items-center justify-center shadow-[0_4px_20px_rgba(124,108,255,0.4)] mb-5 select-none">
+              <ShieldCheck size={30} className="text-white" />
             </div>
-            <h2 className="text-xl font-bold text-white">
-              {hasPin ? 'Unlock Document Vault' : 'Set Up Vault PIN'}
+            <h2 className="font-heading font-bold text-lg text-foreground mb-1.5">
+              Document Vault
             </h2>
-            <p className="text-zinc-400 text-xs px-4">
-              {hasPin 
-                ? 'Enter your 4-digit PIN to access your secure documents.'
-                : 'Configure a secure 4-digit PIN to encrypt and lock your vault.'}
+            <p className="text-xs text-foreground-muted mb-6">
+              {hasPin ? 'Enter your 4-digit PIN to unlock' : 'Set a PIN to protect your documents'}
             </p>
-          </div>
 
-          <form onSubmit={hasPin ? handleVerifyPin : handleSetPin} className="flex flex-col gap-4">
-            <div>
-              <label className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider block mb-1.5">
-                {hasPin ? 'Enter PIN' : 'Choose PIN'}
-              </label>
-              <input 
-                type="password"
-                maxLength={4}
-                autoFocus
-                value={pinInput}
-                onChange={handlePinInputChange}
-                placeholder="••••"
-                className="w-full text-center tracking-[1em] py-3 text-lg font-bold bg-zinc-950 border border-zinc-800 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
-              />
+            {/* PIN dots display */}
+            <div className="flex gap-2.5 justify-center mb-6 select-none">
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} className={`w-3 h-3 rounded-full transition-all duration-150 ${
+                  pinInput.length > i 
+                    ? 'bg-[var(--accent)] shadow-[0_0_8px_var(--accent)] scale-110' 
+                    : 'bg-white/10'
+                }`} />
+              ))}
             </div>
+
+            <Input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={pinInput}
+              onChange={handlePinInputChange}
+              placeholder={hasPin ? '••••' : 'Create PIN'}
+              autoFocus
+              className="w-full text-center text-xl py-2.5 tracking-[0.5em] mb-3"
+            />
 
             {!hasPin && (
-              <div>
-                <label className="text-zinc-500 text-[10px] font-bold uppercase tracking-wider block mb-1.5">
-                  Confirm PIN
-                </label>
-                <input 
-                  type="password"
-                  maxLength={4}
+              <>
+                {/* Confirm dots */}
+                <div className="flex gap-2.5 justify-center mt-2 mb-4 select-none">
+                  {[0, 1, 2, 3].map(i => (
+                    <div key={i} className={`w-3 h-3 rounded-full transition-all duration-150 ${
+                      confirmPin.length > i 
+                        ? 'bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.5)] scale-110' 
+                        : 'bg-white/10'
+                    }`} />
+                  ))}
+                </div>
+                <Input
                   ref={confirmPinRef}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
                   value={confirmPin}
                   onChange={handleConfirmPinInputChange}
-                  placeholder="••••"
-                  className="w-full text-center tracking-[1em] py-3 text-lg font-bold bg-zinc-950 border border-zinc-800 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
+                  placeholder="Confirm PIN"
+                  className="w-full text-center text-xl py-2.5 tracking-[0.5em] mb-4"
                 />
-              </div>
+              </>
             )}
 
             {errorMsg && (
-              <p className="text-red-500 text-xs text-center font-medium mt-1 animate-pulse">
-                ⚠️ {errorMsg}
-              </p>
+              <p className="text-xs text-rose-400 mb-4">{errorMsg}</p>
             )}
 
-            <button 
-              type="submit"
-              disabled={pinInput.length !== 4 || (!hasPin && confirmPin.length !== 4)}
-              className="w-full mt-4 flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white py-3 rounded-xl text-sm font-semibold transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer shadow-lg"
-              style={{ boxShadow: '0 4px 16px rgba(168, 85, 247, 0.3)' }}
+            <Button
+              variant="primary"
+              onClick={() => hasPin ? verifyPin(pinInput) : setVaultPin(pinInput, confirmPin)}
+              className="w-full py-2.5 text-background font-bold text-sm"
             >
-              <Unlock size={14} />
-              {hasPin ? 'Unlock Vault' : 'Activate Vault'}
-            </button>
-          </form>
+              {hasPin ? 'Unlock Vault' : 'Set PIN & Unlock'}
+            </Button>
+
+            {!hasPin && (
+              <button
+                onClick={() => { setIsUnlocked(true) }}
+                className="bg-transparent border-none text-foreground-muted hover:text-foreground text-[11px] underline mt-4 cursor-pointer font-sans"
+              >
+                Skip (no PIN)
+              </button>
+            )}
+          </Card>
         </div>
-      </div>
+      </PageTransition>
     )
   }
 
+  // ── Unlocked vault ──────────────────────────────────────────────────────────
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      {/* Toast */}
-      {toast && (
-        <div className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-white text-sm transition-all
-          ${toast.ok ? 'bg-green-600' : 'bg-red-600'}`}>
-          <CheckCircle size={16} /> {toast.msg}
-        </div>
-      )}
-
-      <div className="flex items-center gap-3 mb-6">
-        <FolderOpen className="text-purple-400" size={28} />
-        <div>
-          <h1 className="text-2xl font-bold text-white">Document Vault</h1>
-          <p className="text-zinc-400 text-sm">Securely store your important files</p>
-        </div>
-        
-        <div className="ml-auto flex items-center gap-2">
-          {/* AI Organize Button */}
-          <button 
-            onClick={handleAutoOrganize} 
-            disabled={organizing || docs.length === 0}
-            className="flex items-center gap-1.5 text-xs font-bold py-2 px-3.5 rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{ 
-              background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', 
-              color: '#fff', 
-              boxShadow: '0 2px 10px var(--accent-glow)' 
-            }}
-            title="Use AI to automatically classify and tag all documents"
-          >
-            {organizing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-            AI Organize
-          </button>
-
-          {/* Lock Vault Button */}
-          <button 
-            onClick={handleLockVault}
-            className="flex items-center justify-center p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white rounded-xl border border-zinc-700 transition-colors cursor-pointer"
-            title="Lock Vault"
-          >
-            <Lock size={16} />
-          </button>
-
-          <button onClick={openPicker}
-            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer">
-            <Upload size={16} /> Upload File
-          </button>
-        </div>
-        <input ref={fileRef} type="file" className="hidden" onChange={onFilePicked} />
-      </div>
-
-      {/* Category filter */}
-      <div className="flex gap-2 flex-wrap mb-4">
-        {CATEGORIES.map(c => (
-          <button key={c} onClick={() => setFilter(c)}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors
-              ${filter === c ? 'bg-purple-600 text-white' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'}`}>
-            {c}
-          </button>
-        ))}
-      </div>
-
-      {/* Search */}
-      <div className="relative mb-6">
-        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-        <input value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search documents…"
-          className="w-full pl-9 pr-4 py-2 bg-zinc-800 border border-zinc-700 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-purple-500" />
-      </div>
-
-      {/* Drop zone */}
-      <div
-        onDragOver={e => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={onDrop}
-        onClick={openPicker}
-        className={`border-2 border-dashed rounded-2xl p-8 mb-6 text-center cursor-pointer transition-colors
-          ${dragging ? 'border-purple-400 bg-purple-900/20' : 'border-zinc-700 hover:border-zinc-500'}`}>
-        <Upload size={32} className="mx-auto mb-2 text-zinc-500" />
-        <p className="text-zinc-400 text-sm">Drag & drop a file here, or <span className="text-purple-400 underline">browse</span></p>
-        <p className="text-zinc-600 text-xs mt-1">All file types supported</p>
-      </div>
-
-      {/* Stats */}
-      <div className="flex gap-4 mb-6 text-sm text-zinc-400">
-        <span>{docs.length} documents</span>
-        <span>•</span>
-        <span>{fmt_size(docs.reduce((s, d) => s + (d.file_size || 0), 0))} total</span>
-      </div>
-
-      {/* File grid with AI organize loading state */}
-      <div style={{ position: 'relative', minHeight: '300px' }}>
-        {organizing && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 rounded-2xl"
-               style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-            <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent)' }} />
-            <span style={{ fontSize: '0.9rem', color: 'var(--text)', fontWeight: 600 }}>AI is organizing your document vault...</span>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Classifying files, generating descriptions, and assigning tags</span>
+    <PageTransition pageKey="documents-unlocked">
+      <div className="max-w-6xl mx-auto">
+        {toast && (
+          <div className="fixed top-4 right-4 z-[9999] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-background text-xs font-bold shadow-2xl animate-fade-in select-none">
+            <CheckCircle size={14} /> <span>{toast.msg}</span>
           </div>
         )}
 
-        {visible.length === 0 ? (
-          <div className="text-center py-16 text-zinc-500">
-            <FolderOpen size={48} className="mx-auto mb-3 opacity-30" />
-            <p>No documents yet. Upload your first file!</p>
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 select-none">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-[var(--accent)] to-indigo-500 flex items-center justify-center shadow-[0_0_12px_rgba(124,108,255,0.3)]">
+              <FolderOpen size={22} className="text-white" />
+            </div>
+            <div>
+              <h1 className="font-heading font-bold text-2xl text-foreground">Document Vault</h1>
+              <p className="text-xs text-foreground-muted">Securely store your important files</p>
+            </div>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {visible.map(doc => {
-            const Icon = mime_icon(doc.file_type)
+          <div className="flex flex-wrap gap-2 sm:ml-auto items-center">
+            <Button
+              variant="glass"
+              onClick={handleAutoOrganize}
+              disabled={organizing || docs.length === 0}
+              className="flex items-center gap-1.5 text-xs py-1.5 px-3 hover:text-white"
+            >
+              {organizing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} className="text-violet-400" />}
+              <span>AI Organize</span>
+            </Button>
+            {hasPin && (
+              <Button
+                variant="ghost"
+                onClick={handleLockVault}
+                title="Lock vault"
+                className="flex items-center gap-1.5 text-xs py-1.5 px-3"
+              >
+                <Lock size={13} /> Lock
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              onClick={openPicker}
+              className="flex items-center gap-1.5 text-xs py-1.5 px-3 text-background font-semibold"
+            >
+              <Upload size={15} /> Upload
+            </Button>
+          </div>
+          <input ref={fileRef} type="file" className="hidden" onChange={onFilePicked} />
+        </div>
+
+        {/* Category filter */}
+        <div className="flex gap-1.5 flex-wrap mb-4">
+          {CATEGORIES.map(c => {
+            const isActive = filter === c
             return (
-              <div key={doc.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 hover:border-purple-700 transition-colors group">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-900/40 flex items-center justify-center flex-shrink-0">
-                    <Icon size={20} className="text-purple-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-white text-sm font-medium truncate" title={doc.original_name}>
-                      {doc.original_name}
-                    </p>
-                    <p className="text-zinc-500 text-xs">{fmt_size(doc.file_size || 0)}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center gap-2">
-                  <span className="text-xs bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <Tag size={10} /> {doc.category}
-                  </span>
-                  {doc.description && (
-                    <span className="text-xs text-zinc-500 truncate flex items-center gap-1" title={doc.description}>
-                      <Info size={10} /> {doc.description.slice(0, 24)}{doc.description.length > 24 ? '…' : ''}
-                    </span>
-                  )}
-                </div>
-                <p className="text-zinc-600 text-xs mt-2">
-                  {new Date(doc.uploaded_at).toLocaleDateString()}
-                </p>
-                <div className="mt-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {is_previewable(doc.file_type) && (
-                    <button onClick={() => doPreview(doc)}
-                      className="flex items-center justify-center gap-1 bg-purple-900/50 hover:bg-purple-700 text-purple-300 hover:text-white text-xs py-1.5 px-2 rounded-lg transition-colors">
-                      <Eye size={13} /> Open
-                    </button>
-                  )}
-                  <button onClick={() => doAnalyze(doc)} disabled={analyzingId === doc.id}
-                    title="Let AI read and auto-tag this document"
-                    className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-violet-700/60 text-zinc-400 hover:text-violet-300 text-xs py-1.5 px-2 rounded-lg transition-colors disabled:opacity-60">
-                    {analyzingId === doc.id
-                      ? <Loader2 size={13} className="animate-spin" />
-                      : <Sparkles size={13} />}
-                    {analyzingId === doc.id ? 'Analysing…' : 'AI Tag'}
-                  </button>
-                  <button onClick={() => doDownload(doc)}
-                    className="flex items-center justify-center gap-1 bg-zinc-800 hover:bg-purple-700 text-zinc-300 hover:text-white text-xs py-1.5 px-2 rounded-lg transition-colors">
-                    <Download size={13} />
-                  </button>
-                  <button onClick={() => doDelete(doc.id)}
-                    className="p-1.5 bg-zinc-800 hover:bg-red-700/50 text-zinc-500 hover:text-red-400 rounded-lg transition-colors">
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
+              <Button
+                key={c}
+                variant={isActive ? 'primary' : 'glass'}
+                onClick={() => setFilter(c)}
+                className={`text-xs py-1 px-3.5 rounded-full ${
+                  isActive ? 'text-background font-semibold' : 'text-foreground-secondary hover:text-foreground'
+                }`}
+              >
+                {c}
+              </Button>
             )
           })}
         </div>
-      )}
-      </div>
 
-      {/* ── Document Viewer Modal ───────────────────────────────────────── */}
-      {(viewer || viewerLoading) && (
-        <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[1100] flex flex-col" onClick={closeViewer}>
-          {/* Toolbar */}
-          <div className="flex items-center gap-3 px-4 py-3 bg-zinc-900/95 border-b border-zinc-800 flex-shrink-0"
-               onClick={e => e.stopPropagation()}>
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-medium truncate">{viewer?.doc.original_name}</p>
-              <p className="text-zinc-500 text-xs">{viewer?.doc.category} · {fmt_size(viewer?.doc.file_size || 0)}</p>
-            </div>
-            {/* Image controls */}
-            {viewer?.type.startsWith('image/') && (
-              <div className="flex items-center gap-1">
-                <button onClick={() => setImgZoom(z => Math.max(0.25, z - 0.25))}
-                  className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors" title="Zoom out">
-                  <ZoomOut size={16} />
-                </button>
-                <span className="text-zinc-400 text-xs w-12 text-center">{Math.round(imgZoom * 100)}%</span>
-                <button onClick={() => setImgZoom(z => Math.min(4, z + 0.25))}
-                  className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors" title="Zoom in">
-                  <ZoomIn size={16} />
-                </button>
-                <button onClick={() => setImgRotation(r => (r + 90) % 360)}
-                  className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors" title="Rotate">
-                  <RotateCw size={16} />
-                </button>
-                <div className="w-px h-5 bg-zinc-700 mx-1" />
-              </div>
-            )}
-            <button onClick={() => viewer && doDownload(viewer.doc)}
-              className="flex items-center gap-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 px-3 py-1.5 rounded-lg text-xs transition-colors">
-              <Download size={14} /> Download
-            </button>
-            <button onClick={closeViewer}
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors">
-              <X size={18} />
-            </button>
-          </div>
-
-          {/* Content area */}
-          <div className="flex-1 overflow-auto flex items-center justify-center p-4"
-               onClick={e => e.stopPropagation()}>
-            {viewerLoading && (
-              <div className="flex flex-col items-center gap-3 text-zinc-500">
-                <div className="w-8 h-8 border-2 border-zinc-700 border-t-purple-500 rounded-full animate-spin" />
-                <p className="text-sm">Opening file…</p>
-              </div>
-            )}
-
-            {!viewerLoading && viewer && (
-              <>
-                {/* PDF */}
-                {viewer.type.includes('pdf') && (
-                  <iframe
-                    src={viewer.blobUrl}
-                    className="w-full rounded-xl border border-zinc-700"
-                    style={{ height: 'calc(100vh - 120px)' }}
-                    title={viewer.doc.original_name}
-                  />
-                )}
-
-                {/* Image */}
-                {viewer.type.startsWith('image/') && (
-                  <div className="overflow-auto max-w-full max-h-full">
-                    <img
-                      src={viewer.blobUrl}
-                      alt={viewer.doc.original_name}
-                      style={{
-                        transform: `scale(${imgZoom}) rotate(${imgRotation}deg)`,
-                        transformOrigin: 'center center',
-                        transition: 'transform 0.2s ease',
-                        maxWidth: '80vw',
-                        maxHeight: 'calc(100vh - 140px)',
-                        borderRadius: '12px',
-                        display: 'block',
-                      }}
-                    />
-                  </div>
-                )}
-
-                {/* Text / Code / JSON */}
-                {viewer.textContent !== null && (
-                  <div className="w-full max-w-5xl h-full">
-                    <pre className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 text-zinc-300 text-xs leading-relaxed overflow-auto whitespace-pre-wrap break-words"
-                         style={{ maxHeight: 'calc(100vh - 140px)' }}>
-                      {viewer.textContent}
-                    </pre>
-                  </div>
-                )}
-
-                {/* Unsupported in viewer */}
-                {!viewer.type.includes('pdf') && !viewer.type.startsWith('image/') && viewer.textContent === null && (
-                  <div className="text-center text-zinc-500">
-                    <File size={56} className="mx-auto mb-4 opacity-30" />
-                    <p className="text-sm mb-1">Preview not available for this file type</p>
-                    <p className="text-xs text-zinc-600">{viewer.type || 'unknown type'}</p>
-                    <button onClick={() => doDownload(viewer.doc)}
-                      className="mt-4 flex items-center gap-2 mx-auto bg-purple-600 hover:bg-purple-500 text-white px-4 py-2 rounded-xl text-sm transition-colors">
-                      <Download size={15} /> Download to open
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+        {/* Search */}
+        <div className="relative mb-5">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+          <Input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search documents…"
+            className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted"
+          />
         </div>
-      )}
 
-      {/* Upload modal */}
-      {modal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[1100] flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-white font-semibold text-lg">Upload Document</h2>
-              <button onClick={() => setModal(null)} className="text-zinc-500 hover:text-white">
-                <X size={20} />
-              </button>
+        {/* Drop zone */}
+        <div
+          onDragOver={e => { e.preventDefault(); setDragging(true) }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          onClick={openPicker}
+          className={`border-2 border-dashed rounded-2xl p-6 mb-5 text-center cursor-pointer transition-colors ${
+            dragging 
+              ? 'border-[var(--accent)] bg-[var(--accent-glow)]' 
+              : 'border-[var(--glass-border)] bg-transparent hover:border-[var(--accent)]/50'
+          }`}
+        >
+          <Upload size={24} className="mx-auto mb-2 text-foreground-muted" />
+          <p className="text-xs text-foreground-muted font-sans">
+            Drag & drop a file here, or <span className="text-[var(--accent)] underline hover:text-[var(--accent)]/85">browse</span>
+          </p>
+          <p className="text-[10px] text-foreground-muted opacity-60 mt-1">All file types supported</p>
+        </div>
+
+        {/* Stats */}
+        <div className="flex gap-2 mb-4 text-[11px] text-foreground-muted font-mono select-none">
+          <span>{docs.length} documents</span>
+          <span>·</span>
+          <span>{fmt_size(docs.reduce((s, d) => s + (d.file_size || 0), 0))} total</span>
+        </div>
+
+        {/* File grid */}
+        <div className="relative min-h-[300px]">
+          {organizing && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/60 backdrop-blur-md">
+              <Loader2 size={36} className="animate-spin text-[var(--accent)]" />
+              <span className="text-sm text-foreground font-bold font-heading">AI is organizing your vault…</span>
+              <span className="text-[10px] text-foreground-muted">Classifying, generating descriptions & tags</span>
             </div>
-            {modal.file ? (
-              <div className="bg-zinc-800 rounded-xl p-3 mb-4 flex items-center gap-3">
-                <FileText size={20} className="text-purple-400" />
+          )}
+
+          {visible.length === 0 ? (
+            <div className="text-center py-16 text-foreground-muted select-none">
+              <FolderOpen size={48} className="mx-auto mb-3 opacity-30" />
+              <p className="font-medium text-foreground">No documents yet</p>
+              <p className="text-xs text-foreground-muted mt-1">Upload your first file to get started!</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {visible.map(doc => {
+                const Icon = mime_icon(doc.file_type)
+                const docTags = (() => {
+                  try { return JSON.parse(doc.tags) || [] } catch { return [] }
+                })()
+                return (
+                  <Card
+                    key={doc.id}
+                    moduleHue="var(--accent)"
+                    className="group flex flex-col p-4 rounded-xl border border-[var(--glass-border-subtle)]"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-lg bg-[rgba(var(--accent-rgb),0.1)] flex items-center justify-center flex-shrink-0 border border-[rgba(var(--accent-rgb),0.15)]">
+                        <Icon size={18} className="text-[var(--accent)]" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="color-foreground text-xs font-semibold truncate font-heading" title={doc.original_name}>
+                          {doc.original_name}
+                        </p>
+                        <p className="text-[10px] text-foreground-muted mt-0.5 font-mono">
+                          {fmt_size(doc.file_size || 0)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 mt-3 flex-wrap">
+                      <Badge color="var(--accent)" className="text-[9px] py-0 px-2 rounded-full font-heading flex items-center gap-1">
+                        <Tag size={9} /> {doc.category}
+                      </Badge>
+                      {doc.description && (
+                        <span className="text-[10px] text-foreground-muted truncate max-w-[120px] font-sans" title={doc.description}>
+                          {doc.description}
+                        </span>
+                      )}
+                    </div>
+
+                    {docTags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-2">
+                        {docTags.slice(0, 3).map(t => (
+                          <span key={t} className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--glass)] text-foreground-muted font-mono border border-[var(--glass-border-subtle)]">
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-[9px] text-foreground-muted mt-3 font-mono opacity-60">
+                      {new Date(doc.uploaded_at).toLocaleDateString()}
+                    </p>
+
+                    <div className="flex gap-1.5 mt-3 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-150">
+                      {is_previewable(doc.file_type) && (
+                        <Button
+                          onClick={() => doPreview(doc)}
+                          variant="primary"
+                          className="flex items-center gap-1.5 text-[10px] py-1 px-2.5 font-semibold text-background rounded-lg"
+                        >
+                          <Eye size={12} /> Open
+                        </Button>
+                      )}
+                      <Button
+                        onClick={() => doAnalyze(doc)}
+                        disabled={analyzingId === doc.id}
+                        variant="glass"
+                        className="flex items-center gap-1 text-[10px] py-1 px-2 text-foreground-secondary rounded-lg"
+                      >
+                        {analyzingId === doc.id ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} className="text-violet-400" />}
+                        <span>AI Tag</span>
+                      </Button>
+                      <Button
+                        onClick={() => doDownload(doc)}
+                        variant="glass"
+                        className="p-1 px-2 text-foreground-muted rounded-lg"
+                      >
+                        <Download size={12} />
+                      </Button>
+                      <Button
+                        onClick={() => doDelete(doc.id)}
+                        variant="ghost"
+                        className="p-1 px-2 text-rose-500 hover:text-rose-400 rounded-lg ml-auto"
+                      >
+                        <Trash2 size={12} />
+                      </Button>
+                    </div>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* ── Document Viewer Modal ─────────────────────────────────────────────── */}
+        {(viewer || viewerLoading) && (
+          <div 
+            className="fixed inset-0 bg-black/95 backdrop-blur-md z-[1200] flex flex-col"
+            onClick={closeViewer}
+          >
+            <div 
+              className="flex items-center gap-4 px-5 py-3.5 bg-[var(--surface)] border-b border-[var(--border)] flex-shrink-0"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-foreground truncate font-heading">
+                  {viewer?.doc.original_name}
+                </p>
+                <p className="text-[10px] text-foreground-muted mt-0.5">
+                  {viewer?.doc.category} · {fmt_size(viewer?.doc.file_size || 0)}
+                </p>
+              </div>
+              {viewer?.type.startsWith('image/') && (
+                <div className="flex items-center gap-2 bg-[var(--glass)] border border-[var(--glass-border)] rounded-lg px-2 py-1 select-none">
+                  <Button variant="ghost" className="p-1 text-foreground-muted hover:text-foreground" onClick={() => setImgZoom(z => Math.max(0.25, z - 0.25))}><ZoomOut size={14} /></Button>
+                  <span className="text-[10px] text-foreground-muted font-mono min-w-[32px] text-center">{Math.round(imgZoom * 100)}%</span>
+                  <Button variant="ghost" className="p-1 text-foreground-muted hover:text-foreground" onClick={() => setImgZoom(z => Math.min(4, z + 0.25))}><ZoomIn size={14} /></Button>
+                  <div className="w-[1px] h-3 bg-[var(--border)] mx-1" />
+                  <Button variant="ghost" className="p-1 text-foreground-muted hover:text-foreground" onClick={() => setImgRotation(r => (r + 90) % 360)}><RotateCw size={14} /></Button>
+                </div>
+              )}
+              <Button 
+                onClick={() => viewer && doDownload(viewer.doc)}
+                variant="glass"
+                className="flex items-center gap-1.5 text-xs py-1.5 px-3 text-foreground-secondary hover:text-white"
+              >
+                <Download size={14} /> Download
+              </Button>
+              <Button 
+                onClick={closeViewer} 
+                variant="ghost" 
+                className="p-1.5 text-foreground-muted hover:text-foreground"
+              >
+                <X size={18} />
+              </Button>
+            </div>
+
+            <div 
+              className="flex-1 overflow-auto flex items-center justify-center p-4"
+              onClick={e => e.stopPropagation()}
+            >
+              {viewerLoading && (
+                <div className="flex flex-col items-center gap-2.5 text-foreground-muted select-none">
+                  <Loader2 size={32} className="animate-spin text-[var(--accent)]" />
+                  <p className="text-xs">Opening file…</p>
+                </div>
+              )}
+              {!viewerLoading && viewer && (
+                <>
+                  {viewer.type.includes('pdf') && (
+                    <iframe 
+                      src={viewer.blobUrl} 
+                      className="w-full max-w-5xl h-[calc(100vh-140px)] rounded-xl border border-[var(--border)] shadow-2xl" 
+                      title={viewer.doc.original_name} 
+                    />
+                  )}
+                  {viewer.type.startsWith('image/') && (
+                    <div className="overflow-auto max-w-full max-h-full p-4 flex items-center justify-center">
+                      <img 
+                        src={viewer.blobUrl} 
+                        alt={viewer.doc.original_name}
+                        style={{ transform: `scale(${imgZoom}) rotate(${imgRotation}deg)`, transformOrigin: 'center' }} 
+                        className="transition-transform duration-200 ease-out max-w-[85vw] max-h-[calc(100vh-160px)] rounded-lg shadow-2xl" 
+                      />
+                    </div>
+                  )}
+                  {viewer.textContent !== null && (
+                    <div className="w-full max-w-4xl h-full flex items-center justify-center">
+                      <pre className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 text-foreground font-mono text-xs leading-relaxed overflow-auto white-space-pre-wrap word-break-break-words max-h-[calc(100vh-160px)] shadow-2xl">
+                        {viewer.textContent}
+                      </pre>
+                    </div>
+                  )}
+                  {!viewer.type.includes('pdf') && !viewer.type.startsWith('image/') && viewer.textContent === null && (
+                    <div className="text-center text-foreground-muted select-none">
+                      <File size={56} className="mx-auto mb-4 opacity-30" />
+                      <p className="font-semibold text-foreground text-sm">Preview not available</p>
+                      <p className="text-xs text-foreground-muted mt-1 opacity-70">{viewer.type || 'unknown type'}</p>
+                      <Button 
+                        onClick={() => doDownload(viewer.doc)} 
+                        variant="primary"
+                        className="mt-5 text-xs py-2 px-5 flex items-center gap-1.5 mx-auto font-semibold text-background"
+                      >
+                        <Download size={14} /> Download to open
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Upload modal */}
+        {modal && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1200] flex items-center justify-center p-4">
+            <div className="glass-l2 w-full max-w-[420px] p-6 relative flex flex-col gap-4">
+              <div className="flex justify-between items-center">
+                <h2 className="text-lg font-bold text-foreground font-heading">Upload Document</h2>
+                <Button variant="ghost" onClick={() => setModal(null)} className="p-1.5 text-foreground-muted hover:text-foreground">
+                  <X size={18} />
+                </Button>
+              </div>
+              {modal.file ? (
+                <div className="bg-[var(--glass)] border border-[var(--border)] rounded-xl p-3.5 flex items-center gap-3">
+                  <FileText size={18} className="text-[var(--accent)] flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-foreground truncate font-heading">{modal.file.name}</p>
+                    <p className="text-[10px] text-foreground-muted mt-0.5 font-mono">{fmt_size(modal.file.size)}</p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-foreground-muted">No file selected</p>
+              )}
+              
+              <div className="flex flex-col gap-4">
                 <div>
-                  <p className="text-white text-sm">{modal.file.name}</p>
-                  <p className="text-zinc-500 text-xs">{fmt_size(modal.file.size)}</p>
+                  <label className="block text-[10px] font-bold text-foreground-muted mb-1.5 uppercase tracking-wider font-heading">Category</label>
+                  <select 
+                    value={modal.category} 
+                    onChange={e => setModal(m => ({ ...m, category: e.target.value }))}
+                    className="input py-2 px-3 text-xs text-foreground border-[var(--border)] w-full outline-none"
+                  >
+                    {CATEGORIES.filter(c => c !== 'All').map(c => <option key={c}>{c}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-foreground-muted mb-1.5 uppercase tracking-wider font-heading">Description (optional)</label>
+                  <Input 
+                    value={modal.description} 
+                    onChange={e => setModal(m => ({ ...m, description: e.target.value }))}
+                    placeholder="e.g. Software Engineer Resume 2025"
+                    className="text-xs py-2" 
+                  />
                 </div>
               </div>
-            ) : (
-              <p className="text-zinc-500 text-sm mb-4">No file selected</p>
-            )}
-            <div className="space-y-3">
-              <div>
-                <label className="text-zinc-400 text-xs block mb-1">Category</label>
-                <select value={modal.category}
-                  onChange={e => setModal(m => ({ ...m, category: e.target.value }))}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500">
-                  {CATEGORIES.filter(c => c !== 'All').map(c => <option key={c}>{c}</option>)}
-                </select>
+              
+              <div className="flex gap-2.5 mt-2">
+                {!modal.file && (
+                  <Button 
+                    onClick={() => fileRef.current?.click()} 
+                    variant="glass"
+                    className="flex-1 py-2 text-xs font-semibold text-foreground-secondary"
+                  >
+                    Choose File
+                  </Button>
+                )}
+                <Button 
+                  onClick={doUpload} 
+                  disabled={!modal.file || uploading} 
+                  variant="primary"
+                  className="flex-1 py-2 text-xs font-bold text-background flex items-center justify-center gap-1.5"
+                >
+                  {uploading ? (
+                    <><Loader2 size={14} className="animate-spin" /> Uploading…</>
+                  ) : (
+                    <><Upload size={14} /> Upload</>
+                  )}
+                </Button>
               </div>
-              <div>
-                <label className="text-zinc-400 text-xs block mb-1">Description (optional)</label>
-                <input value={modal.description}
-                  onChange={e => setModal(m => ({ ...m, description: e.target.value }))}
-                  placeholder="e.g. Software Engineer Resume 2025"
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500 placeholder-zinc-600" />
-              </div>
-            </div>
-            <div className="flex gap-3 mt-5">
-              {!modal.file && (
-                <button onClick={() => fileRef.current?.click()}
-                  className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 py-2 rounded-xl text-sm transition-colors">
-                  Choose File
-                </button>
-              )}
-              <button onClick={doUpload} disabled={!modal.file || uploading}
-                className="flex-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white py-2 rounded-xl text-sm font-medium transition-colors flex items-center justify-center gap-2">
-                {uploading ? <><span className="animate-spin">⟳</span> Uploading…</> : <><Upload size={14} /> Upload</>}
-              </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </PageTransition>
   )
 }

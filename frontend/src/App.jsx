@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, lazy, Suspense, memo } from 'react'
-import { useAuth } from './hooks/useAuth'
+import { useAuth } from './hooks/AuthContext'
 import { useToast } from './components/Toast'
 import Sidebar, { MobileTopbar } from './components/Sidebar'
 import CommandPalette from './components/CommandPalette'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import FloatingAI from './components/FloatingAI'
+import FloatingPet from './components/FloatingPet'
 import SearchBar from './components/SearchBar'
-import OfflineBanner from './components/OfflineBanner'
+import { PageTransition } from './components/shared'
 import {
   ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft,
 } from 'lucide-react'
@@ -37,6 +38,8 @@ const ExpensePage      = lazy(() => import('./pages/ExpensePage'))
 const MediaTrackerPage = lazy(() => import('./pages/MediaTrackerPage'))
 const SleepPage        = lazy(() => import('./pages/SleepPage'))
 const CookTrackerPage  = lazy(() => import('./pages/CookTracker'))
+const MockInterviewPage = lazy(() => import('./pages/MockInterviewPage'))
+const StudyCompanionPage = lazy(() => import('./pages/StudyCompanionPage'))
 
 const PAGES = {
   home: HomePage,
@@ -63,6 +66,8 @@ const PAGES = {
   media: MediaTrackerPage,
   sleep: SleepPage,
   'cook-tracker': CookTrackerPage,
+  interview: MockInterviewPage,
+  companion: StudyCompanionPage,
 }
 
 const PAGE_LABELS = {
@@ -73,6 +78,8 @@ const PAGE_LABELS = {
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile', themes: 'Themes',
   expenses: 'Expenses', media: 'Media Tracker', sleep: 'Sleep & Energy',
   'cook-tracker': 'Cook Tracker',
+  interview: 'Mock Interview',
+  companion: 'Study Pet',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -92,13 +99,13 @@ const TopbarClock = memo(() => {
   }, [])
 
   return (
-    <div className="hidden md:flex items-center gap-2 rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] px-3 py-1.5 text-xs font-semibold text-foreground-muted backdrop-blur-xl">
-      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
+    <div className="hidden md:flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-foreground-muted" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
       <span className="font-mono text-foreground tracking-normal">
         {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
       </span>
-      <span className="font-mono text-[var(--accent)] tracking-normal">
-        {now.toLocaleTimeString([], { second: '2-digit' })}
+      <span className="font-mono text-foreground-muted tracking-normal">
+        {now.toLocaleTimeString([], { second: '2-digit' })}s
       </span>
     </div>
   )
@@ -124,6 +131,21 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('dashboard_active_page', active)
   }, [active])
+
+  // Aurora hue shift by time of day: cooler in morning, warmer in evening
+  useEffect(() => {
+    const updateAuroraHue = () => {
+      const hour = new Date().getHours()
+      // Morning (5-11): cool blue-shift (-8deg), Afternoon (12-17): neutral (0deg), Evening (18-23): warm (+10deg)
+      let hue = 0
+      if (hour >= 5 && hour < 12) hue = -8
+      else if (hour >= 18 || hour < 5) hue = 10
+      document.documentElement.style.setProperty('--aurora-hue', `${hue}deg`)
+    }
+    updateAuroraHue()
+    const interval = setInterval(updateAuroraHue, 60000) // Update every minute
+    return () => clearInterval(interval)
+  }, [])
 
   // Show toast when session expires (user goes from logged-in to null after loading)
   const [wasLoggedIn, setWasLoggedIn] = useState(false)
@@ -192,37 +214,32 @@ export default function App() {
 
   // ── Shared top bar (used in both normal + fullscreen) ──────────────────────
   const TopBar = (
-    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 bg-[var(--surface)] backdrop-blur-2xl border-b border-border sticky top-0 z-40 shadow-[0_12px_42px_rgba(0,0,0,0.08)]">
-      {/* Back */}
+    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 sticky top-4 z-40 rounded-2xl border border-[var(--glass-border)] shadow-sm mt-4 mx-5 md:mx-8" style={{ background: 'var(--topbar-bg)', backdropFilter: 'blur(24px) saturate(150%)', WebkitBackdropFilter: 'blur(24px) saturate(150%)' }}>
       <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
         style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
-        <ArrowLeft size={16} />
+        <ArrowLeft size={15} />
       </button>
 
-      {/* Forward */}
       <button onClick={goForward} disabled={historyIndex >= history.length - 1} title="Go forward (⌘])" className="icon-btn"
         style={{ opacity: historyIndex < history.length - 1 ? 1 : 0.28, cursor: historyIndex < history.length - 1 ? 'pointer' : 'default' }}>
-        <ArrowRight size={16} />
+        <ArrowRight size={15} />
       </button>
 
-      {/* Breadcrumb trail */}
       {historyIndex > 0 && (
         <div className="flex items-center gap-1.5 text-xs text-foreground-muted overflow-hidden ml-1">
-          <button onClick={goBack} className="bg-transparent border-none cursor-pointer text-foreground font-medium whitespace-nowrap hover:underline">
+          <button onClick={goBack} className="bg-transparent border-none cursor-pointer text-foreground-muted font-medium whitespace-nowrap hover:text-foreground transition-colors">
             {PAGE_LABELS[history[historyIndex - 1]]}
           </button>
-          <ChevronLeft size={12} className="opacity-40 shrink-0" />
+          <ChevronLeft size={11} className="opacity-40 shrink-0" />
         </div>
       )}
 
-      {/* Current page label */}
-      <span className="font-semibold text-sm text-foreground whitespace-nowrap ml-1">
+      <span className="font-semibold text-sm text-foreground whitespace-nowrap ml-0.5 tracking-tight">
         {pageLabel}
       </span>
 
       <div className="flex-1" />
 
-      {/* Search */}
       <SearchBar onNavigate={(type) => {
         const map = { todo:'todos', note:'notes', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
         if (map[type]) navigate(map[type])
@@ -230,11 +247,10 @@ export default function App() {
 
       <TopbarClock />
 
-      {/* Fullscreen toggle */}
       <button onClick={() => setIsFullscreen(v => !v)}
         title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F11)'}
         className={`icon-btn ${isFullscreen ? 'bg-accent-light text-foreground' : ''}`}>
-        {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
       </button>
     </div>
   )
@@ -248,14 +264,14 @@ export default function App() {
         <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
-              <div key={active} className="page-enter">
+              <PageTransition pageKey={active}>
                 <Page setActive={navigate} onOpenPalette={() => setPaletteOpen(true)} />
-              </div>
+              </PageTransition>
             </Suspense>
           </ErrorBoundary>
         </div>
         <FloatingAI active={active} onNavigate={navigate} />
-        <OfflineBanner />
+        <FloatingPet />
       </div>
     )
   }
@@ -268,23 +284,23 @@ export default function App() {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
-      <main className="flex-1 flex flex-col min-h-screen pt-[56px] lg:pt-0 lg:ml-[var(--sidebar-w)] transition-[margin] duration-200 ease-out">
+      <main className="flex-1 flex flex-col min-h-screen pt-[56px] lg:pt-0 lg:ml-[calc(var(--sidebar-w)+16px)] transition-[margin] duration-200 ease-out">
         {/* Persistent top bar */}
         {TopBar}
 
-        <div className="flex-1 w-full max-w-[1440px] mx-auto p-5 md:p-8 pb-12">
+        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
-              <div key={active} className="page-enter">
+              <PageTransition pageKey={active}>
                 <Page setActive={navigate} onOpenPalette={() => setPaletteOpen(true)} />
-              </div>
+              </PageTransition>
             </Suspense>
           </ErrorBoundary>
         </div>
       </main>
 
       <FloatingAI active={active} onNavigate={navigate} />
-      <OfflineBanner />
+      <FloatingPet />
     </div>
   )
 }

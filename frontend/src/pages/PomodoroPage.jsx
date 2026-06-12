@@ -1,19 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Play, Pause, RotateCcw, Coffee, Brain, Settings, Bell, BellOff,
-  Volume2, VolumeX, Music, Sparkles, Compass, HelpCircle, ArrowRight, Heart, Info
+  Volume2, VolumeX, Music, Sparkles, Compass, Info
 } from 'lucide-react'
+import { Card, Button, Input } from '../components/shared'
+import { motion, AnimatePresence } from 'framer-motion'
 
 const PRESETS = [
-  { label: 'Pomodoro', work: 25, break: 5, color: '#557a6b', rgb: '85, 122, 107', description: 'Deep study focus' },
-  { label: 'Short Break', work: 15, break: 3, color: '#7c6a96', rgb: '124, 106, 150', description: 'Quick restorative pause' },
-  { label: 'Long Break', work: 50, break: 10, color: '#4a7b8c', rgb: '74, 123, 140', description: 'Extended mindfulness' },
+  { label: 'Pomodoro', work: 25, break: 5, color: '#f43f5e', rgb: '244, 63, 94', description: 'Deep study focus' },
+  { label: 'Short Break', work: 15, break: 3, color: '#8b5cf6', rgb: '139, 92, 246', description: 'Quick restorative pause' },
+  { label: 'Long Break', work: 50, break: 10, color: '#06b6d4', rgb: '6, 182, 212', description: 'Extended mindfulness' },
 ]
 
 const AUDIO_PRESETS = [
   { name: '🌸 Mellow Lofi Beats', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3', desc: 'Chill beats for focus' },
-  { name: '🌧️ Rainy Afternoon', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3', desc: 'Melancholy ambient rainfall style' },
-  { name: '🍃 Forest Wind', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3', desc: 'Serene nature and breeze style' },
+  { name: '🌧️ Rainy Afternoon', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3', desc: 'Melancholy ambient rainfall' },
+  { name: '🍃 Forest Wind', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3', desc: 'Serene nature and breeze' },
   { name: '🌌 Cosmic Focus', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3', desc: 'Deep cosmic synthesizers hum' },
 ]
 
@@ -69,8 +71,24 @@ export default function PomodoroPage() {
   const audioRef     = useRef(null)
   const originalTitle = useRef(document.title)
 
+  // Autostart from NL quick entry ("start a 25 minute pomodoro")
+  useEffect(() => {
+    const auto = localStorage.getItem('pomodoro_autostart')
+    if (auto) {
+      localStorage.removeItem('pomodoro_autostart')
+      const mins = parseInt(auto, 10)
+      if (mins > 0 && mins !== 25) {
+        setPreset(3)
+        setCustomWork(mins)
+        setSeconds(mins * 60)
+      }
+      setPhase('work')
+      setRunning(true)
+    }
+  }, [])
+
   const cfg = preset === 3
-    ? { work: customWork, break: customBreak, color: '#b28d76', rgb: '178, 141, 118', label: 'Custom', description: 'Your personal rhythm' }
+    ? { work: customWork, break: customBreak, color: '#f97316', rgb: '249, 115, 22', label: 'Custom', description: 'Your personal rhythm' }
     : PRESETS[preset]
   const totalSecs = phase === 'work' ? cfg.work * 60 : cfg.break * 60
   const pct  = 1 - seconds / totalSecs
@@ -131,6 +149,7 @@ export default function PomodoroPage() {
             if (phase === 'work') {
               setSessions(n => n + 1)
               setPhase('break')
+              window.dispatchEvent(new CustomEvent('study-activity', { detail: { type: 'pomodoro_done' } }))
               notify('🌿 Focus session done!', `Time for a ${cfg.break}min break. Great work!`)
               return cfg.break * 60
             } else {
@@ -156,7 +175,6 @@ export default function PomodoroPage() {
     if (!audioRef.current) return
     audioRef.current.load()
     if (musicPlaying) {
-      // Browser safety catch for Autoplay policy
       const playPromise = audioRef.current.play()
       if (playPromise !== undefined) {
         playPromise.catch(err => {
@@ -170,7 +188,6 @@ export default function PomodoroPage() {
   useEffect(() => {
     if (!audioRef.current) return
     if (musicPlaying) {
-      // Do not play if autoPauseOnBreak is active and we are in break
       if (phase === 'break' && autoPauseOnBreak) {
         audioRef.current.pause()
         return
@@ -216,7 +233,6 @@ export default function PomodoroPage() {
     setSeconds((i === 3 ? customWork : PRESETS[i].work) * 60)
   }
 
-  // Box breathing text calculator (4s inhale, 4s hold, 4s exhale, 4s rest)
   const getBreathingText = () => {
     if (!running) return 'Breathe gently'
     const step = seconds % 16
@@ -226,180 +242,17 @@ export default function PomodoroPage() {
     return '✨ Rest in stillness...'
   }
 
-  const size = 250, stroke = 8, r = (size - stroke) / 2, circ = 2 * Math.PI * r
+  const size = 230, stroke = 7, r = (size - stroke) / 2, circ = 2 * Math.PI * r
 
   return (
-    <div className="calm-pomodoro-container" style={{ maxWidth: 900, margin: '0 auto', padding: '16px 8px', fontFamily: 'var(--font-sans, sans-serif)' }}>
+    <div className="mx-auto flex max-w-content flex-col gap-6 pb-12">
       <style>{`
-        .calm-pomodoro-container {
-          animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .glass-card {
-          background: var(--card);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border: 1px solid var(--border);
-          border-radius: 24px;
-          padding: 28px;
-          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.03);
-          transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .glass-card:hover {
-          border-color: var(--border-strong);
-          box-shadow: var(--glass-shadow-lg);
-        }
-        .timer-circle-container {
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 260px;
-          height: 260px;
-          margin: 0 auto;
-        }
         .timer-pulse-aura {
-          position: absolute;
-          inset: -12px;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(${cfg.rgb}, 0.12) 0%, transparent 70%);
-          z-index: 0;
-          pointer-events: none;
-          transition: background 0.5s ease;
-        }
-        .timer-pulse-aura.running {
           animation: breathe 5s ease-in-out infinite;
         }
         @keyframes breathe {
-          0%, 100% { transform: scale(0.96); opacity: 0.3; }
+          0%, 100% { transform: scale(0.96); opacity: 0.35; }
           50% { transform: scale(1.06); opacity: 0.75; }
-        }
-        .control-btn {
-          width: 52px;
-          height: 52px;
-          border-radius: 50%;
-          background: var(--glass);
-          border: 1px solid var(--border);
-          color: var(--text-secondary);
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .control-btn:hover {
-          background: var(--glass-hover);
-          color: var(--text);
-          transform: scale(1.08);
-        }
-        .control-btn-primary {
-          width: 72px;
-          height: 72px;
-          border-radius: 50%;
-          border: none;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #fff;
-          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .control-btn-primary:hover {
-          transform: scale(1.06);
-          box-shadow: 0 10px 25px rgba(${cfg.rgb}, 0.35);
-        }
-        .music-capsule {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 12px 16px;
-          border-radius: 16px;
-          font-size: 0.85rem;
-          font-weight: 500;
-          cursor: pointer;
-          border: 1px solid var(--border);
-          background: var(--glass);
-          color: var(--text-secondary);
-          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-          text-align: left;
-          width: 100%;
-        }
-        .music-capsule:hover {
-          background: var(--glass-hover);
-          border-color: var(--border-strong);
-          color: var(--text);
-          transform: translateX(4px);
-        }
-        .music-capsule.active {
-          background: rgba(${cfg.rgb}, 0.08);
-          border-color: rgba(${cfg.rgb}, 0.3);
-          color: var(--text);
-          font-weight: 600;
-        }
-        .volume-slider {
-          -webkit-appearance: none;
-          width: 100%;
-          height: 5px;
-          border-radius: 3px;
-          background: var(--border);
-          outline: none;
-          transition: background 0.3s;
-        }
-        .volume-slider::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          appearance: none;
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: ${cfg.color};
-          cursor: pointer;
-          box-shadow: 0 0 8px rgba(${cfg.rgb}, 0.4);
-          transition: transform 0.15s;
-        }
-        .volume-slider::-webkit-slider-thumb:hover {
-          transform: scale(1.3);
-        }
-        .switch-container {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 12px 16px;
-          border-radius: 16px;
-          background: var(--glass);
-          border: 1px solid var(--border);
-          cursor: pointer;
-          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-        .switch-container:hover {
-          background: var(--glass-hover);
-        }
-        .switch-track {
-          width: 38px;
-          height: 20px;
-          border-radius: 10px;
-          background: var(--border);
-          position: relative;
-          transition: background 0.3s;
-        }
-        .switch-track.active {
-          background: ${cfg.color};
-        }
-        .switch-thumb {
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: #fff;
-          position: absolute;
-          top: 3px;
-          left: 3px;
-          transition: transform 0.3s;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-        }
-        .switch-thumb.active {
-          transform: translateX(18px);
         }
         .equalizer-bar {
           display: inline-block;
@@ -419,148 +272,213 @@ export default function PomodoroPage() {
           0% { transform: scaleY(0.25); }
           100% { transform: scaleY(1); }
         }
+        .volume-slider {
+          -webkit-appearance: none;
+          width: 100%;
+          height: 5px;
+          border-radius: 3px;
+          background: var(--border);
+          outline: none;
+        }
+        .volume-slider::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          appearance: none;
+          width: 14px;
+          height: 14px;
+          border-radius: 50%;
+          background: ${cfg.color};
+          cursor: pointer;
+          box-shadow: 0 0 8px rgba(${cfg.rgb}, 0.4);
+          transition: transform 0.15s;
+        }
+        .volume-slider::-webkit-slider-thumb:hover {
+          transform: scale(1.3);
+        }
       `}</style>
 
-      {/* Hidden native audio element */}
       <audio
         ref={audioRef}
         src={selectedTrack === 'custom' ? customUrl : AUDIO_PRESETS[selectedTrack].url}
         loop
       />
 
-      <div style={{ marginBottom: 28, textAlign: 'center' }}>
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-          <Sparkles size={24} style={{ color: cfg.color, transition: 'color 0.5s' }} />
-          Calm Focus Space
-        </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: 6 }}>
-          Breathe in, breathe out. Let time flow gently.
-        </p>
-      </div>
-
-      {/* Preset tabs / Settings Bar */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 24, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {PRESETS.map((p, i) => (
-          <button key={i} onClick={() => switchPreset(i)} style={{
-            padding: '10px 20px', borderRadius: 99, fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', border: 'none',
-            background: preset === i ? p.color : 'var(--glass)',
-            color: preset === i ? '#fff' : 'var(--text-secondary)',
-            boxShadow: preset === i ? `0 6px 20px rgba(${p.rgb}, 0.3)` : 'none',
-            transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-          }}>
-            {p.label} <span style={{ opacity: preset === i ? 0.9 : 0.6, fontSize: '0.75rem', marginLeft: 4 }}>({p.work}m)</span>
-          </button>
-        ))}
-        <button onClick={() => switchPreset(3)} style={{
-          padding: '10px 20px', borderRadius: 99, fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', border: 'none',
-          background: preset === 3 ? '#b28d76' : 'var(--glass)',
-          color: preset === 3 ? '#fff' : 'var(--text-secondary)',
-          boxShadow: preset === 3 ? '0 6px 20px rgba(178, 141, 118, 0.3)' : 'none',
-          transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-        }}>
-          Custom
-        </button>
-
-        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto', marginRight: 'auto' }}>
-          <button onClick={() => setShowSettings(!showSettings)} style={{
-            background: 'none', border: '1px solid var(--border)', borderRadius: 99, padding: '8px 14px', cursor: 'pointer', color: 'var(--text-secondary)',
-            display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 500
-          }}>
-            <Settings size={14} />
-            Config
-          </button>
-          <button onClick={toggleNotif} title={notifEnabled ? 'Disable notifications' : 'Enable notifications'}
-            style={{
-              background: 'none', border: `1px solid ${notifEnabled ? `rgba(${cfg.rgb}, 0.5)` : 'var(--border)'}`,
-              borderRadius: 99, padding: '8px 14px', cursor: 'pointer', color: notifEnabled ? cfg.color : 'var(--text-secondary)',
-              display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', fontWeight: 500, transition: 'all 0.3s'
-            }}>
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground font-heading">Pomodoro Space</h1>
+          <p className="text-foreground-muted text-sm font-medium">Breathe in, breathe out. Let time flow gently.</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="glass" onClick={() => setShowSettings(!showSettings)} className="gap-1.5 text-xs font-bold">
+            <Settings size={14} /> Config
+          </Button>
+          <Button 
+            variant={notifEnabled ? 'primary' : 'glass'} 
+            onClick={toggleNotif}
+            className="gap-1.5 text-xs font-bold"
+            style={{ 
+              backgroundColor: notifEnabled ? cfg.color : undefined,
+              boxShadow: notifEnabled ? `0 4px 12px rgba(${cfg.rgb}, 0.25)` : undefined 
+            }}
+          >
             {notifEnabled ? <Bell size={14} /> : <BellOff size={14} />}
             Alerts
-          </button>
+          </Button>
         </div>
+      </div>
+
+      {/* Preset tabs */}
+      <div className="flex gap-2 flex-wrap justify-center md:justify-start">
+        {PRESETS.map((p, i) => (
+          <button 
+            key={i} 
+            onClick={() => switchPreset(i)} 
+            className="px-4 py-2 rounded-full text-xs font-bold cursor-pointer transition-all border border-transparent"
+            style={{
+              background: preset === i ? p.color : 'var(--glass)',
+              color: preset === i ? '#fff' : 'var(--text-secondary)',
+              borderColor: preset === i ? 'transparent' : 'var(--border)',
+              boxShadow: preset === i ? `0 4px 14px rgba(${p.rgb}, 0.25)` : 'none',
+            }}
+          >
+            {p.label} <span className="opacity-75 font-mono ml-0.5">({p.work}m)</span>
+          </button>
+        ))}
+        <button 
+          onClick={() => switchPreset(3)} 
+          className="px-4 py-2 rounded-full text-xs font-bold cursor-pointer transition-all border border-transparent"
+          style={{
+            background: preset === 3 ? '#f97316' : 'var(--glass)',
+            color: preset === 3 ? '#fff' : 'var(--text-secondary)',
+            borderColor: preset === 3 ? 'transparent' : 'var(--border)',
+            boxShadow: preset === 3 ? '0 4px 14px rgba(249, 115, 22, 0.25)' : 'none',
+          }}
+        >
+          Custom
+        </button>
       </div>
 
       {/* Custom configuration details */}
       {showSettings && (
-        <div className="glass-card" style={{ marginBottom: 28, padding: '20px 24px', animation: 'fadeIn 0.4s' }}>
-          <h3 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 14, color: 'var(--text)' }}>Timer Configuration</h3>
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            <label style={{ flex: 1, minWidth: 120, fontSize: '0.8rem', color: 'var(--text-muted)' }}>Work Duration (min)
-              <input type="number" value={customWork} onChange={e => { setCustomWork(+e.target.value); if (preset === 3) setSeconds(+e.target.value * 60) }} min={1} max={120}
-                style={{ display: 'block', width: '100%', marginTop: 6, padding: '10px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none' }} />
+        <Card hoverable={false} className="p-5 flex flex-col gap-4 scale-in border-accent/20 bg-accent-light/5">
+          <h3 className="text-xs font-black uppercase tracking-wider text-foreground-muted">Timer Configuration</h3>
+          <div className="flex gap-4 flex-wrap">
+            <label className="flex-1 min-w-[120px] text-xs font-bold text-foreground-muted">
+              Work Duration (min)
+              <Input 
+                type="number" 
+                value={customWork} 
+                onChange={e => { setCustomWork(+e.target.value); if (preset === 3) setSeconds(+e.target.value * 60) }} 
+                min={1} 
+                max={120}
+                className="mt-1.5 w-full text-xs font-semibold" 
+              />
             </label>
-            <label style={{ flex: 1, minWidth: 120, fontSize: '0.8rem', color: 'var(--text-muted)' }}>Break Duration (min)
-              <input type="number" value={customBreak} onChange={e => setCustomBreak(+e.target.value)} min={1} max={60}
-                style={{ display: 'block', width: '100%', marginTop: 6, padding: '10px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none' }} />
+            <label className="flex-1 min-w-[120px] text-xs font-bold text-foreground-muted">
+              Break Duration (min)
+              <Input 
+                type="number" 
+                value={customBreak} 
+                onChange={e => setCustomBreak(+e.target.value)} 
+                min={1} 
+                max={60}
+                className="mt-1.5 w-full text-xs font-semibold" 
+              />
             </label>
           </div>
-        </div>
+        </Card>
       )}
 
       {/* Main Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 24 }} className="md:grid-cols-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
         
         {/* Left Side: Timer Room */}
-        <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28, minHeight: 400 }}>
+        <Card hoverable={false} className="flex flex-col items-center justify-center gap-7 min-h-[380px] p-6 relative overflow-hidden">
+          {/* Edge hue indicator */}
+          <div className="absolute top-0 left-0 right-0 h-1 transition-colors duration-500" style={{ backgroundColor: cfg.color }} />
           
-          <div className="timer-circle-container">
-            <div className={`timer-pulse-aura ${running ? 'running' : ''}`} />
-            <svg width={size} height={size} style={{ transform: 'rotate(-90deg)', zIndex: 1 }}>
-              <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--border)" strokeWidth={stroke} opacity="0.3" />
+          <div className="relative flex items-center justify-center w-[240px] h-[240px] mx-auto">
+            {/* Pulse aura */}
+            <div 
+              className={`absolute -inset-3 rounded-full pointer-events-none z-0 transition-all duration-500 timer-pulse-aura`}
+              style={{
+                background: `radial-gradient(circle, rgba(${cfg.rgb}, ${running ? '0.14' : '0.04'}) 0%, transparent 70%)`
+              }}
+            />
+            
+            {/* SVG circle */}
+            <svg width={size} height={size} className="transform -rotate-90 z-10 shrink-0">
+              <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--border)" strokeWidth={stroke} opacity="0.28" />
               <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={cfg.color} strokeWidth={stroke}
                 strokeDasharray={`${circ * pct} ${circ}`} strokeLinecap="round"
-                style={{ transition: 'stroke-dasharray 0.5s ease, stroke 0.5s', filter: `drop-shadow(0 0 8px rgba(${cfg.rgb}, 0.3))` }} />
+                className="transition-[stroke-dasharray] duration-500"
+                style={{ filter: `drop-shadow(0 0 6px rgba(${cfg.rgb}, 0.2))` }} />
             </svg>
             
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, zIndex: 2 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', fontWeight: 600, color: cfg.color, textTransform: 'uppercase', letterSpacing: '0.08em', transition: 'color 0.5s' }}>
-                {phase === 'work' ? <Brain size={13} /> : <Coffee size={13} />}
+            {/* Inner Content */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 z-20">
+              <div 
+                className="flex items-center gap-1.5 text-[0.65rem] font-extrabold uppercase tracking-widest transition-colors duration-500"
+                style={{ color: cfg.color }}
+              >
+                {phase === 'work' ? <Brain size={12} /> : <Coffee size={12} />}
                 {phase === 'work' ? 'Focusing' : 'Resting'}
               </div>
-              <div style={{ fontSize: '3.6rem', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.04em', lineHeight: 1 }}>
+              <div className="text-[3.2rem] font-extrabold text-foreground font-heading tracking-tight leading-none">
                 {String(mins).padStart(2,'0')}:{String(secs).padStart(2,'0')}
               </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+              <div className="text-[10px] text-foreground-muted font-bold font-mono">
                 {getBreathingText()}
               </div>
             </div>
           </div>
 
           {/* Controls Panel */}
-          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-            <button onClick={reset} className="control-btn" title="Reset Session">
-              <RotateCcw size={18} />
+          <div className="flex gap-4 items-center z-10">
+            <Button variant="glass" onClick={reset} className="w-12 h-12 p-0 rounded-full flex items-center justify-center" title="Reset Session">
+              <RotateCcw size={16} />
+            </Button>
+            <button 
+              onClick={() => setRunning(!running)} 
+              className="w-16 h-16 rounded-full flex items-center justify-center text-white transition-all hover:scale-105 active:scale-95 shadow-md cursor-pointer"
+              style={{ 
+                backgroundColor: cfg.color,
+                boxShadow: `0 4px 16px rgba(${cfg.rgb}, 0.3)`
+              }}
+              title={running ? 'Pause' : 'Start'}
+            >
+              {running ? <Pause size={24} /> : <Play size={24} className="ml-1" />}
             </button>
-            <button onClick={() => setRunning(!running)} className="control-btn-primary" style={{ background: cfg.color }} title={running ? 'Pause' : 'Start'}>
-              {running ? <Pause size={28} /> : <Play size={28} style={{ marginLeft: 3 }} />}
-            </button>
-            <button onClick={() => { setPhase(phase === 'work' ? 'break' : 'work'); setSeconds((phase === 'work' ? cfg.break : cfg.work) * 60) }}
-              className="control-btn" title="Skip Phase">
-              {phase === 'work' ? <Coffee size={18} /> : <Brain size={18} />}
-            </button>
+            <Button 
+              variant="glass" 
+              onClick={() => { setPhase(phase === 'work' ? 'break' : 'work'); setSeconds((phase === 'work' ? cfg.break : cfg.work) * 60) }}
+              className="w-12 h-12 p-0 rounded-full flex items-center justify-center"
+              title="Skip Phase"
+            >
+              {phase === 'work' ? <Coffee size={16} /> : <Brain size={16} />}
+            </Button>
           </div>
           
-          <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6, background: 'var(--glass)', padding: '6px 14px', borderRadius: 99, border: '1px solid var(--border)' }}>
-            <span>Completed Sessions: <strong>{sessions}</strong></span>
-            <span style={{ opacity: 0.4 }}>|</span>
-            <span style={{ color: cfg.color, fontWeight: 600 }}>{cfg.description}</span>
+          <div className="text-[11px] text-foreground-muted flex items-center gap-2 bg-glass border border-border/20 px-3.5 py-1.5 rounded-full z-10 font-medium">
+            <span>Completed Sessions: <strong className="text-foreground">{sessions}</strong></span>
+            <span className="opacity-30">|</span>
+            <span style={{ color: cfg.color }} className="font-bold">{cfg.description}</span>
           </div>
 
-        </div>
+        </Card>
 
         {/* Right Side: Soundscape & Wisdom Rooms */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <div className="flex flex-col gap-6">
           
           {/* Audio Lounge */}
-          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'between' }}>
-              <h2 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Music size={16} style={{ color: cfg.color }} />
+          <Card hoverable={false} className="flex flex-col gap-4 p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-black uppercase tracking-wider text-foreground-muted flex items-center gap-1.5">
+                <Music size={14} style={{ color: cfg.color }} />
                 Calm Ambient Sounds
               </h2>
               {/* Equalizer animation */}
-              <div style={{ display: 'flex', alignItems: 'flex-end', height: 14, marginLeft: 'auto' }}>
+              <div className="flex items-end h-3">
                 <div className={`equalizer-bar ${musicPlaying ? 'playing' : ''}`} />
                 <div className={`equalizer-bar ${musicPlaying ? 'playing' : ''}`} />
                 <div className={`equalizer-bar ${musicPlaying ? 'playing' : ''}`} />
@@ -568,53 +486,61 @@ export default function PomodoroPage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="flex flex-col gap-2">
               {AUDIO_PRESETS.map((track, i) => (
-                <button key={i} onClick={() => { setSelectedTrack(i); setMusicPlaying(true) }}
-                  className={`music-capsule ${selectedTrack === i && selectedTrack !== 'custom' ? 'active' : ''}`}>
+                <button 
+                  key={i} 
+                  onClick={() => { setSelectedTrack(i); setMusicPlaying(true) }}
+                  className={`flex items-center justify-between p-3 rounded-2xl text-xs font-semibold cursor-pointer border transition-all text-left w-full
+                    ${selectedTrack === i && selectedTrack !== 'custom' 
+                      ? 'bg-accent-light/10 border-accent/20 text-foreground font-bold' 
+                      : 'border-border/30 bg-glass text-foreground-secondary hover:bg-glass-hover hover:border-border hover:translate-x-0.5'}`}
+                >
                   <span>{track.name}</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: 'auto', opacity: 0.8 }}>{track.desc}</span>
+                  <span className="text-[10px] text-foreground-muted font-medium opacity-80">{track.desc}</span>
                 </button>
               ))}
-              <button onClick={() => { setSelectedTrack('custom'); setMusicPlaying(true) }}
-                className={`music-capsule ${selectedTrack === 'custom' ? 'active' : ''}`}>
-                <span>🔗 Play Custom Audio Stream...</span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: 'auto', opacity: 0.8 }}>Stream your own URL</span>
+              <button 
+                onClick={() => { setSelectedTrack('custom'); setMusicPlaying(true) }}
+                className={`flex items-center justify-between p-3 rounded-2xl text-xs font-semibold cursor-pointer border transition-all text-left w-full
+                  ${selectedTrack === 'custom' 
+                    ? 'bg-accent-light/10 border-accent/20 text-foreground font-bold' 
+                    : 'border-border/30 bg-glass text-foreground-secondary hover:bg-glass-hover hover:border-border hover:translate-x-0.5'}`}
+              >
+                <span>🔗 Custom Audio Stream...</span>
+                <span className="text-[10px] text-foreground-muted font-medium opacity-80">Stream your own URL</span>
               </button>
             </div>
 
             {selectedTrack === 'custom' && (
-              <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 6, animation: 'fadeIn 0.3s' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Direct Audio Link (MP3/OGG/WAV):</span>
-                <input
+              <div className="mt-1 flex flex-col gap-1.5 scale-in">
+                <span className="text-[10px] font-bold text-foreground-muted">Direct Audio Link (MP3/OGG/WAV):</span>
+                <Input
                   type="text"
                   placeholder="https://example.com/audio.mp3"
                   value={customUrl}
                   onChange={e => setCustomUrl(e.target.value)}
-                  style={{
-                    width: '100%', padding: '10px 14px', borderRadius: 12, border: '1px solid var(--border)',
-                    background: 'var(--bg)', color: 'var(--text)', fontSize: '0.85rem', outline: 'none'
-                  }}
+                  className="w-full text-xs"
                 />
               </div>
             )}
 
             {/* Audio Controls */}
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="border-t border-border/20 pt-4 flex flex-col gap-3.5">
               
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <button onClick={() => setMusicPlaying(!musicPlaying)} style={{
-                  padding: '8px 18px', borderRadius: 12, background: musicPlaying ? 'var(--text)' : cfg.color,
-                  color: musicPlaying ? 'var(--bg)' : '#fff', border: 'none', fontWeight: 600, fontSize: '0.82rem',
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, transition: 'all 0.2s'
-                }}>
-                  {musicPlaying ? <Pause size={14} /> : <Play size={14} />}
-                  {musicPlaying ? 'Mute Soundscape' : 'Play Soundscape'}
-                </button>
+              <div className="flex items-center gap-3">
+                <Button 
+                  onClick={() => setMusicPlaying(!musicPlaying)} 
+                  className="text-xs font-bold"
+                  style={{ backgroundColor: musicPlaying ? 'var(--text)' : cfg.color }}
+                >
+                  {musicPlaying ? <Pause size={13} className="mr-0.5" /> : <Play size={13} className="mr-0.5" />}
+                  {musicPlaying ? 'Mute' : 'Play'}
+                </Button>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                  <button onClick={toggleMute} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
-                    {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                <div className="flex items-center gap-2 flex-1">
+                  <button onClick={toggleMute} className="bg-transparent border-none cursor-pointer text-foreground-muted hover:text-foreground">
+                    {volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
                   </button>
                   <input
                     type="range"
@@ -623,46 +549,49 @@ export default function PomodoroPage() {
                     step="0.01"
                     value={volume}
                     onChange={e => setVolume(+e.target.value)}
-                    className="volume-slider"
+                    className="volume-slider flex-1"
                     title="Volume"
                   />
                 </div>
               </div>
 
               {/* Auto pause toggle */}
-              <div onClick={() => setAutoPauseOnBreak(!autoPauseOnBreak)} className="switch-container">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text)' }}>Pause on Breaks</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Mute the ambient sound when the break starts</span>
+              <div 
+                onClick={() => setAutoPauseOnBreak(!autoPauseOnBreak)} 
+                className="flex items-center justify-between p-3 rounded-2xl bg-glass border border-border/30 cursor-pointer hover:bg-glass-hover transition-all"
+              >
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-bold text-foreground">Pause on Breaks</span>
+                  <span className="text-[10px] text-foreground-muted">Mute the ambient sound when the break starts</span>
                 </div>
-                <div className={`switch-track ${autoPauseOnBreak ? 'active' : ''}`}>
-                  <div className={`switch-thumb ${autoPauseOnBreak ? 'active' : ''}`} />
+                <div className={`w-[38px] h-5 rounded-full relative transition-all ${autoPauseOnBreak ? 'bg-accent' : 'bg-border'}`} style={{ backgroundColor: autoPauseOnBreak ? cfg.color : undefined }}>
+                  <div className={`w-3.5 h-3.5 rounded-full bg-white absolute top-[3px] left-[3px] transition-transform ${autoPauseOnBreak ? 'translate-x-[18px]' : ''}`} />
                 </div>
               </div>
 
               {phase === 'break' && autoPauseOnBreak && musicPlaying && (
-                <div style={{ fontSize: '0.72rem', color: cfg.color, fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Info size={12} />
+                <div className="text-[10px] font-medium italic flex items-center gap-1 mt-1 transition-colors duration-500" style={{ color: cfg.color }}>
+                  <Info size={11} />
                   Soundscape paused for break phase. It will resume automatically.
                 </div>
               )}
 
             </div>
-          </div>
+          </Card>
 
-          {/* Mindful Quotes Wisdom Room */}
-          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: 14, flex: 1, justifyContent: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Compass size={16} style={{ color: cfg.color }} />
-              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Mindful Reflection</span>
-              <button onClick={rotateQuote} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: cfg.color, fontSize: '0.72rem', fontWeight: 600 }}>
+          {/* Mindful Quotes Card */}
+          <Card hoverable={false} className="flex flex-col gap-3 p-6 justify-center flex-1 min-h-[120px]">
+            <div className="flex items-center gap-2">
+              <Compass size={14} style={{ color: cfg.color }} />
+              <span className="text-[0.62rem] font-extrabold uppercase tracking-widest text-foreground-muted">Mindful Reflection</span>
+              <button onClick={rotateQuote} className="ml-auto bg-transparent border-none cursor-pointer text-[10px] font-bold hover:underline" style={{ color: cfg.color }}>
                 Next Quote
               </button>
             </div>
-            <p style={{ fontSize: '0.92rem', color: 'var(--text)', fontStyle: 'italic', lineHeight: 1.5, margin: 0, position: 'relative', paddingLeft: 12, borderLeft: `2px solid ${cfg.color}` }}>
+            <p className="text-[0.82rem] text-foreground font-medium italic leading-relaxed pl-3 border-l-2" style={{ borderColor: cfg.color }}>
               "{MINDFUL_QUOTES[quoteIndex]}"
             </p>
-          </div>
+          </Card>
 
         </div>
 

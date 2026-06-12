@@ -11,6 +11,11 @@ import {
   Terminal, Minus, Map, Type, Wand2, Sparkles,
   Trophy, Code2, Layers, Database, Layout, Search, Clock, Settings
 } from 'lucide-react'
+import Card from '../components/shared/Card'
+import Button from '../components/shared/Button'
+import Input from '../components/shared/Input'
+import Badge from '../components/shared/Badge'
+import PageTransition from '../components/shared/PageTransition'
 
 const FONT_OPTIONS = [
   { id: "'JetBrains Mono',monospace",   label: 'JetBrains Mono' },
@@ -301,64 +306,58 @@ function NewFileModal({ onClose, onCreate }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-center justify-center"
-         style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-         onClick={onClose}>
-      <div className="rounded-2xl p-6 w-full max-w-md shadow-2xl"
-           style={{ background: 'var(--surface)', border: '1px solid var(--glass-border)' }}
-           onClick={e => e.stopPropagation()}>
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center"
-               style={{ background: 'var(--accent)', boxShadow: '0 2px 14px var(--accent-glow)' }}>
-            <FileCode2 size={18} color="#fff" />
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md" onClick={onClose}>
+      <div className="glass-l2 w-full max-w-md p-6 relative flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+        <Button variant="icon" onClick={onClose} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+          <X size={16} />
+        </Button>
+        <div className="flex items-center gap-3 select-none">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-[var(--accent)] shadow-[0_2px_12px_rgba(124,108,255,0.3)]">
+            <FileCode2 size={18} className="text-white" />
           </div>
-          <h2 style={{ color: 'var(--text)', fontWeight: 700, fontSize: '1.05rem' }}>New File</h2>
+          <h2 className="font-heading font-bold text-lg text-foreground">New File</h2>
         </div>
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <div>
-            <label style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700,
-              textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block', marginBottom: '7px' }}>
+            <label className="block text-[10px] font-bold text-foreground-muted mb-1.5 uppercase tracking-wider font-heading">
               File Name
             </label>
-            <input autoFocus value={name} onChange={e => setName(e.target.value)}
+            <Input autoFocus value={name} onChange={e => setName(e.target.value)}
               placeholder="e.g. solution"
-              className="w-full rounded-xl px-3 py-2.5 text-sm outline-none"
-              style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', color: 'var(--text)' }} />
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', marginTop: '5px', display: 'block' }}>
+              className="w-full text-xs py-2" />
+            <span className="text-[10px] text-foreground-muted mt-1.5 block font-sans">
               Extension is added automatically
             </span>
           </div>
           <div>
-            <label style={{ color: 'var(--text-muted)', fontSize: '0.72rem', fontWeight: 700,
-              textTransform: 'uppercase', letterSpacing: '0.07em', display: 'block', marginBottom: '7px' }}>
+            <label className="block text-[10px] font-bold text-foreground-muted mb-2 uppercase tracking-wider font-heading">
               Language
             </label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {LANGUAGES.map(l => (
-                <button type="button" key={l.id} onClick={() => setLanguage(l.id)}
-                  className="flex flex-col items-center gap-1 px-1 py-2 rounded-xl text-xs font-medium transition-all"
-                  style={{
-                    background:  language === l.id ? langColor(l.id) + '20' : 'var(--glass)',
-                    border:      language === l.id ? `1.5px solid ${langColor(l.id)}` : '1.5px solid var(--glass-border)',
-                    color:       language === l.id ? langColor(l.id) : 'var(--text-muted)',
-                  }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: langColor(l.id) }} />
-                  {l.label}
-                </button>
-              ))}
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+              {LANGUAGES.map(l => {
+                const isSelected = language === l.id
+                return (
+                  <button type="button" key={l.id} onClick={() => setLanguage(l.id)}
+                    className="flex flex-col items-center gap-1.5 px-1 py-2 rounded-xl text-[10px] font-medium transition-all cursor-pointer select-none"
+                    style={{
+                      background:  isSelected ? `${langColor(l.id)}1A` : 'var(--glass)',
+                      border:      isSelected ? `1.5px solid ${langColor(l.id)}` : '1.5px solid var(--glass-border)',
+                      color:       isSelected ? langColor(l.id) : 'var(--text-muted)',
+                    }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ background: langColor(l.id) }} />
+                    {l.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
           <div className="flex gap-2 justify-end pt-1">
-            <button type="button" onClick={onClose}
-              className="px-4 py-2 rounded-xl text-sm transition-opacity hover:opacity-70"
-              style={{ background: 'var(--glass)', color: 'var(--text-muted)', border: '1px solid var(--glass-border)' }}>
+            <Button type="button" onClick={onClose} variant="glass" className="py-2 px-4 text-xs font-semibold">
               Cancel
-            </button>
-            <button type="submit"
-              className="px-5 py-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90"
-              style={{ background: 'var(--accent)', color: '#fff', boxShadow: '0 2px 12px var(--accent-glow)' }}>
+            </Button>
+            <Button type="submit" variant="primary" className="py-2 px-4 text-xs font-bold text-background">
               Create File
-            </button>
+            </Button>
           </div>
         </form>
       </div>
@@ -370,22 +369,22 @@ function NewFileModal({ onClose, onCreate }) {
 function RenameModal({ file, onClose, onRename }) {
   const [name, setName] = useState(file.name)
   return (
-    <div className="fixed inset-0 z-[1100] flex items-center justify-center"
-         style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-         onClick={onClose}>
-      <div className="rounded-2xl p-6 w-full max-w-xs shadow-2xl"
-           style={{ background: 'var(--surface)', border: '1px solid var(--glass-border)' }}
-           onClick={e => e.stopPropagation()}>
-        <h2 style={{ color: 'var(--text)', fontWeight: 700, fontSize: '1rem', marginBottom: '1rem' }}>Rename File</h2>
+    <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md" onClick={onClose}>
+      <div className="glass-l2 w-full max-w-xs p-5 relative flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+        <Button variant="icon" onClick={onClose} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+          <X size={16} />
+        </Button>
+        <h2 className="font-heading font-bold text-base text-foreground">Rename File</h2>
         <form onSubmit={e => { e.preventDefault(); name.trim() && onRename(name.trim()) }} className="flex flex-col gap-4">
-          <input autoFocus value={name} onChange={e => setName(e.target.value)}
-            className="w-full rounded-xl px-3 py-2.5 text-sm outline-none"
-            style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', color: 'var(--text)' }} />
+          <Input autoFocus value={name} onChange={e => setName(e.target.value)}
+            className="w-full text-xs py-2" />
           <div className="flex gap-2 justify-end">
-            <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-sm"
-              style={{ background: 'var(--glass)', color: 'var(--text-muted)' }}>Cancel</button>
-            <button type="submit" className="px-4 py-2 rounded-xl text-sm font-semibold"
-              style={{ background: 'var(--accent)', color: '#fff' }}>Rename</button>
+            <Button type="button" onClick={onClose} variant="glass" className="py-2 px-4 text-xs font-semibold">
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" className="py-2 px-4 text-xs font-bold text-background">
+              Rename
+            </Button>
           </div>
         </form>
       </div>
@@ -393,26 +392,24 @@ function RenameModal({ file, onClose, onRename }) {
   )
 }
 
-// File explorer sidebar has been removed in favor of the dynamic Code Library catalog page dashboard.
-
 // ── Tab Bar ───────────────────────────────────────────────────────────────────
 function TabBar({ openTabs, activeId, files, dirtyFiles, onSwitch, onClose }) {
   return (
-    <div className="flex items-end overflow-x-auto"
-         style={{ borderBottom: '1px solid var(--glass-border)', background: 'var(--glass)', flexShrink: 0, scrollbarWidth: 'none', minHeight: '36px' }}>
+    <div className="flex items-end overflow-x-auto border-b border-[var(--glass-border)] bg-[var(--bg-2)]/50 shrink-0 scrollbar-hide min-h-[36px] select-none">
       
       {/* Permanent Library Tab */}
-      <div key="library-tab" className="flex items-center gap-1.5 px-3.5 cursor-pointer group transition-all"
+      <div 
+        key="library-tab" 
+        className="flex items-center gap-1.5 px-3.5 cursor-pointer transition-all border-r border-[var(--glass-border)] h-9 relative"
         onClick={() => onSwitch(null)}
         style={{
-          height: '36px', flexShrink: 0,
-          borderRight:  '1px solid var(--glass-border)',
           borderBottom: activeId === null ? '2px solid var(--accent)' : '2px solid transparent',
-          background:   activeId === null ? 'var(--surface)' : 'transparent',
-          color:        activeId === null ? 'var(--text)' : 'var(--text-muted)',
-        }}>
+          background: activeId === null ? 'var(--surface)' : 'transparent',
+          color: activeId === null ? 'var(--text)' : 'var(--text-muted)',
+        }}
+      >
         <Code2 size={13} style={{ color: activeId === null ? 'var(--accent)' : 'var(--text-muted)' }} />
-        <span style={{ fontSize: '0.8rem', fontWeight: activeId === null ? 700 : 500, whiteSpace: 'nowrap' }}>Code Library</span>
+        <span className={`text-xs ${activeId === null ? 'font-bold' : 'font-medium'} whitespace-nowrap font-heading`}>Code Library</span>
       </div>
 
       {openTabs.map(id => {
@@ -421,21 +418,25 @@ function TabBar({ openTabs, activeId, files, dirtyFiles, onSwitch, onClose }) {
         const isActive = id === activeId
         const isDirty  = dirtyFiles.has(id)
         return (
-          <div key={id} className="flex items-center gap-1.5 px-3 cursor-pointer group transition-all"
+          <div 
+            key={id} 
+            className="flex items-center gap-2 px-3.5 cursor-pointer group transition-all border-r border-[var(--glass-border)] h-9 relative"
             onClick={() => onSwitch(id)}
             style={{
-              height: '36px', flexShrink: 0,
-              borderRight:  '1px solid var(--glass-border)',
               borderBottom: isActive ? `2px solid ${langColor(file.language)}` : '2px solid transparent',
-              background:   isActive ? 'var(--surface)' : 'transparent',
-              color:        isActive ? 'var(--text)' : 'var(--text-muted)',
-            }}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: langColor(file.language), flexShrink: 0 }} />
-            <span style={{ fontSize: '0.8rem', fontWeight: isActive ? 600 : 400, whiteSpace: 'nowrap' }}>{file.name}</span>
-            {isDirty && <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--accent)', flexShrink: 0 }} />}
-            <button onClick={e => { e.stopPropagation(); onClose(id) }}
-              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity rounded p-0.5 ml-0.5"
-              style={{ color: 'var(--text-muted)' }}><X size={11} /></button>
+              background: isActive ? 'var(--surface)' : 'transparent',
+              color: isActive ? 'var(--text)' : 'var(--text-muted)',
+            }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: langColor(file.language) }} />
+            <span className={`text-xs ${isActive ? 'font-semibold' : 'font-normal'} whitespace-nowrap font-heading`}>{file.name}</span>
+            {isDirty && <span className="w-1 h-1 rounded-full bg-[var(--accent)] flex-shrink-0" />}
+            <button 
+              onClick={e => { e.stopPropagation(); onClose(id) }}
+              className="opacity-0 group-hover:opacity-60 hover:!opacity-100 transition-opacity rounded p-0.5 ml-1 text-foreground-muted"
+            >
+              <X size={11} />
+            </button>
           </div>
         )
       })}
@@ -448,57 +449,52 @@ function OutputPanel({ output, running, onClose, stdin, setStdin }) {
   const scrollRef = useRef(null)
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }, [output])
   return (
-    <div style={{ height: '240px', flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', background: '#0d1117' }}>
-      <div className="flex items-center justify-between px-4"
-           style={{ height: '32px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0 }}>
+    <div className="h-60 shrink-0 border-t border-white/5 flex flex-col bg-[#090d13]">
+      <div className="flex items-center justify-between px-4 h-8 border-b border-white/5 shrink-0 select-none">
         <div className="flex items-center gap-2">
-          <Terminal size={12} style={{ color: '#58a6ff' }} />
-          <span style={{ color: '#8b949e', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Code Execution Console</span>
-          {running && <Loader2 size={11} className="animate-spin" style={{ color: '#58a6ff' }} />}
+          <Terminal size={12} className="text-blue-400" />
+          <span className="text-[10px] text-foreground-muted font-bold uppercase tracking-wider font-heading">Code Execution Console</span>
+          {running && <Loader2 size={11} className="animate-spin text-blue-400" />}
         </div>
-        <button onClick={onClose} className="transition-opacity opacity-40 hover:opacity-80" style={{ color: '#8b949e', background: 'none', border: '0', cursor: 'pointer' }}>
+        <Button variant="icon" onClick={onClose} className="text-foreground-muted hover:text-foreground p-0.5">
           <X size={13} />
-        </button>
+        </Button>
       </div>
       
       {/* Content Area with Split Column */}
-      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+      <div className="flex flex-1 min-h-0">
         {/* Custom Input (Stdin) Section */}
-        <div style={{ width: '30%', borderRight: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', padding: '12px' }}>
-          <div style={{ color: '#8b949e', fontSize: '0.68rem', fontWeight: 600, marginBottom: '6px' }}>
+        <div className="w-[30%] border-r border-white/5 flex flex-col p-3">
+          <div className="text-[10px] font-bold text-foreground-muted uppercase tracking-wider mb-1.5 font-heading">
             Custom Input (stdin)
           </div>
           <textarea
             value={stdin}
             onChange={e => setStdin(e.target.value)}
             placeholder="Type custom inputs here..."
-            style={{
-              flex: 1,
-              background: 'rgba(255,255,255,0.02)',
-              border: '1px solid rgba(255,255,255,0.1)',
-              borderRadius: '8px',
-              color: '#e6edf3',
-              fontFamily: 'monospace',
-              fontSize: '0.75rem',
-              padding: '8px',
-              outline: 'none',
-              resize: 'none',
-            }}
+            className="flex-1 bg-white/5 border border-white/10 rounded-lg text-foreground font-mono text-xs p-2 outline-none resize-none focus:border-[var(--accent)]/50"
           />
         </div>
         
         {/* Output Section */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3"
-               style={{ fontFamily: "'JetBrains Mono','Fira Code',Menlo,monospace", fontSize: '0.8rem', lineHeight: 1.65, scrollbarWidth: 'thin', scrollbarColor: '#30363d #0d1117' }}>
-            {running && !output?.lines?.length && <span style={{ color: '#58a6ff' }}>Running...</span>}
+        <div className="flex-1 flex flex-col">
+          <div 
+            ref={scrollRef} 
+            className="flex-1 overflow-y-auto px-4 py-3 font-mono text-xs leading-relaxed text-foreground select-text"
+          >
+            {running && !output?.lines?.length && <span className="text-blue-400">Running...</span>}
             {output?.lines?.map((line, i) => (
-              <div key={i} style={{ color: line.type === 'stderr' ? '#f85149' : line.type === 'success' ? '#3fb950' : '#e6edf3', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+              <div 
+                key={i} 
+                className={`whitespace-pre-wrap break-all ${
+                  line.type === 'stderr' ? 'text-rose-400' : line.type === 'success' ? 'text-emerald-400' : 'text-slate-100'
+                }`}
+              >
                 {line.text || '\u00A0'}
               </div>
             ))}
             {output?.returncode !== undefined && !running && (
-              <div style={{ color: output.returncode === 0 ? '#3fb950' : '#f85149', marginTop: '10px', fontSize: '0.68rem', opacity: 0.6 }}>
+              <div className={`mt-2.5 text-[10px] font-mono opacity-60 ${output.returncode === 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                 Process exited with code {output.returncode}
               </div>
             )}
@@ -529,21 +525,21 @@ const DARK_THEME = {
     { token: 'attribute.value', foreground: 'a6e3a1' },
   ],
   colors: {
-    'editor.background':            '#1e1e2e',
+    'editor.background':            '#11162a', // Align with Level 0-1 aesthetics
     'editor.foreground':            '#cdd6f4',
-    'editor.lineHighlightBackground': '#2a2a3d',
+    'editor.lineHighlightBackground': '#1d233c',
     'editor.selectionBackground':   '#45475a',
     'editor.inactiveSelectionBackground': '#313244',
     'editorLineNumber.foreground':  '#585b70',
-    'editorLineNumber.activeForeground': '#cba6f7',
-    'editorCursor.foreground':      '#cba6f7',
-    'editorIndentGuide.background': '#313244',
-    'editorIndentGuide.activeBackground': '#585b70',
-    'editorWidget.background':      '#181825',
+    'editorLineNumber.activeForeground': '#7C6CFF',
+    'editorCursor.foreground':      '#7C6CFF',
+    'editorIndentGuide.background': '#1e243b',
+    'editorIndentGuide.activeBackground': '#3e476e',
+    'editorWidget.background':      '#0a0f1e',
     'editorWidget.border':          '#313244',
-    'editorSuggestWidget.background': '#181825',
+    'editorSuggestWidget.background': '#0a0f1e',
     'editorSuggestWidget.border':   '#313244',
-    'editorSuggestWidget.selectedBackground': '#313244',
+    'editorSuggestWidget.selectedBackground': '#1e243b',
     'scrollbarSlider.background':   '#45475a55',
     'scrollbarSlider.hoverBackground': '#585b70',
     'scrollbar.shadow':             '#00000000',
@@ -575,7 +571,6 @@ export default function CodeEditorPage() {
   const [showOutput,   setShowOutput]   = useState(false)
   const [copied,       setCopied]       = useState(false)
   const [cursorPos,    setCursorPos]    = useState({ line: 1, col: 1 })
-  const [showFontPicker, setShowFontPicker] = useState(false)
   const [showSettings,   setShowSettings]   = useState(false)
   const [aiCompleting,   setAiCompleting]   = useState(false)
   const [aiPromptOpen,   setAiPromptOpen]   = useState(false)  // show prompt input
@@ -786,17 +781,6 @@ export default function CodeEditorPage() {
     return () => window.removeEventListener('keydown', handler)
   }, [activeId, fileContents, saveFile])
 
-  async function createFile(name, language) {
-    setShowNewModal(false)
-    const r = await api.post('/code/files', { name, language, content: '' })
-    const file = await r.json()
-    if (!file.id) return
-    setFiles(prev => [file, ...prev])
-    setFileContents(prev => ({ ...prev, [file.id]: '' }))
-    setOpenTabs(prev => [...prev, file.id])
-    setActiveId(file.id)
-  }
-
   async function deleteFile(id) {
     if (!confirm('Delete this file? This cannot be undone.')) return
     await api.delete(`/code/files/${id}`)
@@ -967,767 +951,691 @@ export default function CodeEditorPage() {
   const isRunnable = activeFile && RUNNABLE.has(activeFile.language)
 
   return (
-    <div className="flex" style={{ height: 'calc(100vh - 44px)', minHeight: 0, overflow: 'hidden' }}>
+    <PageTransition pageKey="code-editor">
+      <div className="flex h-[calc(100vh-120px)] min-h-0 overflow-hidden relative">
 
-      {/* File Explorer removed */}
+        {/* Editor Column */}
+        <div className="flex flex-col flex-1 min-w-0 h-full relative">
 
-      {/* Editor Column */}
-      <div className="flex flex-col flex-1 min-w-0">
+          {/* Tabs */}
+          <TabBar openTabs={openTabs} activeId={activeId} files={files} dirtyFiles={dirtyFiles} onSwitch={setActiveId} onClose={closeTab} />
 
-        {/* Tabs */}
-        <TabBar openTabs={openTabs} activeId={activeId} files={files} dirtyFiles={dirtyFiles} onSwitch={setActiveId} onClose={closeTab} />
+          {/* Toolbar */}
+          {activeFile && (
+            <div className="flex items-center gap-2 px-3.5 h-[46px] shrink-0 bg-[var(--glass)] border-b border-[var(--glass-border)] overflow-x-auto scrollbar-hide">
 
-        {/* Toolbar */}
-        {activeFile && (
-          <div className="flex items-center gap-2 px-3"
-               style={{ height: '42px', flexShrink: 0, background: 'var(--glass)', borderBottom: '1px solid var(--glass-border)' }}>
-
-            {/* Language selector */}
-            <select value={activeFile.language} onChange={e => changeLanguage(e.target.value)}
-              className="rounded-lg px-2 py-1 text-xs outline-none font-bold"
-              style={{ background: langColor(activeFile.language) + '18', border: `1px solid ${langColor(activeFile.language)}55`, color: langColor(activeFile.language) }}>
-              {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
-            </select>
-
-            <div style={{ width: 1, height: 18, background: 'var(--glass-border)', flexShrink: 0 }} />
-
-            {/* Category / Topic input */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-              <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Topic:</span>
-              <input 
-                type="text" 
-                defaultValue={activeFile.category || 'General'} 
-                key={activeFile.id + '-' + (activeFile.category || 'General')}
-                onBlur={async (e) => {
-                  const newCategory = e.target.value.trim() || 'General'
-                  if (newCategory === activeFile.category) return
-                  setFiles(prev => prev.map(f => f.id === activeId ? { ...f, category: newCategory } : f))
-                  await api.put(`/code/files/${activeId}`, { category: newCategory })
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur()
-                  }
-                }}
-                className="px-2 py-1 rounded-lg text-xs outline-none border transition-all focus:border-accent"
+              {/* Language selector */}
+              <select 
+                value={activeFile.language} 
+                onChange={e => changeLanguage(e.target.value)}
+                className="rounded-lg px-2.5 py-1 text-xs outline-none font-bold cursor-pointer"
                 style={{ 
-                  background: 'var(--glass)', 
-                  border: '1px solid var(--glass-border)', 
-                  color: 'var(--text)',
-                  width: '130px',
-                  fontWeight: 600
+                  backgroundColor: `${langColor(activeFile.language)}1A`, 
+                  borderColor: `${langColor(activeFile.language)}40`, 
+                  color: langColor(activeFile.language) 
                 }}
-                placeholder="e.g. General"
-              />
-            </div>
-
-            <div style={{ width: 1, height: 18, background: 'var(--glass-border)', flexShrink: 0 }} />
-
-            {/* Run */}
-            {isRunnable && (
-              <button onClick={runCode} disabled={running}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all hover:opacity-90 disabled:opacity-50"
-                style={{ background: 'linear-gradient(135deg,#238636,#2ea043)', color: '#fff', boxShadow: '0 2px 10px rgba(35,134,54,0.4)', flexShrink: 0 }}>
-                {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-                {running ? 'Running…' : 'Run'}
-              </button>
-            )}
-
-            {/* AI Complete */}
-            <button onClick={completeWithAI} disabled={aiCompleting}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', color: '#fff', boxShadow: '0 2px 10px var(--accent-glow)', flexShrink: 0 }}
-              title="Ask AI to edit or complete your code">
-              {aiCompleting ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
-              {aiCompleting ? 'Completing…' : 'AI Complete'}
-            </button>
-
-            {/* AI Complexity */}
-            <button onClick={explainComplexity} disabled={explainingComplexity}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all hover:opacity-90 disabled:opacity-50"
-              style={{ 
-                background: showComplexity ? 'var(--accent)' : 'var(--glass)', 
-                border: '1px solid var(--glass-border)', 
-                color: showComplexity ? '#fff' : 'var(--text-muted)', 
-                flexShrink: 0 
-              }}
-              title="Explain Time & Space Complexity">
-              {explainingComplexity ? <Loader2 size={12} className="animate-spin" /> : <Clock size={12} />}
-              Complexity
-            </button>
-
-            {/* Snippet Drawer Toggle */}
-            <button onClick={() => { setShowSnippets(s => !s); setShowComplexity(false); }}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all hover:opacity-90"
-              style={{ 
-                background: showSnippets ? 'var(--accent)' : 'var(--glass)', 
-                border: '1px solid var(--glass-border)', 
-                color: showSnippets ? '#fff' : 'var(--text-muted)', 
-                flexShrink: 0 
-              }}
-              title="Insert standard template snippets">
-              <Code2 size={12} />
-              Snippets
-            </button>
-
-            {/* Copy */}
-            <button onClick={copyAll}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all hover:opacity-80"
-              style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', color: copied ? '#10b981' : 'var(--text-muted)', flexShrink: 0 }}>
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-              {copied ? 'Copied!' : 'Copy'}
-            </button>
-
-            <div style={{ flex: 1 }} />
-
-            {/* Editor Settings Dropdown */}
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <button onClick={() => setShowSettings(s => !s)}
-                className="p-1.5 rounded-lg transition-all hover:opacity-80"
-                style={{ 
-                  background: showSettings ? 'var(--accent)' : 'var(--glass)', 
-                  border: '1px solid var(--glass-border)', 
-                  color: showSettings ? '#fff' : 'var(--text-muted)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-                title="Editor Settings"
               >
-                <Settings size={14} />
-              </button>
-              
-              {showSettings && (
-                <div style={{ 
-                  position: 'absolute', 
-                  top: '110%', 
-                  right: 0, 
-                  zIndex: 99, 
-                  background: 'var(--surface)', 
-                  backdropFilter: 'blur(20px)',
-                  WebkitBackdropFilter: 'blur(20px)',
-                  border: '1px solid var(--glass-border)', 
-                  borderRadius: 16, 
-                  padding: '12px', 
-                  minWidth: '220px', 
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px'
-                }}>
-                  {/* Font Family Section */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Font Family</span>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      {FONT_OPTIONS.map(f => (
-                        <button key={f.id} onClick={() => setFontFamily(f.id)}
-                          className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-xs transition-all hover:bg-glass cursor-pointer"
-                          style={{ fontFamily: f.id, background: fontFamily === f.id ? 'var(--accent)22' : 'transparent', color: fontFamily === f.id ? 'var(--accent)' : 'var(--text)', fontWeight: fontFamily === f.id ? 700 : 400, border: 'none' }}>
-                          {f.label.replace(' 😄','')}
-                          {fontFamily === f.id && <Check size={10} />}
-                        </button>
-                      ))}
+                {LANGUAGES.map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+              </select>
+
+              <div className="w-[1px] h-4.5 bg-[var(--glass-border)] shrink-0" />
+
+              {/* Category / Topic input */}
+              <div className="flex items-center gap-2 shrink-0 select-none">
+                <span className="text-[10px] font-bold text-foreground-muted uppercase tracking-wider font-heading">Topic:</span>
+                <input 
+                  type="text" 
+                  defaultValue={activeFile.category || 'General'} 
+                  key={activeFile.id + '-' + (activeFile.category || 'General')}
+                  onBlur={async (e) => {
+                    const newCategory = e.target.value.trim() || 'General'
+                    if (newCategory === activeFile.category) return
+                    setFiles(prev => prev.map(f => f.id === activeId ? { ...f, category: newCategory } : f))
+                    await api.put(`/code/files/${activeId}`, { category: newCategory })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs outline-none border border-[var(--glass-border)] bg-[var(--glass)] text-foreground font-semibold transition-colors focus:border-[var(--accent)]"
+                  placeholder="e.g. General"
+                />
+              </div>
+
+              <div className="w-[1px] h-4.5 bg-[var(--glass-border)] shrink-0" />
+
+              {/* Run */}
+              {isRunnable && (
+                <Button 
+                  onClick={runCode} 
+                  disabled={running}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] border-none"
+                >
+                  {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                  <span>{running ? 'Running…' : 'Run'}</span>
+                </Button>
+              )}
+
+              {/* AI Complete */}
+              <Button 
+                onClick={completeWithAI} 
+                disabled={aiCompleting}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 text-background"
+                title="Ask AI to edit or complete your code"
+              >
+                {aiCompleting ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+                <span>{aiCompleting ? 'Completing…' : 'AI Complete'}</span>
+              </Button>
+
+              {/* AI Complexity */}
+              <Button 
+                onClick={explainComplexity} 
+                disabled={explainingComplexity}
+                variant={showComplexity ? 'primary' : 'glass'}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 ${
+                  showComplexity ? 'text-background' : 'text-foreground-secondary'
+                }`}
+                title="Explain Time & Space Complexity"
+              >
+                {explainingComplexity ? <Loader2 size={12} className="animate-spin" /> : <Clock size={12} />}
+                <span>Complexity</span>
+              </Button>
+
+              {/* Snippet Drawer Toggle */}
+              <Button 
+                onClick={() => { setShowSnippets(s => !s); setShowComplexity(false); }}
+                variant={showSnippets ? 'primary' : 'glass'}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 ${
+                  showSnippets ? 'text-background' : 'text-foreground-secondary'
+                }`}
+                title="Insert standard template snippets"
+              >
+                <Code2 size={12} />
+                <span>Snippets</span>
+              </Button>
+
+              {/* Copy */}
+              <Button 
+                onClick={copyAll}
+                variant="glass"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                  copied ? 'text-emerald-400' : 'text-foreground-secondary'
+                }`}
+              >
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copied ? 'Copied!' : 'Copy'}</span>
+              </Button>
+
+              <div className="flex-1" />
+
+              {/* Editor Settings Dropdown */}
+              <div className="relative shrink-0 select-none">
+                <Button 
+                  onClick={() => setShowSettings(s => !s)}
+                  variant={showSettings ? 'primary' : 'glass'}
+                  className={`p-1.5 rounded-lg flex items-center justify-center shrink-0 ${
+                    showSettings ? 'text-background' : 'text-foreground-secondary'
+                  }`}
+                  title="Editor Settings"
+                >
+                  <Settings size={14} />
+                </Button>
+                
+                {showSettings && (
+                  <div className="glass-l2 absolute top-[110%] right-0 z-50 p-4.5 min-w-[220px] shadow-2xl flex flex-col gap-3">
+                    {/* Font Family Section */}
+                    <div className="flex flex-col gap-2">
+                      <span className="text-[10px] text-foreground-muted font-bold uppercase tracking-wider font-heading">Font Family</span>
+                      <div className="flex flex-col gap-0.5">
+                        {FONT_OPTIONS.map(f => (
+                          <button 
+                            key={f.id} 
+                            onClick={() => setFontFamily(f.id)}
+                            className="flex items-center justify-between w-full px-2.5 py-1.5 rounded-lg text-xs transition-colors hover:bg-white/5 cursor-pointer font-medium text-left border-none bg-transparent"
+                            style={{ fontFamily: f.id, color: fontFamily === f.id ? 'var(--accent)' : 'var(--text)' }}
+                          >
+                            <span>{f.label.replace(' 😄','')}</span>
+                            {fontFamily === f.id && <Check size={10} />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="h-[1px] bg-[var(--border)]" />
+
+                    {/* Font Size Section */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-foreground-muted font-bold uppercase tracking-wider font-heading">Font Size</span>
+                      <div className="flex items-center rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--glass)]">
+                        <button onClick={() => setFontSize(s => Math.max(10, s - 1))} className="px-2 py-1 hover:bg-[var(--glass-hover)] transition-colors cursor-pointer border-none bg-transparent text-foreground"><Minus size={10} /></button>
+                        <span className="text-xs text-foreground px-2 min-w-[24px] text-center font-bold font-mono">{fontSize}px</span>
+                        <button onClick={() => setFontSize(s => Math.min(28, s + 1))} className="px-2 py-1 hover:bg-[var(--glass-hover)] transition-colors cursor-pointer border-none bg-transparent text-foreground"><Plus size={10} /></button>
+                      </div>
+                    </div>
+
+                    <div className="h-[1px] bg-[var(--border)]" />
+
+                    {/* Word Wrap Section */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-foreground-muted font-bold uppercase tracking-wider font-heading">Word Wrap</span>
+                      <Button 
+                        onClick={() => setWordWrap(w => !w)} 
+                        variant={wordWrap ? 'primary' : 'glass'} 
+                        className={`text-[10px] py-1 px-2.5 rounded-lg ${wordWrap ? 'text-background' : 'text-foreground-secondary'}`}
+                      >
+                        {wordWrap ? 'Enabled' : 'Disabled'}
+                      </Button>
+                    </div>
+
+                    <div className="h-[1px] bg-[var(--border)]" />
+
+                    {/* Minimap Section */}
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-foreground-muted font-bold uppercase tracking-wider font-heading">Minimap</span>
+                      <Button 
+                        onClick={() => setMinimap(m => !m)} 
+                        variant={minimap ? 'primary' : 'glass'} 
+                        className={`text-[10px] py-1 px-2.5 rounded-lg ${minimap ? 'text-background' : 'text-foreground-secondary'}`}
+                      >
+                        {minimap ? 'Visible' : 'Hidden'}
+                      </Button>
                     </div>
                   </div>
+                )}
+              </div>
 
-                  <div style={{ height: '1px', background: 'var(--glass-border-subtle)' }} />
+              <div className="w-[1px] h-4.5 bg-[var(--glass-border)] shrink-0" />
 
-                  {/* Font Size Section */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Font Size</span>
-                    <div className="flex items-center rounded-lg overflow-hidden border border-glass-border">
-                      <button onClick={() => setFontSize(s => Math.max(10, s - 1))} className="px-2 py-1 transition-opacity hover:opacity-70 cursor-pointer border-none"
-                        style={{ background: 'var(--glass)', color: 'var(--text)' }}><Minus size={10} /></button>
-                      <span style={{ fontSize: '11px', color: 'var(--text)', padding: '0 8px', minWidth: '24px', textAlign: 'center', fontWeight: 'bold' }}>{fontSize}px</span>
-                      <button onClick={() => setFontSize(s => Math.min(28, s + 1))} className="px-2 py-1 transition-opacity hover:opacity-70 cursor-pointer border-none"
-                        style={{ background: 'var(--glass)', color: 'var(--text)' }}><Plus size={10} /></button>
-                    </div>
-                  </div>
+              {/* Save state */}
+              {saving ? (
+                <span className="flex items-center gap-1 text-[10px] text-foreground-muted shrink-0 font-mono select-none">
+                  <Loader2 size={11} className="animate-spin text-[var(--accent)]" /> Saving…
+                </span>
+              ) : saved ? (
+                <span className="flex items-center gap-1 text-[10px] text-emerald-400 shrink-0 font-mono select-none">
+                  <Check size={11} /> Saved
+                </span>
+              ) : dirtyFiles.has(activeId) ? (
+                <span className="text-[10px] text-[var(--accent)] shrink-0 font-mono select-none">unsaved</span>
+              ) : null}
 
-                  <div style={{ height: '1px', background: 'var(--glass-border-subtle)' }} />
+              {/* Save button */}
+              <Button 
+                onClick={() => { clearTimeout(saveTimerRef.current[activeId]); saveFile(activeId, activeContent) }}
+                className="flex items-center gap-1.5 px-3.5 py-1 rounded-lg text-xs font-bold shrink-0 text-background"
+              >
+                <Save size={12} /> Save
+              </Button>
+            </div>
+          )}
 
-                  {/* Word Wrap Section */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Word Wrap</span>
-                    <button onClick={() => setWordWrap(w => !w)} className="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer border transition-all"
-                      style={{ 
-                        background: wordWrap ? 'var(--accent)' : 'var(--glass)', 
-                        borderColor: wordWrap ? 'var(--accent)' : 'var(--glass-border)', 
-                        color: wordWrap ? '#fff' : 'var(--text-muted)' 
-                      }}>
-                      {wordWrap ? 'Enabled' : 'Disabled'}
-                    </button>
-                  </div>
-
-                  <div style={{ height: '1px', background: 'var(--glass-border-subtle)' }} />
-
-                  {/* Minimap Section */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Minimap</span>
-                    <button onClick={() => setMinimap(m => !m)} className="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer border transition-all"
-                      style={{ 
-                        background: minimap ? 'var(--accent)' : 'var(--glass)', 
-                        borderColor: minimap ? 'var(--accent)' : 'var(--glass-border)', 
-                        color: minimap ? '#fff' : 'var(--text-muted)' 
-                      }}>
-                      {minimap ? 'Visible' : 'Hidden'}
-                    </button>
-                  </div>
+          {/* Monaco Editor & Sidebars */}
+          <div className="flex-1 flex min-h-0 relative overflow-hidden h-full">
+            <div className="flex-1 min-h-0 h-full relative">
+              {loading ? (
+                <div className="flex items-center justify-center h-full">
+                  <Loader2 size={24} className="animate-spin text-foreground-muted" />
                 </div>
+              ) : !activeFile ? (
+                files.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full gap-5">
+                    <FileCode2 size={60} strokeWidth={0.7} className="text-foreground-muted opacity-15" />
+                    <div className="text-center select-none">
+                      <p className="font-heading font-bold text-lg text-foreground mb-1">No files yet</p>
+                      <p className="text-xs text-foreground-muted">Create your first script or template to get started</p>
+                    </div>
+                    <Button 
+                      onClick={() => setShowNewModal(true)}
+                      className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-background"
+                    >
+                      <Plus size={16} /> New File
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10 sm:py-8 flex flex-col gap-6 scrollbar-hide h-full w-full box-border">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 select-none pb-2 border-b border-[var(--border)]">
+                      <div>
+                        <h2 className="font-heading font-bold text-2xl text-foreground flex items-center gap-2.5">
+                          <Code2 size={20} className="text-[var(--accent)]" />
+                          My Code Library
+                        </h2>
+                        <p className="text-xs text-foreground-muted mt-1">Organized topic catalog of your scripts and templates.</p>
+                      </div>
+                      
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative w-48 sm:w-56">
+                          <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+                          <Input 
+                            className="pl-8.5 py-1.5 w-full text-[11px] bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted" 
+                            placeholder="Search library..." 
+                            value={catalogSearch} 
+                            onChange={e => setCatalogSearch(e.target.value)} 
+                          />
+                          {catalogSearch && (
+                            <button 
+                              onClick={() => setCatalogSearch('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-foreground-muted hover:text-foreground transition-colors bg-transparent border-0 cursor-pointer flex items-center"
+                            >
+                              <X size={11} />
+                            </button>
+                          )}
+                        </div>
+                        
+                        {/* LeetCode Sync button */}
+                        <Button 
+                          onClick={syncLeetcodeFiles}
+                          disabled={syncingLeetcode}
+                          className="text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 border-none text-white bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 shadow-[0_2px_10px_rgba(245,158,11,0.25)]"
+                        >
+                          {syncingLeetcode ? <Loader2 size={12} className="animate-spin" /> : <Trophy size={12} />}
+                          <span>Sync LeetCode</span>
+                        </Button>
+
+                        {/* AI Organize button */}
+                        <Button 
+                          onClick={aiOrganizeLibrary}
+                          disabled={organizing || files.length === 0}
+                          className="text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 text-background"
+                        >
+                          {organizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                          <span>AI Organize</span>
+                        </Button>
+                        
+                        <Button 
+                          onClick={() => setShowNewModal(true)}
+                          className="text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center gap-1 text-background"
+                        >
+                          <Plus size={12} /> New File
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Dashboard Grid */}
+                    <div className="relative flex-1 min-h-[300px]">
+                      {organizing && (
+                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/60 backdrop-blur-md">
+                          <Loader2 size={36} className="animate-spin text-[var(--accent)]" />
+                          <span className="text-sm text-foreground font-bold font-heading">AI is organizing your library...</span>
+                          <span className="text-[10px] text-foreground-muted">Grouping files into relevant topics</span>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4.5 pb-8">
+                        {Object.entries(
+                          files.reduce((groups, file) => {
+                            const cat = file.category || 'General'
+                            if (!groups[cat]) groups[cat] = []
+                            groups[cat].push(file)
+                            return groups
+                          }, {})
+                        ).map(([categoryName, catFiles]) => {
+                          const filteredFiles = catFiles.filter(f => 
+                            f.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+                            categoryName.toLowerCase().includes(catalogSearch.toLowerCase())
+                          )
+                          if (filteredFiles.length === 0) return null
+                          
+                          const meta = getCategoryMeta(categoryName)
+                          const CatIcon = meta.icon
+                          
+                          return (
+                            <Card 
+                              key={categoryName} 
+                              moduleHue={meta.color}
+                              className="p-4.5 flex flex-col gap-3.5 border border-[var(--glass-border-subtle)] group/cat"
+                            >
+                              {/* Category Header */}
+                              <div className="flex justify-between items-center border-b border-[var(--border)] pb-2.5 select-none">
+                                <div className="flex items-center gap-2">
+                                  <div 
+                                    className="w-8 h-8 rounded-lg flex items-center justify-center"
+                                    style={{ backgroundColor: meta.bg, color: meta.color }}
+                                  >
+                                    <CatIcon size={16} />
+                                  </div>
+                                  <span className="text-xs font-bold text-foreground font-heading">{categoryName}</span>
+                                </div>
+                                <span className="text-[10px] font-bold text-foreground-muted bg-[var(--glass)] px-2 py-0.5 rounded-full border border-[var(--glass-border)] font-mono">
+                                  {filteredFiles.length}
+                                </span>
+                              </div>
+
+                              {/* Files List */}
+                              <div className="flex flex-col gap-1.5 overflow-y-auto max-h-52 pr-0.5 scrollbar-thin">
+                                {filteredFiles.map(file => {
+                                  const noteDate = formatRelativeTime(file.updated_at)
+                                  return (
+                                    <div 
+                                      key={file.id}
+                                      onClick={() => openFile(file.id)}
+                                      className="hover:bg-[var(--glass-hover)] group/file border border-transparent hover:border-[var(--glass-border)] flex justify-between items-center px-2.5 py-2 rounded-xl cursor-pointer transition-colors"
+                                    >
+                                      <span className="text-xs text-foreground font-medium truncate max-w-[50%] group-hover/file:text-[var(--accent)] font-sans">
+                                        {file.name}
+                                      </span>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        {/* Hover Action buttons */}
+                                        <div className="hidden group-hover/file:flex items-center gap-1 mr-1" onClick={e => e.stopPropagation()}>
+                                          <button onClick={() => setRenameFile(file)} title="Rename"
+                                            className="p-1 rounded hover:bg-white/5 text-foreground-muted hover:text-foreground transition-colors bg-transparent border-0 cursor-pointer flex items-center justify-center">
+                                            <Pencil size={11} />
+                                          </button>
+                                          <button onClick={() => deleteFile(file.id)} title="Delete"
+                                            className="p-1 rounded hover:bg-white/5 text-rose-400 hover:text-rose-300 transition-colors bg-transparent border-0 cursor-pointer flex items-center justify-center">
+                                            <Trash2 size={11} />
+                                          </button>
+                                        </div>
+                                        <span 
+                                          className="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider"
+                                          style={{
+                                            backgroundColor: `${langColor(file.language)}15`,
+                                            color: langColor(file.language),
+                                            border: `1px solid ${langColor(file.language)}30`,
+                                          }}
+                                        >
+                                          {langLabel(file.language)}
+                                        </span>
+                                        <span className="text-[10px] text-foreground-muted font-mono">
+                                          {noteDate}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </Card>
+                          )
+                        })}
+                        
+                        {files.filter(f => f.name.toLowerCase().includes(catalogSearch.toLowerCase())).length === 0 && (
+                          <div className="text-center py-12 text-xs text-foreground-muted col-span-full">
+                            No files match your search filter.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <Editor height="100%" language={activeFile.language} value={activeContent}
+                  onChange={handleEditorChange} theme={monacoTheme}
+                  onMount={editor => {
+                    editorRef.current = editor
+                    editor.onDidChangeCursorPosition(e => {
+                      setCursorPos({ line: e.position.lineNumber, col: e.position.column })
+                    })
+                  }}
+                  options={{
+                    fontSize,
+                    fontFamily,
+                    fontLigatures: true,
+                    lineHeight: fontSize * 1.75,
+                    letterSpacing: 0.3,
+                    minimap: { enabled: minimap },
+                    scrollBeyondLastLine: false,
+                    padding: { top: 20, bottom: 20 },
+                    lineNumbers: 'on',
+                    renderLineHighlight: 'line',
+                    tabSize: 4,
+                    insertSpaces: true,
+                    wordWrap: wordWrap ? 'on' : 'off',
+                    smoothScrolling: true,
+                    cursorBlinking: 'expand',
+                    cursorSmoothCaretAnimation: 'on',
+                    cursorWidth: 2,
+                    bracketPairColorization: { enabled: true },
+                    guides: { bracketPairs: true, indentation: true },
+                    formatOnPaste: true,
+                    automaticLayout: true,
+                    suggest: { showSnippets: true },
+                    quickSuggestions: true,
+                    snippetSuggestions: 'top',
+                    acceptSuggestionOnCommitCharacter: true,
+                    renderWhitespace: 'selection',
+                    scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
+                  }}
+                />
               )}
             </div>
 
-            <div style={{ width: 1, height: 18, background: 'var(--glass-border)', flexShrink: 0 }} />
-
-            {/* Save state */}
-            {saving ? (
-              <span className="flex items-center gap-1" style={{ color: 'var(--text-muted)', fontSize: '0.7rem', flexShrink: 0 }}>
-                <Loader2 size={11} className="animate-spin" /> Saving…
-              </span>
-            ) : saved ? (
-              <span className="flex items-center gap-1" style={{ color: '#10b981', fontSize: '0.7rem', flexShrink: 0 }}>
-                <Check size={11} /> Saved
-              </span>
-            ) : dirtyFiles.has(activeId) ? (
-              <span style={{ color: 'var(--accent)', fontSize: '0.7rem', flexShrink: 0 }}>unsaved</span>
-            ) : null}
-
-            {/* Save button */}
-            <button onClick={() => { clearTimeout(saveTimerRef.current[activeId]); saveFile(activeId, activeContent) }}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-opacity hover:opacity-80"
-              style={{ background: 'var(--accent)', color: '#fff', flexShrink: 0 }}>
-              <Save size={12} /> Save
-            </button>
-          </div>
-        )}
-
-        {/* Monaco Editor & Sidebars */}
-        <div className="flex-1 flex min-h-0 relative overflow-hidden" style={{ display: 'flex', flex: 1, minHeight: 0, position: 'relative' }}>
-          <div className="flex-1 min-h-0 h-full relative" style={{ flex: 1, minHeight: 0, height: '100%', position: 'relative' }}>
-            {loading ? (
-              <div className="flex items-center justify-center h-full">
-                <Loader2 size={24} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
+            {/* Interactive Snippet Drawer */}
+            {activeFile && showSnippets && (
+              <div className="glass-l2 w-80 h-full flex flex-col absolute right-0 top-0 bottom-0 z-40 border-l border-y-0 border-r-0 rounded-none shadow-2xl animate-slide-in-right overflow-hidden">
+                <div className="flex items-center justify-between p-4 border-b border-white/5 shrink-0 select-none">
+                  <div className="flex items-center gap-2">
+                    <Code2 size={16} className="text-[var(--accent)]" />
+                    <span className="text-xs font-bold text-foreground font-heading">Snippet Library</span>
+                  </div>
+                  <Button variant="icon" onClick={() => setShowSnippets(false)} className="text-foreground-muted hover:text-foreground p-1">
+                    <X size={14} />
+                  </Button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 scrollbar-thin">
+                  <p className="text-xs text-foreground-muted leading-relaxed font-sans mb-1">
+                    Click standard {langLabel(activeFile.language)} templates to insert instantly at cursor.
+                  </p>
+                  {TEMPLATE_SNIPPETS[activeFile.language]?.length > 0 ? (
+                    TEMPLATE_SNIPPETS[activeFile.language].map((s, idx) => (
+                      <div 
+                        key={idx} 
+                        onClick={() => insertSnippetText(s.code)}
+                        className="p-3 rounded-xl cursor-pointer bg-[var(--glass)] hover:bg-[var(--glass-hover)] border border-[var(--border)] hover:border-[var(--accent)]/50 transition-colors flex flex-col gap-1 font-sans"
+                      >
+                        <span className="text-xs font-semibold text-foreground font-heading">{s.name}</span>
+                        <span className="text-[10px] text-foreground-muted">{s.desc}</span>
+                        <pre className="text-[9px] font-mono bg-[var(--bg-2)]/60 p-2 rounded border border-[var(--glass-border)] text-foreground-muted mt-1 max-h-20 overflow-x-auto whitespace-pre">
+                          {s.code}
+                        </pre>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-12 text-xs text-foreground-muted">
+                      No snippets available for {langLabel(activeFile.language)}.
+                    </div>
+                  )}
+                </div>
               </div>
-            ) : !activeFile ? (
-              files.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full gap-5" style={{ background: 'var(--surface)' }}>
-                  <FileCode2 size={60} strokeWidth={0.7} style={{ color: 'var(--text-muted)', opacity: 0.15 }} />
-                  <div className="text-center">
-                    <p style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text)', marginBottom: '6px' }}>No files yet</p>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', opacity: 0.6 }}>Create your first script or template to get started</p>
+            )}
+
+            {/* AI Complexity Explainer Sidebar */}
+            {activeFile && showComplexity && (
+              <div className="glass-l2 w-96 h-full flex flex-col absolute right-0 top-0 bottom-0 z-40 border-l border-y-0 border-r-0 rounded-none shadow-2xl animate-slide-in-right overflow-hidden">
+                <div className="flex items-center justify-between p-4 border-b border-white/5 shrink-0 select-none">
+                  <div className="flex items-center gap-2">
+                    <Clock size={16} className="text-[var(--accent)]" />
+                    <span className="text-xs font-bold text-foreground font-heading">Complexity Explainer</span>
                   </div>
-                  <button onClick={() => setShowNewModal(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90"
-                    style={{ background: 'var(--accent)', color: '#fff', boxShadow: '0 2px 16px var(--accent-glow)' }}>
-                    <Plus size={16} /> New File
-                  </button>
+                  <Button variant="icon" onClick={() => setShowComplexity(false)} className="text-foreground-muted hover:text-foreground p-1">
+                    <X size={14} />
+                  </Button>
                 </div>
-              ) : (
-                <div className="flex-1 overflow-y-auto px-10 py-8 flex flex-col gap-5 scrollbar-hide animate-fade-in" style={{ background: 'var(--surface)', height: '100%', width: '100%', boxSizing: 'border-box' }}>
-                  <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', position: 'relative' }}>
-                    <div>
-                      <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-                        <Code2 size={20} style={{ color: 'var(--accent)' }} />
-                        My Code Library
-                      </h2>
-                      <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px', margin: 0 }}>Organized topic catalog of your scripts and templates.</p>
+                <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4 scrollbar-thin">
+                  {explainingComplexity ? (
+                    <div className="flex flex-col items-center justify-center py-24 gap-3 select-none">
+                      <Loader2 size={24} className="animate-spin text-[var(--accent)]" />
+                      <span className="text-xs text-foreground-muted">Analyzing complexity with AI...</span>
                     </div>
-                    
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div className="relative w-48 sm:w-56" style={{ position: 'relative' }}>
-                        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)', position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
-                        <input 
-                          className="input pl-8 py-1.5 w-full text-[11px] rounded-lg" 
-                          placeholder="Search library..." 
-                          value={catalogSearch} 
-                          onChange={e => setCatalogSearch(e.target.value)} 
-                          style={{ paddingLeft: '32px' }}
-                        />
-                        {catalogSearch && (
-                          <button 
-                            onClick={() => setCatalogSearch('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 bg-transparent border-0 cursor-pointer flex items-center"
-                            style={{ color: 'var(--text-muted)', position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 0 }}
-                          >
-                            <X size={11} />
-                          </button>
-                        )}
-                      </div>
-                      
-                      {/* LeetCode Sync button */}
-                      <button 
-                        onClick={syncLeetcodeFiles}
-                        disabled={syncingLeetcode}
-                        className="btn text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 transition-all"
-                        style={{ 
-                          background: 'linear-gradient(135deg, #f59e0b, #d97706)', 
-                          color: '#fff', 
-                          boxShadow: '0 2px 10px rgba(245, 158, 11, 0.4)',
-                        }}
+                  ) : complexityText ? (
+                    <div className="prose prose-invert max-w-none text-xs text-foreground-secondary leading-relaxed font-sans">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{complexityText}</ReactMarkdown>
+                      <Button 
+                        onClick={explainComplexity}
+                        variant="glass"
+                        className="mt-6 w-full py-2 flex items-center justify-center gap-1.5 text-xs font-semibold hover:text-white"
                       >
-                        {syncingLeetcode ? <Loader2 size={12} className="animate-spin" /> : <Trophy size={12} />}
-                        Sync LeetCode
-                      </button>
-
-                      {/* AI Organize button */}
-                      <button 
-                        onClick={aiOrganizeLibrary}
-                        disabled={organizing || files.length === 0}
-                        className="btn text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 transition-all"
-                        style={{ 
-                          background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', 
-                          color: '#fff', 
-                          boxShadow: '0 2px 10px var(--accent-glow)',
-                          opacity: files.length === 0 ? 0.5 : 1
-                        }}
-                      >
-                        {organizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                        AI Organize
-                      </button>
-                      
-                      <button 
-                        onClick={() => setShowNewModal(true)}
-                        className="btn btn-primary text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center gap-1"
-                      >
-                        <Plus size={12} /> New File
-                      </button>
+                        <Sparkles size={12} className="text-violet-400" />
+                        Re-Analyze Code
+                      </Button>
                     </div>
-                  </div>
-
-                  {/* Dashboard Grid */}
-                  <div style={{ position: 'relative', flex: 1, minHeight: '300px' }}>
-                    {organizing && (
-                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-2xl"
-                           style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(8px)', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-                        <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent)' }} />
-                        <span style={{ fontSize: '0.9rem', color: 'var(--text)', fontWeight: 600 }}>AI is organizing your library...</span>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Grouping files into relevant topics</span>
-                      </div>
-                    )}
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px', paddingBottom: '32px' }}>
-                      {Object.entries(
-                        files.reduce((groups, file) => {
-                          const cat = file.category || 'General'
-                          if (!groups[cat]) groups[cat] = []
-                          groups[cat].push(file)
-                          return groups
-                        }, {})
-                      ).map(([categoryName, catFiles]) => {
-                        const filteredFiles = catFiles.filter(f => 
-                          f.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
-                          categoryName.toLowerCase().includes(catalogSearch.toLowerCase())
-                        )
-                        if (filteredFiles.length === 0) return null
-                        
-                        const meta = getCategoryMeta(categoryName)
-                        const CatIcon = meta.icon
-                        
-                        return (
-                          <div 
-                            key={categoryName} 
-                            style={{ background: 'var(--glass)', border: '1px solid var(--glass-border-subtle)', borderRadius: '16px', padding: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}
-                            className="group/cat hover:border-glass-border transition-all duration-300 hover:shadow-lg"
-                          >
-                            {/* Category Header */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--glass-border-subtle)', paddingBottom: '10px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                <div 
-                                  style={{ background: meta.bg, color: meta.color, width: '32px', height: '32px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                >
-                                  <CatIcon size={16} />
-                                </div>
-                                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>{categoryName}</span>
-                              </div>
-                              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)', background: 'var(--glass)', padding: '2px 8px', borderRadius: '99px', border: '1px solid var(--glass-border-subtle)', fontFamily: 'monospace' }}>
-                                {filteredFiles.length}
-                              </span>
-                            </div>
-
-                            {/* Files List */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', maxHeight: '200px', scrollbarWidth: 'thin' }}>
-                              {filteredFiles.map(file => {
-                                const noteDate = formatRelativeTime(file.updated_at)
-                                return (
-                                  <div 
-                                    key={file.id}
-                                    onClick={() => openFile(file.id)}
-                                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: '12px', cursor: 'pointer', transition: 'all 0.2s' }}
-                                    className="hover:bg-glass-hover group/file border border-transparent hover:border-glass-border"
-                                  >
-                                    <span style={{ fontSize: '0.78rem', color: 'var(--text)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '50%' }} className="group-hover/file:text-accent">
-                                      {file.name}
-                                    </span>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                                      {/* Hover Action buttons */}
-                                      <div className="hidden group-hover/file:flex items-center gap-1.5" onClick={e => e.stopPropagation()} style={{ marginRight: '4px' }}>
-                                        <button onClick={() => setRenameFile(file)} title="Rename"
-                                          className="p-1 rounded transition-opacity opacity-60 hover:opacity-100 hover:bg-glass"
-                                          style={{ color: 'var(--text-muted)', background: 'transparent', border: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                          <Pencil size={11} />
-                                        </button>
-                                        <button onClick={() => deleteFile(file.id)} title="Delete"
-                                          className="p-1 rounded transition-opacity opacity-60 hover:opacity-100 hover:bg-glass"
-                                          style={{ color: '#ef4444', background: 'transparent', border: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                          <Trash2 size={11} />
-                                        </button>
-                                      </div>
-                                      <span 
-                                        style={{
-                                          background: `${langColor(file.language)}15`,
-                                          color: langColor(file.language),
-                                          border: `1px solid ${langColor(file.language)}30`,
-                                          fontSize: '7.5px', fontWeight: 700, padding: '2px 6px', borderRadius: '5px', textTransform: 'uppercase', letterSpacing: '0.05em'
-                                        }}
-                                      >
-                                        {langLabel(file.language)}
-                                      </span>
-                                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                                        {noteDate}
-                                      </span>
-                                    </div>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )
-                      })}
-                      
-                      {files.filter(f => f.name.toLowerCase().includes(catalogSearch.toLowerCase())).length === 0 && (
-                        <div style={{ textAlign: 'center', padding: '48px 0', fontSize: '0.8rem', color: 'var(--text-muted)', gridColumn: '1/-1' }}>
-                          No files match your search filter.
-                        </div>
-                      )}
+                  ) : (
+                    <div className="text-center py-12 text-xs text-foreground-muted select-none">
+                      No complexity analysis available. Click "Complexity" to generate.
                     </div>
-                  </div>
+                  )}
                 </div>
-              )
-            ) : (
-              <Editor height="100%" language={activeFile.language} value={activeContent}
-                onChange={handleEditorChange} theme={monacoTheme}
-                onMount={editor => {
-                  editorRef.current = editor
-                  editor.onDidChangeCursorPosition(e => {
-                    setCursorPos({ line: e.position.lineNumber, col: e.position.column })
-                  })
-                }}
-                options={{
-                  fontSize,
-                  fontFamily,
-                  fontLigatures: true,
-                  lineHeight: fontSize * 1.75,
-                  letterSpacing: 0.3,
-                  minimap: { enabled: minimap },
-                  scrollBeyondLastLine: false,
-                  padding: { top: 20, bottom: 20 },
-                  lineNumbers: 'on',
-                  renderLineHighlight: 'line',
-                  tabSize: 4,
-                  insertSpaces: true,
-                  wordWrap: wordWrap ? 'on' : 'off',
-                  smoothScrolling: true,
-                  cursorBlinking: 'expand',
-                  cursorSmoothCaretAnimation: 'on',
-                  cursorWidth: 2,
-                  bracketPairColorization: { enabled: true },
-                  guides: { bracketPairs: true, indentation: true },
-                  formatOnPaste: true,
-                  automaticLayout: true,
-                  suggest: { showSnippets: true },
-                  quickSuggestions: true,
-                  snippetSuggestions: 'top',
-                  acceptSuggestionOnCommitCharacter: true,
-                  renderWhitespace: 'selection',
-                  scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
-                }}
-              />
+              </div>
             )}
           </div>
 
-          {/* Interactive Snippet Drawer */}
-          {activeFile && showSnippets && (
-            <div className="w-80 h-full flex flex-col transition-all animate-slide-in-right overflow-hidden"
-                 style={{ 
-                   position: 'absolute',
-                   right: 0,
-                   top: 0,
-                   bottom: 0,
-                   height: '100%',
-                   background: 'var(--surface)', 
-                   backdropFilter: 'blur(24px)',
-                   WebkitBackdropFilter: 'blur(24px)',
-                   borderLeft: '1px solid var(--glass-border)', 
-                   boxShadow: '-8px 0 32px rgba(0,0,0,0.35)',
-                   zIndex: 50
-                 }}>
-              <div className="flex items-center justify-between p-4 border-b border-glass-border" style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                <div className="flex items-center gap-2">
-                  <Code2 size={16} style={{ color: 'var(--accent)' }} />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>Snippet Library</span>
-                </div>
-                <button onClick={() => setShowSnippets(false)} className="p-1 rounded-lg hover:bg-glass" style={{ color: 'var(--text-muted)', background: 'none', border: 0, cursor: 'pointer' }}>
-                  <X size={14} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 scrollbar-thin">
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                  Click standard {langLabel(activeFile.language)} templates to insert instantly at cursor.
-                </p>
-                {TEMPLATE_SNIPPETS[activeFile.language]?.length > 0 ? (
-                  TEMPLATE_SNIPPETS[activeFile.language].map((s, idx) => (
-                    <div 
-                      key={idx} 
-                      onClick={() => insertSnippetText(s.code)}
-                      className="p-3 rounded-xl cursor-pointer hover:bg-glass-hover hover:border-glass-border transition-all border border-transparent flex flex-col gap-1"
-                      style={{ background: 'var(--glass)', border: '1px solid var(--glass-border-subtle)' }}
-                    >
-                      <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)' }}>{s.name}</span>
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{s.desc}</span>
-                      <pre style={{ fontSize: '0.62rem', background: '#090d12', padding: '6px', borderRadius: '6px', overflowX: 'auto', border: '1px solid rgba(255,255,255,0.05)', color: '#8b949e', marginTop: '4px', maxHeight: '80px' }}>
-                        {s.code}
-                      </pre>
-                    </div>
-                  ))
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '24px 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    No snippets available for {langLabel(activeFile.language)}.
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* Output panel */}
+          {showOutput && (
+            <OutputPanel 
+              output={output} 
+              running={running} 
+              onClose={() => setShowOutput(false)} 
+              stdin={stdin} 
+              setStdin={setStdin} 
+            />
           )}
 
-          {/* AI Complexity Explainer Sidebar */}
-          {activeFile && showComplexity && (
-            <div className="w-96 h-full flex flex-col transition-all animate-slide-in-right overflow-hidden"
-                 style={{ 
-                   position: 'absolute',
-                   right: 0,
-                   top: 0,
-                   bottom: 0,
-                   height: '100%',
-                   background: 'var(--surface)', 
-                   backdropFilter: 'blur(24px)',
-                   WebkitBackdropFilter: 'blur(24px)',
-                   borderLeft: '1px solid var(--glass-border)', 
-                   boxShadow: '-8px 0 32px rgba(0,0,0,0.35)',
-                   zIndex: 50
-                 }}>
-              <div className="flex items-center justify-between p-4 border-b border-glass-border" style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                <div className="flex items-center gap-2">
-                  <Clock size={16} style={{ color: 'var(--accent)' }} />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text)' }}>Complexity Explainer</span>
-                </div>
-                <button onClick={() => setShowComplexity(false)} className="p-1 rounded-lg hover:bg-glass" style={{ color: 'var(--text-muted)', background: 'none', border: 0, cursor: 'pointer' }}>
-                  <X size={14} />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 scrollbar-thin">
-                {explainingComplexity ? (
-                  <div className="flex flex-col items-center justify-center py-20 gap-3">
-                    <Loader2 size={24} className="animate-spin" style={{ color: 'var(--accent)' }} />
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Analyzing complexity with AI...</span>
-                  </div>
-                ) : complexityText ? (
-                  <div className="prose prose-invert max-w-none text-xs" style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{complexityText}</ReactMarkdown>
-                    <button 
-                      onClick={explainComplexity}
-                      className="mt-6 w-full py-2 px-3 rounded-lg text-xs font-semibold hover:opacity-90 flex items-center justify-center gap-1.5 transition-all"
-                      style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', color: 'var(--text)', cursor: 'pointer' }}
-                    >
-                      <Sparkles size={12} />
-                      Re-Analyze Code
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '24px 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    No complexity analysis available. Click "Complexity" to generate.
-                  </div>
-                )}
-              </div>
+          {/* Status bar */}
+          {activeFile && (
+            <div 
+              className="flex items-center gap-4 px-4 h-6 shrink-0 text-[10px] select-none text-white/90 font-mono"
+              style={{ backgroundColor: langColor(activeFile.language) }}
+            >
+              <span className="font-bold uppercase tracking-wider">{langLabel(activeFile.language)}</span>
+              <span className="opacity-80">Ln {cursorPos.line}, Col {cursorPos.col}</span>
+              <span className="opacity-85">UTF-8</span>
+              <span className="opacity-85">Spaces: 4</span>
+              {wordWrap && <span className="opacity-85">Wrap</span>}
+              <span className="ml-auto opacity-75">
+                {FONT_OPTIONS.find(f => f.id === fontFamily)?.label.replace(' 😄','') || ''} · {fontSize}px · ⌘S to save
+              </span>
             </div>
           )}
         </div>
 
-        {/* Output panel */}
-        {showOutput && (
-          <OutputPanel 
-            output={output} 
-            running={running} 
-            onClose={() => setShowOutput(false)} 
-            stdin={stdin} 
-            setStdin={setStdin} 
-          />
+        {showNewModal && <NewFileModal onClose={() => setShowNewModal(false)} onCreate={createFile} />}
+        {renameFile   && <RenameModal  file={renameFile} onClose={() => setRenameFile(null)} onRename={renameFileFn} />}
+
+        {/* AI Prompt input dialog */}
+        {aiPromptOpen && (
+          <div className="fixed inset-0 z-[1200] flex items-end justify-center pb-10 lg:items-center p-4 bg-black/60 backdrop-blur-md" onClick={() => setAiPromptOpen(false)}>
+            <div className="glass-l2 w-full max-w-lg p-6 relative flex flex-col gap-4 animate-fade-in" onClick={e => e.stopPropagation()}>
+              <Button variant="icon" onClick={() => setAiPromptOpen(false)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+                <X size={16} />
+              </Button>
+              <div className="flex items-center gap-3">
+                <div className="w-8.5 h-8.5 rounded-xl flex items-center justify-center bg-gradient-to-tr from-[var(--accent)] to-indigo-500 shadow-[0_2px_12px_rgba(124,108,255,0.3)]">
+                  <Wand2 size={15} className="text-white" />
+                </div>
+                <div>
+                  <p className="font-heading font-bold text-sm text-foreground">Ask AI to edit your code</p>
+                  <p className="text-[10px] text-foreground-muted mt-0.5">
+                    {activeFile?.name} &middot; {langLabel(activeFile?.language)}
+                  </p>
+                </div>
+              </div>
+              <form onSubmit={submitAiPrompt} className="flex flex-col gap-4">
+                <textarea
+                  autoFocus
+                  value={aiPromptText}
+                  onChange={e => setAiPromptText(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitAiPrompt(e) } }}
+                  placeholder="e.g. write the main function and make this program run"
+                  rows={3}
+                  className="w-full bg-[var(--glass)] border border-[var(--border)] focus:border-[var(--accent)] rounded-xl px-3 py-2.5 text-xs text-foreground outline-none resize-none font-sans leading-relaxed"
+                />
+
+                {/* Quick Refactoring Presets */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Optimize Complexity 🚀', text: 'Optimize the time and space complexity of this code.' },
+                    { label: 'Add Comments 📝', text: 'Add clear comments and documentation to this code.' },
+                    { label: 'Fix Bugs 🐛', text: 'Find and fix any potential bugs or edge cases in this code.' },
+                    { label: 'Modernize Syntax 🛠️', text: 'Modernize the syntax and structure of this code.' },
+                    { label: 'Write Tests 🧪', text: 'Write comprehensive unit tests for this code.' },
+                  ].map(p => (
+                    <button 
+                      key={p.label}
+                      type="button"
+                      onClick={() => setAiPromptText(p.text)}
+                      className="text-[9.5px] px-2.5 py-1 rounded-lg border border-[var(--border)] bg-white/5 hover:bg-white/10 text-foreground-secondary hover:text-foreground transition-colors cursor-pointer select-none font-sans font-medium"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 select-none">
+                  <span className="text-[9.5px] text-foreground-muted font-sans">Enter to send &middot; Shift+Enter for newline</span>
+                  <div className="flex gap-2 justify-end">
+                    <Button type="button" onClick={() => setAiPromptOpen(false)} variant="glass" className="py-1.5 px-3.5 text-xs font-semibold">
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={!aiPromptText.trim()} className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-background">
+                      <Wand2 size={11} /> <span>Send</span>
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
 
-        {/* Status bar */}
-        {activeFile && (
-          <div className="flex items-center gap-4 px-4"
-               style={{ height: '22px', flexShrink: 0, fontSize: '0.68rem', background: langColor(activeFile.language), color: 'rgba(255,255,255,0.9)' }}>
-            <span style={{ fontWeight: 700 }}>{langLabel(activeFile.language)}</span>
-            <span style={{ opacity: 0.7 }}>Ln {cursorPos.line}, Col {cursorPos.col}</span>
-            <span style={{ opacity: 0.7 }}>UTF-8</span>
-            <span style={{ opacity: 0.7 }}>Spaces: 4</span>
-            {wordWrap && <span style={{ opacity: 0.7 }}>Wrap</span>}
-            <span style={{ marginLeft: 'auto', opacity: 0.65 }}>
-              {FONT_OPTIONS.find(f => f.id === fontFamily)?.label.replace(' 😄','') || ''} · {fontSize}px · ⌘S to save
-            </span>
+        {aiPlan && (
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md" onClick={() => setAiPlan(null)}>
+            <div className="glass-l2 w-full max-w-4xl p-6 relative flex flex-col gap-4 max-h-[90vh] animate-fade-in" onClick={e => e.stopPropagation()}>
+              <Button variant="icon" onClick={() => setAiPlan(null)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+                <X size={16} />
+              </Button>
+              <div className="flex items-center gap-3 select-none">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-tr from-[var(--accent)] to-indigo-500 shadow-[0_2px_12px_rgba(124,108,255,0.3)]">
+                  <Wand2 size={17} className="text-white" />
+                </div>
+                <div>
+                  <p className="font-heading font-bold text-base text-foreground">AI Proposed Changes</p>
+                  <p className="text-xs text-foreground-muted mt-0.5">Review diff of the changes before applying</p>
+                </div>
+              </div>
+              
+              <div className="rounded-xl px-4 py-3 bg-[var(--glass)] border border-[var(--border)] font-sans">
+                <p className="text-xs text-foreground leading-relaxed"><strong>Plan:</strong> {aiPlan.plan}</p>
+              </div>
+
+              {/* Code Diff Box */}
+              <div className="flex-1 overflow-y-auto font-mono text-[11px] rounded-xl p-3 border border-[var(--border)] bg-[#090d13] leading-relaxed max-h-[50vh] select-text">
+                {(() => {
+                  const diff = computeLineDiff(activeContent, aiPlan.code)
+                  return diff.map((line, idx) => {
+                    let bgColor = 'transparent'
+                    let textColor = 'var(--text-secondary)'
+                    let prefix = '  '
+                    
+                    if (line.type === 'added') {
+                      bgColor = 'rgba(46, 160, 67, 0.15)'
+                      textColor = '#3fb950'
+                      prefix = '+ '
+                    } else if (line.type === 'removed') {
+                      bgColor = 'rgba(248, 81, 73, 0.15)'
+                      textColor = '#f85149'
+                      prefix = '- '
+                    }
+                    
+                    return (
+                      <div key={idx} className="flex px-1 py-0.5 rounded whitespace-pre-wrap" style={{ backgroundColor: bgColor, color: textColor }}>
+                        <span className="opacity-50 select-none mr-2.5 w-4 inline-block">{prefix}</span>
+                        <span>{line.text}</span>
+                      </div>
+                    )
+                  })
+                })()}
+              </div>
+
+              <div className="flex gap-2 justify-end select-none">
+                <Button onClick={() => setAiPlan(null)} variant="glass" className="py-2 px-4 text-xs font-semibold">
+                  Cancel
+                </Button>
+                <Button onClick={applyAiCompletion} className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-background">
+                  <Wand2 size={13} /> <span>Apply Changes</span>
+                </Button>
+              </div>
+            </div>
           </div>
         )}
       </div>
-
-      {showNewModal && <NewFileModal onClose={() => setShowNewModal(false)} onCreate={createFile} />}
-      {renameFile   && <RenameModal  file={renameFile} onClose={() => setRenameFile(null)} onRename={renameFileFn} />}
-
-      {/* AI Prompt input dialog */}
-      {aiPromptOpen && (
-        <div className="fixed inset-0 z-[1100] flex items-end justify-center pb-10 lg:items-center"
-             style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-             onClick={() => setAiPromptOpen(false)}>
-          <div className="rounded-2xl p-5 w-full max-w-lg shadow-2xl"
-               style={{ background: 'var(--surface)', border: '1px solid var(--glass-border)' }}
-               onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-                    style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}>
-                <Wand2 size={15} color="#fff" />
-              </div>
-              <div>
-                <p style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text)' }}>Ask AI to edit your code</p>
-                <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 1 }}>
-                  {activeFile?.name} &middot; {langLabel(activeFile?.language)}
-                </p>
-              </div>
-            </div>
-            <form onSubmit={submitAiPrompt} className="flex flex-col gap-3">
-              <textarea
-                autoFocus
-                value={aiPromptText}
-                onChange={e => setAiPromptText(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitAiPrompt(e) } }}
-                placeholder="e.g. write the main function and make this program run"
-                rows={3}
-                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none resize-none"
-                style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', color: 'var(--text)', lineHeight: 1.55 }}
-              />
-
-              {/* Quick Refactoring Presets */}
-              <div className="flex flex-wrap gap-1.5 mb-1">
-                {[
-                  { label: 'Optimize Complexity 🚀', text: 'Optimize the time and space complexity of this code.' },
-                  { label: 'Add Comments 📝', text: 'Add clear comments and documentation to this code.' },
-                  { label: 'Fix Bugs 🐛', text: 'Find and fix any potential bugs or edge cases in this code.' },
-                  { label: 'Modernize Syntax 🛠️', text: 'Modernize the syntax and structure of this code.' },
-                  { label: 'Write Tests 🧪', text: 'Write comprehensive unit tests for this code.' },
-                ].map(p => (
-                  <button 
-                    key={p.label}
-                    type="button"
-                    onClick={() => {
-                      setAiPromptText(p.text)
-                    }}
-                    className="text-[10px] px-2 py-1 rounded-lg transition-all hover:opacity-80 cursor-pointer"
-                    style={{ 
-                      background: 'rgba(255,255,255,0.05)', 
-                      border: '1px solid var(--glass-border-subtle)',
-                      color: 'var(--text-muted)'
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Enter to send &middot; Shift+Enter for newline</span>
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setAiPromptOpen(false)}
-                    className="px-4 py-1.5 rounded-xl text-xs transition-opacity hover:opacity-70"
-                    style={{ background: 'var(--glass)', color: 'var(--text-muted)', border: '1px solid var(--glass-border)' }}>
-                    Cancel
-                  </button>
-                  <button type="submit" disabled={!aiPromptText.trim()}
-                    className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-40"
-                    style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', color: '#fff' }}>
-                    <Wand2 size={11} /> Send
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-      {aiPlan && (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4"
-             style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(10px)' }}
-             onClick={() => setAiPlan(null)}>
-          <div className="rounded-2xl p-6 w-full max-w-4xl shadow-2xl flex flex-col max-h-[90vh]"
-               style={{ background: 'var(--surface)', border: '1px solid var(--glass-border)' }}
-               onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                    style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', boxShadow: '0 2px 14px var(--accent-glow)' }}>
-                <Wand2 size={17} color="#fff" />
-              </div>
-              <div>
-                <p style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>AI Proposed Changes</p>
-                <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>Review diff of the changes before applying</p>
-              </div>
-            </div>
-            
-            <div className="rounded-xl px-4 py-3 mb-4"
-                 style={{ background: 'var(--glass)', border: '1px solid var(--glass-border-subtle)' }}>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text)', lineHeight: 1.55 }}><strong>Plan:</strong> {aiPlan.plan}</p>
-            </div>
-
-            {/* Code Diff Box */}
-            <div className="flex-1 overflow-y-auto font-mono text-[11px] rounded-xl p-3 mb-5 scrollbar-thin select-text"
-                 style={{ background: '#090d12', border: '1px solid var(--glass-border)', lineHeight: 1.6, maxHeight: '50vh' }}>
-              {(() => {
-                const diff = computeLineDiff(activeContent, aiPlan.code)
-                return diff.map((line, idx) => {
-                  let bgColor = 'transparent'
-                  let textColor = 'var(--text-secondary)'
-                  let prefix = '  '
-                  
-                  if (line.type === 'added') {
-                    bgColor = 'rgba(46, 160, 67, 0.15)'
-                    textColor = '#3fb950'
-                    prefix = '+ '
-                  } else if (line.type === 'removed') {
-                    bgColor = 'rgba(248, 81, 73, 0.15)'
-                    textColor = '#f85149'
-                    prefix = '- '
-                  }
-                  
-                  return (
-                    <div key={idx} style={{ background: bgColor, color: textColor, display: 'flex', whiteSpace: 'pre-wrap', padding: '1px 4px', borderRadius: '2px' }}>
-                      <span style={{ opacity: 0.5, userSelect: 'none', marginRight: '8px', width: '15px', display: 'inline-block' }}>{prefix}</span>
-                      <span>{line.text}</span>
-                    </div>
-                  )
-                })
-              })()}
-            </div>
-
-            <div className="flex gap-2 justify-end">
-              <button onClick={() => setAiPlan(null)}
-                className="px-4 py-2 rounded-xl text-sm transition-opacity hover:opacity-70"
-                style={{ background: 'var(--glass)', color: 'var(--text-muted)', border: '1px solid var(--glass-border)' }}>
-                Cancel
-              </button>
-              <button onClick={applyAiCompletion}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90"
-                style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))', color: '#fff', boxShadow: '0 2px 12px var(--accent-glow)' }}>
-                <Wand2 size={13} /> Apply Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </PageTransition>
   )
 }

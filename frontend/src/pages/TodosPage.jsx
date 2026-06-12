@@ -6,6 +6,7 @@ import {
   CheckCircle2, Search, Filter, ListTodo, Edit2,
   Circle, PlayCircle, BellRing, Clock, AlertTriangle, ChevronRight, Check
 } from 'lucide-react'
+import { Card, Button, Input, Badge, EmptyState } from '../components/shared'
 
 const COLS = [
   { id: 'todo',        label: 'To Do',       color: '#3b82f6', icon: Circle, bgGlow: 'rgba(59, 130, 246, 0.05)', borderGlow: 'rgba(59, 130, 246, 0.25)' },
@@ -142,6 +143,9 @@ export default function TodosPage() {
       setTodos(prev => prev.map(x => x.id === id ? t : x))
       const col = COLS.find(c => c.id === status)
       toast.success(`Moved to ${col?.label}`)
+      if (status === 'done') {
+        window.dispatchEvent(new CustomEvent('study-activity', { detail: { type: 'todo' } }))
+      }
     } catch {
       toast.error('Failed to move task')
     }
@@ -229,23 +233,21 @@ export default function TodosPage() {
   }
 
   return (
-    <div className="page-enter mx-auto flex max-w-[1400px] flex-col gap-6 pb-12">
+    <div className="page-enter mx-auto flex max-w-content flex-col gap-6 pb-12">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Workspace Kanban</h1>
-          <p className="text-zinc-400 text-sm">Organize projects, assign deadlines, and manage task workflows</p>
+          <h1 className="text-2xl font-bold text-foreground font-heading">Workspace Kanban</h1>
+          <p className="text-foreground-muted text-sm font-medium">Organize projects, assign deadlines, and manage task workflows</p>
         </div>
         
         {/* Header Action Buttons */}
         <div className="flex items-center gap-2">
           {/* Toggling reminders panel */}
-          <button 
+          <Button 
+            variant={showRemindersPanel ? 'primary' : 'glass'}
             onClick={() => setShowRemindersPanel(!showRemindersPanel)} 
-            className={`btn text-xs py-2 px-4 rounded-xl font-bold flex items-center gap-2.5 transition-all border
-              ${showRemindersPanel 
-                ? 'bg-accent-light text-[var(--accent)] border-[var(--accent)]/30 ring-1 ring-[var(--accent)]/10' 
-                : 'bg-[var(--glass)] text-foreground-muted border-border/40 hover:bg-[var(--glass-hover)]'}`}
+            className="text-xs font-bold flex items-center gap-2.5 border"
           >
             <BellRing size={14} className={totalAlerts > 0 ? "animate-bounce text-amber-500" : ""} />
             <span>Reminders & Priority Hub</span>
@@ -254,7 +256,7 @@ export default function TodosPage() {
                 {totalAlerts}
               </span>
             )}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -310,8 +312,8 @@ export default function TodosPage() {
           <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
             <div className="relative w-full sm:w-80">
               <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
-              <input 
-                className="input pl-9 w-full text-xs" 
+              <Input 
+                className="pl-9 w-full text-xs" 
                 placeholder="Search tasks, descriptions, checklists..." 
                 value={search} 
                 onChange={e => setSearch(e.target.value)} 
@@ -383,25 +385,25 @@ export default function TodosPage() {
 
                   {/* Inline Form to add tasks to this column */}
                   {adding === id && (
-                    <div className="card scale-in p-4 rounded-2xl flex flex-col gap-3 border border-[var(--accent)]/45 bg-accent-light/10 shadow-lg relative overflow-hidden">
+                    <Card hoverable={false} className="scale-in p-4 flex flex-col gap-3 border border-[var(--accent)]/45 bg-accent-light/10 shadow-lg relative overflow-hidden">
                       <div className="absolute top-0 right-0 h-16 w-16 rounded-full bg-[var(--accent-glow)] blur-xl pointer-events-none opacity-40" />
-                      <input 
-                        className="input w-full text-xs" 
+                      <Input 
                         placeholder="Task title…"
                         value={form.title} 
                         onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
                         autoFocus 
                         onKeyDown={e => e.key === 'Enter' && addTodo(id)} 
+                        className="w-full text-xs font-semibold"
                       />
-                      <input 
-                        className="input w-full text-xs" 
+                      <Input 
                         placeholder="Description / Checklist..."
                         value={form.description} 
                         onChange={e => setForm(f => ({ ...f, description: e.target.value }))} 
+                        className="w-full text-xs"
                       />
                       <div className="grid grid-cols-2 gap-2">
                         <select 
-                          className="input text-xs py-1.5 px-2" 
+                          className="input text-xs py-1.5 px-2 bg-[var(--glass)] text-foreground border-border outline-none focus:border-accent" 
                           value={form.priority}
                           onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
                         >
@@ -409,28 +411,29 @@ export default function TodosPage() {
                           <option value="medium">Medium Priority</option>
                           <option value="high">High Priority</option>
                         </select>
-                        <input 
+                        <Input 
                           type="datetime-local" 
-                          className="input text-[10px] py-1 px-2" 
+                          className="text-[10px] py-1 px-2" 
                           value={form.due_date}
                           onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))} 
                         />
                       </div>
                       <div className="flex gap-2 pt-1 z-10">
-                        <button 
-                          className="btn btn-primary flex-1 justify-center text-xs py-1.5 px-3 rounded-xl font-bold"
+                        <Button 
                           onClick={() => addTodo(id)}
+                          className="flex-1 justify-center text-xs py-1.5 px-3 font-bold"
                         >
                           Save Task
-                        </button>
-                        <button 
-                          className="btn btn-secondary px-2.5 py-1.5 rounded-xl border-border/40" 
+                        </Button>
+                        <Button 
+                          variant="secondary"
+                          className="px-2.5 py-1.5 rounded-xl border-border/40" 
                           onClick={() => setAdding(null)}
                         >
                           <X size={13} />
-                        </button>
+                        </Button>
                       </div>
-                    </div>
+                    </Card>
                   )}
 
                   {/* Task Card lists */}
@@ -443,15 +446,15 @@ export default function TodosPage() {
                       const completedCount = checklist.filter(c => c.checked).length
 
                       return (
-                        <div 
+                        <Card 
                           key={todo.id} 
                           draggable
                           onDragStart={() => setDragId(todo.id)}
                           onDragEnd={() => { setDragId(null); setDragOver(null) }}
                           onClick={() => openEditModal(todo)}
-                          className="group relative flex flex-col gap-2.5 p-4 rounded-2xl cursor-grab bg-[var(--surface)] border border-border/30 hover:border-border-strong hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300"
+                          hoverable={dragId !== todo.id}
+                          className={`group relative flex flex-col gap-2.5 cursor-grab border border-border/30 hover:border-border-strong transition-all duration-300 ${dragId === todo.id ? 'rotate-3 shadow-2xl opacity-40 scale-[1.03]' : ''}`}
                           style={{
-                            opacity: dragId === todo.id ? 0.35 : 1,
                             borderLeft: `4px solid ${pMeta.color}`,
                           }}
                         >
@@ -484,7 +487,7 @@ export default function TodosPage() {
                                       className="flex items-start gap-2 cursor-pointer text-[10px] text-foreground-muted hover:text-foreground select-none"
                                       onClick={(e) => { e.stopPropagation(); toggleChecklistItem(todo, idx); }}
                                     >
-                                      <div className={`w-3.5 h-3.5 rounded border border-border shrink-0 flex items-center justify-center transition-all ${item.checked ? 'bg-[var(--accent)] border-transparent text-[#00111c]' : 'bg-background hover:border-border-strong'}`}>
+                                      <div className={`w-3.5 h-3.5 rounded border border-border shrink-0 flex items-center justify-center transition-all ${item.checked ? 'bg-[var(--accent)] border-transparent text-white' : 'bg-background hover:border-border-strong'}`}>
                                         {item.checked && <Check size={10} strokeWidth={3} />}
                                       </div>
                                       <span className={`truncate ${item.checked ? 'line-through opacity-45' : ''}`}>
@@ -498,36 +501,29 @@ export default function TodosPage() {
                               {/* Card Metadata tags row */}
                               <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                 {/* Priority badge */}
-                                <span 
-                                  className="text-[8px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md border"
-                                  style={{
-                                    backgroundColor: pMeta.bg,
-                                    borderColor: pMeta.border,
-                                    color: pMeta.text
-                                  }}
+                                <Badge 
+                                  color={pMeta.color}
                                 >
                                   {todo.priority}
-                                </span>
+                                </Badge>
 
                                 {/* Checklist metrics counter */}
                                 {checklist.length > 0 && (
-                                  <span className="flex items-center gap-0.5 text-[8.5px] px-1.5 py-0.5 rounded-md font-mono bg-glass border border-glass-border-subtle text-foreground-muted font-semibold">
-                                    <ListTodo size={9} />
+                                  <Badge color="var(--text-secondary)">
+                                    <ListTodo size={9} className="mr-0.5" />
                                     {completedCount}/{checklist.length}
-                                  </span>
+                                  </Badge>
                                 )}
 
                                 {/* Due reminder badge */}
                                 {todo.due_date && (
-                                  <span 
-                                    className={`flex items-center gap-1 text-[8.5px] font-bold px-1.5 py-0.5 rounded-md border
-                                      ${overdue ? 'bg-red-500/10 border-red-500/20 text-red-500' 
-                                        : dueSoon ? 'bg-amber-500/10 border-amber-500/20 text-amber-500 animate-pulse' 
-                                        : 'bg-glass border-glass-border-subtle text-foreground-muted'}`}
+                                  <Badge 
+                                    color={overdue ? 'var(--accent-danger)' : dueSoon ? 'var(--accent-warn)' : 'var(--text-muted)'}
+                                    className={dueSoon ? 'animate-pulse' : ''}
                                   >
-                                    <Clock size={9} />
+                                    <Clock size={9} className="mr-0.5" />
                                     <span>{getRelativeTime(todo.due_date)}</span>
-                                  </span>
+                                  </Badge>
                                 )}
                               </div>
                             </div>
@@ -558,16 +554,18 @@ export default function TodosPage() {
                               </button>
                             ))}
                           </div>
-                        </div>
+                        </Card>
                       )
                     })}
 
                     {/* Column Empty State */}
                     {colTodos.length === 0 && adding !== id && (
-                      <div className="text-center py-10 text-[11px] text-foreground-muted opacity-40 select-none border border-dashed border-border/40 rounded-2xl flex flex-col items-center justify-center gap-1.5">
-                        <span className="font-medium">No tasks in column</span>
-                        <span className="text-[9px]">Drop a card or click "+"</span>
-                      </div>
+                      <EmptyState 
+                        icon={ListTodo}
+                        iconColor={color}
+                        title="Empty Column"
+                        description="Drop tasks here"
+                      />
                     )}
                   </div>
                 </div>
@@ -701,33 +699,34 @@ export default function TodosPage() {
       {/* Frosted Glass Edit Modal */}
       {editingTodo && (
         <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div 
-            className="w-full max-w-md rounded-3xl p-6 shadow-2xl scale-in"
+          <Card 
+            hoverable={false}
+            className="w-full max-w-md p-6 shadow-2xl scale-in"
             style={{
               background: 'var(--surface)',
               border: '1px solid var(--glass-border)',
-              boxShadow: '0 25px 70px rgba(0, 0, 0, 0.4)'
             }}
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-between items-center mb-5 pb-3 border-b border-border/20">
-              <h3 className="text-sm font-black text-foreground flex items-center gap-2">
+              <h3 className="text-sm font-black text-foreground flex items-center gap-2 font-heading">
                 <Edit2 size={14} className="text-[var(--accent)]" />
                 Edit Task Details
               </h3>
-              <button 
-                className="p-1 rounded-lg text-foreground-muted hover:bg-glass-hover hover:text-foreground border-0 bg-transparent cursor-pointer flex items-center justify-center"
+              <Button 
+                variant="ghost"
+                className="p-1 rounded-lg text-foreground-muted hover:bg-glass-hover hover:text-foreground border-0 bg-transparent flex items-center justify-center"
                 onClick={() => setEditingTodo(null)}
               >
                 <X size={16} />
-              </button>
+              </Button>
             </div>
 
             <div className="flex flex-col gap-4">
               <div>
                 <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Title</label>
-                <input 
-                  className="input w-full text-xs" 
+                <Input 
+                  className="w-full text-xs font-semibold" 
                   value={editForm.title} 
                   onChange={e => setEditForm(prev => ({ ...prev, title: e.target.value }))}
                   placeholder="Task title..."
@@ -738,8 +737,9 @@ export default function TodosPage() {
                 <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">
                   Description / Checklist (- [ ] Task)
                 </label>
-                <textarea 
-                  className="input w-full min-h-[110px] py-2 px-3 resize-y font-sans text-xs leading-relaxed" 
+                <Input 
+                  as="textarea"
+                  className="w-full min-h-[110px] py-2 px-3 resize-y font-sans text-xs leading-relaxed" 
                   value={editForm.description} 
                   onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
                   placeholder="Details or checklists..."
@@ -750,7 +750,7 @@ export default function TodosPage() {
                 <div>
                   <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Priority</label>
                   <select 
-                    className="input w-full text-xs" 
+                    className="input w-full text-xs bg-[var(--glass)] text-foreground border-border outline-none focus:border-accent" 
                     value={editForm.priority}
                     onChange={e => setEditForm(prev => ({ ...prev, priority: e.target.value }))}
                   >
@@ -762,9 +762,9 @@ export default function TodosPage() {
 
                 <div>
                   <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Due Date</label>
-                  <input 
+                  <Input 
                     type="datetime-local" 
-                    className="input w-full text-xs" 
+                    className="w-full text-xs" 
                     value={editForm.due_date}
                     onChange={e => setEditForm(prev => ({ ...prev, due_date: e.target.value }))}
                   />
@@ -773,21 +773,22 @@ export default function TodosPage() {
             </div>
 
             <div className="flex gap-2.5 justify-end mt-6 pt-3 border-t border-border/20">
-              <button 
-                className="btn btn-secondary py-2 px-4.5 text-xs font-bold rounded-xl border-border/40"
+              <Button 
+                variant="secondary"
+                className="py-2 px-4.5 text-xs font-bold rounded-xl border-border/40"
                 onClick={() => setEditingTodo(null)}
               >
                 Cancel
-              </button>
-              <button 
-                className="btn btn-primary py-2 px-5 text-xs font-bold rounded-xl"
+              </Button>
+              <Button 
                 onClick={saveEdit}
                 disabled={!editForm.title.trim()}
+                className="py-2 px-5 text-xs font-bold"
               >
                 Save Changes
-              </button>
+              </Button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
       

@@ -36,14 +36,10 @@ function ToastItem({ toast, onRemove }) {
   const color = COLORS[toast.type] || 'var(--accent)'
   return (
     <div
-      className="scale-in"
+      className="glass-l2 scale-in"
       style={{
         display: 'flex', alignItems: 'center', gap: '10px',
-        padding: '11px 14px', borderRadius: '12px',
-        background: 'var(--glass)', backdropFilter: 'blur(32px) saturate(180%)',
-        WebkitBackdropFilter: 'blur(32px) saturate(180%)',
-        border: '1px solid var(--glass-border)',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.18), 0 1px 0 rgba(255,255,255,0.08) inset',
+        padding: '11px 14px',
         minWidth: '260px', maxWidth: '360px',
         pointerEvents: 'all',
       }}
@@ -52,6 +48,18 @@ function ToastItem({ toast, onRemove }) {
       <span style={{ flex: 1, fontSize: '0.84rem', color: 'var(--text)', letterSpacing: '-0.01em', lineHeight: 1.4 }}>
         {toast.message}
       </span>
+      {toast.action && (
+        <button
+          onClick={() => { toast.action.onClick?.(); onRemove(toast.id) }}
+          style={{
+            background: 'var(--accent-light)', border: '1px solid var(--glass-border)',
+            cursor: 'pointer', color: 'var(--accent)', fontWeight: 700, fontSize: '0.74rem',
+            padding: '4px 9px', borderRadius: '8px', flexShrink: 0,
+          }}
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button
         onClick={() => onRemove(toast.id)}
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '2px', flexShrink: 0, display: 'flex', alignItems: 'center' }}
@@ -71,18 +79,18 @@ export function ToastProvider({ children }) {
     if (timers.current[id]) clearTimeout(timers.current[id])
   }, [])
 
-  const show = useCallback((message, type = 'info', duration = 3200) => {
+  const show = useCallback((message, type = 'info', duration = 3200, action = null) => {
     const id = Date.now() + Math.random()
-    setToasts(prev => [...prev.slice(-4), { id, message, type }])
+    setToasts(prev => [...prev.slice(-4), { id, message, type, action }])
     timers.current[id] = setTimeout(() => remove(id), duration)
     return id
   }, [remove])
 
   // attach convenience methods so callers can do: toast.success(...)
-  show.success = (msg, d) => show(msg, 'success', d)
-  show.error   = (msg, d) => show(msg, 'error',   d)
-  show.warning = (msg, d) => show(msg, 'warning', d)
-  show.info    = (msg, d) => show(msg, 'info',    d)
+  show.success = (msg, d, action) => show(msg, 'success', d, action)
+  show.error   = (msg, d, action) => show(msg, 'error',   d, action)
+  show.warning = (msg, d, action) => show(msg, 'warning', d, action)
+  show.info    = (msg, d, action) => show(msg, 'info',    d, action)
 
   return (
     <ToastContext.Provider value={show}>

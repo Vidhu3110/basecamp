@@ -1,9 +1,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { api } from '../utils/api'
+import { useToast } from './Toast'
 import {
   Search, FileText, CheckSquare, Code2, Bookmark,
   Home, Brain, Mail, LayoutDashboard, ArrowRight, Hash,
+  Sparkles, Timer, Flame, CalendarClock, RotateCcw, Mic,
 } from 'lucide-react'
+
+const QUICK_ACTIONS = [
+  { id: 'qa-pomodoro',  label: 'Start Pomodoro',        icon: Timer,         sub: 'Quick action', page: 'pomodoro' },
+  { id: 'qa-interview', label: 'Start Mock Interview',  icon: Mic,           sub: 'Quick action', page: 'interview' },
+  { id: 'qa-habit',     label: 'Log Habits',            icon: Flame,         sub: 'Quick action', page: 'habits' },
+  { id: 'qa-timetable', label: 'Edit Timetable',        icon: CalendarClock, sub: 'Quick action', page: 'timetable' },
+  { id: 'qa-revision',  label: 'Open Revision Queue',   icon: RotateCcw,     sub: 'Quick action', page: 'leetcode' },
+]
+
+// Simple fuzzy match: all query chars appear in order
+function fuzzyMatch(query, text) {
+  const q = query.toLowerCase(), t = text.toLowerCase()
+  if (t.includes(q)) return true
+  let i = 0
+  for (const ch of t) { if (ch === q[i]) i++ ; if (i === q.length) return true }
+  return i === q.length
+}
 
 const NAV_PAGES = [
   { id: 'home',      label: 'Home',          icon: Home,          sub: 'Page' },
@@ -22,7 +41,40 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
   const [allData, setAllData] = useState(null)
   const [selected, setSelected] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
   const inputRef = useRef(null)
+  const toast = useToast()
+
+  // Natural-language quick entry — free text falls through here
+  const runQuickEntry = useCallback(async (text) => {
+    setAiBusy(true)
+    try {
+      const res = await api.quickEntry(text)
+      if (!res.results?.length) {
+        toast.warning(res.message || "Couldn't parse that into an action")
+        return
+      }
+      for (const r of res.results) {
+        if (r.error) { toast.error(r.label); continue }
+        if (r.navigate) {
+          if (r.navigate === 'pomodoro' && r.minutes) localStorage.setItem('pomodoro_autostart', String(r.minutes))
+          onNavigate(r.navigate)
+          toast.success(r.label)
+        } else {
+          toast.success(r.label, 6000, r.undo ? {
+            label: 'Undo',
+            onClick: () => api.undoAction(r.undo).then(() => toast.info('Undone')).catch(() => toast.error('Undo failed')),
+          } : null)
+        }
+      }
+      setAllData(null) // refetch palette data next open
+      onClose()
+    } catch (e) {
+      toast.error(e.message || 'Quick entry failed')
+    } finally {
+      setAiBusy(false)
+    }
+  }, [onNavigate, onClose, toast])
 
   // Fetch all data once when first opened
   useEffect(() => {
@@ -43,15 +95,22 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
   // Re-run search whenever query or data changes
   useEffect(() => {
     if (!query.trim()) {
-      setResults(NAV_PAGES.map(p => ({ ...p, type: 'page' })))
+      setResults([
+        ...NAV_PAGES.map(p => ({ ...p, type: 'page' })),
+        ...QUICK_ACTIONS.map(a => ({ ...a, type: 'action' })),
+      ])
       setSelected(0)
       return
     }
     const q = query.toLowerCase()
 
     const pageHits = NAV_PAGES
-      .filter(p => p.label.toLowerCase().includes(q))
+      .filter(p => fuzzyMatch(q, p.label))
       .map(p => ({ ...p, type: 'page' }))
+
+    const actionHits = QUICK_ACTIONS
+      .filter(a => fuzzyMatch(q, a.label))
+      .map(a => ({ ...a, type: 'action' }))
 
     const noteHits = (allData?.notes || [])
       .filter(n => n.title.toLowerCase().includes(q) || n.content?.toLowerCase().includes(q))
@@ -73,14 +132,25 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       .slice(0, 3)
       .map(b => ({ type: 'bookmark', id: `bm-${b.id}`, label: b.title, sub: `🔖 ${b.category}`, icon: Bookmark, page: 'bookmarks' }))
 
-    setResults([...pageHits, ...noteHits, ...todoHits, ...lcHits, ...bmHits])
+    const hits = [...pageHits, ...actionHits, ...noteHits, ...todoHits, ...lcHits, ...bmHits]
+    // Free text always offers the AI quick-entry fallthrough (first when nothing else matches)
+    const aiRow = {
+      type: 'ai', id: 'ai-quick-entry', icon: Sparkles,
+      label: `Create with AI: “${query}”`,
+      sub: 'e.g. "add habit drink water daily" · "add task review PR friday high priority"',
+    }
+    setResults(hits.length === 0 ? [aiRow] : [...hits, aiRow])
     setSelected(0)
   }, [query, allData])
 
   const handleSelect = useCallback((item) => {
+    if (item.type === 'ai') {
+      runQuickEntry(query)
+      return
+    }
     onNavigate(item.page || item.id)
     onClose()
-  }, [onNavigate, onClose])
+  }, [onNavigate, onClose, query, runQuickEntry])
 
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown')  { e.preventDefault(); setSelected(s => Math.min(s + 1, results.length - 1)) }
@@ -91,7 +161,7 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
 
   if (!open) return null
 
-  const TYPE_LABELS = { page: 'Page', note: 'Note', todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark' }
+  const TYPE_LABELS = { page: 'Page', action: 'Action', ai: 'AI', note: 'Note', todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark' }
 
   return (
     <div
@@ -105,19 +175,18 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
     >
       <div
-        className="glass scale-in"
+        className="glass-l2 scale-in"
         style={{
           width: '580px', maxWidth: '92vw',
           maxHeight: '62vh', display: 'flex', flexDirection: 'column',
-          overflow: 'hidden', borderRadius: '18px',
-          boxShadow: '0 32px 80px rgba(0,0,0,0.35), 0 1px 0 rgba(255,255,255,0.1) inset',
+          overflow: 'hidden',
         }}
         onMouseDown={e => e.stopPropagation()}
       >
         {/* Search input */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: '12px',
-          padding: '15px 18px', borderBottom: '1px solid var(--glass-border-subtle)',
+          padding: '15px 18px', borderBottom: '1px solid var(--border)',
         }}>
           <Search size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
           <input
@@ -132,12 +201,15 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
               letterSpacing: '-0.01em',
             }}
           />
+          {aiBusy && (
+            <span style={{ fontSize: '0.7rem', color: 'var(--accent)', fontWeight: 700, flexShrink: 0 }}>AI…</span>
+          )}
           {loading && (
             <div style={{ width: '14px', height: '14px', borderRadius: '50%', border: '2px solid var(--accent)', borderTopColor: 'transparent', animation: 'spin 0.6s linear infinite' }} />
           )}
           <kbd style={{
             fontSize: '0.68rem', color: 'var(--text-muted)', background: 'var(--glass)',
-            padding: '2px 7px', borderRadius: '5px', border: '1px solid var(--glass-border-subtle)',
+            padding: '2px 7px', borderRadius: '5px', border: '1px solid var(--border)',
             flexShrink: 0,
           }}>esc</kbd>
         </div>
@@ -160,14 +232,14 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
                   width: '100%', display: 'flex', alignItems: 'center', gap: '11px',
                   padding: '9px 12px', borderRadius: '10px', cursor: 'pointer',
                   background: isSelected ? 'var(--accent-light)' : 'transparent',
-                  border: `1px solid ${isSelected ? 'rgba(0,122,255,0.2)' : 'transparent'}`,
+                  border: `1px solid ${isSelected ? 'rgba(var(--accent-rgb), 0.15)' : 'transparent'}`,
                   color: 'var(--text)', textAlign: 'left', transition: 'all 0.1s',
                 }}
               >
                 <div style={{
                   width: '30px', height: '30px', borderRadius: '8px', flexShrink: 0,
                   background: isSelected ? 'var(--accent)' : 'var(--glass)',
-                  border: '1px solid var(--glass-border-subtle)',
+                  border: '1px solid var(--border)',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}>
                   <Icon size={13} style={{ color: isSelected ? '#fff' : 'var(--text-muted)' }} />
@@ -194,12 +266,12 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
 
         {/* Footer */}
         <div style={{
-          padding: '8px 16px', borderTop: '1px solid var(--glass-border-subtle)',
+          padding: '8px 16px', borderTop: '1px solid var(--border)',
           display: 'flex', gap: '16px', alignItems: 'center',
         }}>
           {[['↑↓', 'navigate'], ['↵', 'go'], ['esc', 'close']].map(([key, desc]) => (
             <div key={key} style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
-              <kbd style={{ fontSize: '0.67rem', color: 'var(--text-muted)', background: 'var(--glass)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--glass-border-subtle)' }}>{key}</kbd>
+              <kbd style={{ fontSize: '0.67rem', color: 'var(--text-muted)', background: 'var(--glass)', padding: '2px 6px', borderRadius: '4px', border: '1px solid var(--border)' }}>{key}</kbd>
               <span style={{ fontSize: '0.71rem', color: 'var(--text-muted)' }}>{desc}</span>
             </div>
           ))}

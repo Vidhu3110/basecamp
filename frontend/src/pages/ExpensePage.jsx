@@ -4,6 +4,7 @@ import {
   Plus, TrendingDown, TrendingUp, Wallet, Trash2, Edit2, X, Check,
   Calendar, Tag, DollarSign, BarChart3
 } from 'lucide-react'
+import { Card, Button, Input, PageTransition } from '../components/shared'
 
 const CATEGORIES = {
   expense: ['Rent','Food','Transport','Subscriptions','Entertainment','Healthcare','Shopping','Utilities','Other'],
@@ -26,17 +27,17 @@ function MiniBar({ income, expense, maxVal }) {
     <div className="flex flex-col gap-1 mt-2">
       <div className="flex items-center gap-2">
         <div className="w-12 text-[10px] text-emerald-400 font-semibold shrink-0">IN</div>
-        <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
-          <div className="h-full rounded-full bg-emerald-400 transition-all duration-700" style={{ width: `${iW}%` }} />
+        <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
+          <div className="h-full rounded-full bg-emerald-450 transition-all duration-700" style={{ width: `${iW}%` }} />
         </div>
-        <div className="w-16 text-[10px] text-right text-foreground-muted">{fmt(income)}</div>
+        <div className="w-16 text-[10px] text-right text-[var(--text-muted)] font-mono">{fmt(income)}</div>
       </div>
       <div className="flex items-center gap-2">
         <div className="w-12 text-[10px] text-red-400 font-semibold shrink-0">OUT</div>
-        <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
-          <div className="h-full rounded-full bg-red-400 transition-all duration-700" style={{ width: `${eW}%` }} />
+        <div className="flex-1 h-2 rounded-full bg-[var(--border)] overflow-hidden">
+          <div className="h-full rounded-full bg-red-450 transition-all duration-700" style={{ width: `${eW}%` }} />
         </div>
-        <div className="w-16 text-[10px] text-right text-foreground-muted">{fmt(expense)}</div>
+        <div className="w-16 text-[10px] text-right text-[var(--text-muted)] font-mono">{fmt(expense)}</div>
       </div>
     </div>
   )
@@ -53,41 +54,47 @@ function AddModal({ onClose, onSave, editing }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="glass rounded-2xl w-full max-w-md p-6 flex flex-col gap-4" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-lg">{editing ? 'Edit Entry' : 'Add Entry'}</h2>
-          <button onClick={onClose} className="icon-btn"><X size={18} /></button>
-        </div>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[1100] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="glass-l2 w-full max-w-md p-6 relative flex flex-col gap-4" onClick={e => e.stopPropagation()}>
+        <button onClick={onClose} className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors border-none bg-transparent cursor-pointer">
+          <X size={20} />
+        </button>
+        <h2 className="font-heading font-bold text-lg text-[var(--text)]">{editing ? 'Edit Transaction' : 'Add Transaction'}</h2>
 
         {/* Type toggle */}
-        <div className="flex gap-2 bg-white/5 rounded-xl p-1">
-          {['income','expense'].map(t => (
-            <button key={t} onClick={() => set('type', t)}
-              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-all ${form.type === t
-                ? t === 'income' ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
-                : 'text-foreground-muted hover:text-foreground'}`}>
-              {t === 'income' ? '💰 Income' : '💸 Expense'}
-            </button>
-          ))}
+        <div className="flex gap-1.5 bg-[var(--glass)] rounded-xl p-1 border border-[var(--border)]">
+          {['income','expense'].map(t => {
+            const isActive = form.type === t
+            return (
+              <button key={t} onClick={() => set('type', t)}
+                className={`flex-grow py-2 rounded-lg text-xs font-bold transition-all cursor-pointer border-none
+                  ${isActive
+                    ? t === 'income' ? 'bg-emerald-500 text-black shadow-sm' : 'bg-red-500 text-white shadow-sm'
+                    : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'}`}>
+                {t === 'income' ? '💰 Income' : '💸 Expense'}
+              </button>
+            )
+          })}
         </div>
 
         {/* Amount */}
         <div>
-          <label className="text-xs text-foreground-muted mb-1 block">Amount (₹)</label>
-          <input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)}
-            className="input w-full text-lg font-bold" autoFocus />
+          <label className="text-xs font-semibold text-[var(--text-secondary)] mb-1 block">Amount (₹)</label>
+          <Input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)}
+            className="w-full text-lg font-bold font-mono" autoFocus />
         </div>
 
         {/* Category */}
         <div>
-          <label className="text-xs text-foreground-muted mb-1 block">Category</label>
-          <div className="flex flex-wrap gap-2">
+          <label className="text-xs font-semibold text-[var(--text-secondary)] mb-1.5 block">Category</label>
+          <div className="flex flex-wrap gap-1.5">
             {cats.map(c => (
               <button key={c} onClick={() => set('category', c)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
-                  form.category === c ? 'border-[var(--accent)] bg-[var(--accent-light)] text-[var(--accent)]' : 'border-border text-foreground-muted hover:border-border-strong'
-                }`}>
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer
+                  ${form.category === c 
+                    ? 'border-[var(--accent)] bg-[var(--accent-light)] text-[var(--accent)]' 
+                    : 'bg-transparent border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text)]'
+                  }`}>
                 {c}
               </button>
             ))}
@@ -97,18 +104,18 @@ function AddModal({ onClose, onSave, editing }) {
         {/* Description + Date */}
         <div className="flex gap-3">
           <div className="flex-1">
-            <label className="text-xs text-foreground-muted mb-1 block">Description</label>
-            <input placeholder="optional note" value={form.description} onChange={e => set('description', e.target.value)} className="input w-full" />
+            <label className="text-xs font-semibold text-[var(--text-secondary)] mb-1 block">Description</label>
+            <Input placeholder="e.g. Amazon subscription" value={form.description} onChange={e => set('description', e.target.value)} className="w-full text-sm" />
           </div>
           <div>
-            <label className="text-xs text-foreground-muted mb-1 block">Date</label>
-            <input type="date" value={form.date} onChange={e => set('date', e.target.value)} className="input" />
+            <label className="text-xs font-semibold text-[var(--text-secondary)] mb-1 block">Date</label>
+            <Input type="date" value={form.date} onChange={e => set('date', e.target.value)} className="text-sm cursor-pointer" />
           </div>
         </div>
 
-        <button onClick={save} className="btn-primary flex items-center justify-center gap-2">
+        <Button onClick={save} variant="primary" className="w-full py-2.5 mt-2 flex items-center justify-center gap-2">
           <Check size={16} /> {editing ? 'Save Changes' : 'Add Entry'}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -146,7 +153,7 @@ export default function ExpensePage() {
   }
 
   const del = async (id) => {
-    if (!confirm('Delete this entry?')) return
+    if (!confirm('Delete this transaction?')) return
     await api.deleteExpense(id)
     load()
   }
@@ -170,128 +177,140 @@ export default function ExpensePage() {
   const totalExpense = entries.filter(e => e.type === 'expense').reduce((s, e) => s + e.amount, 0)
   const netBalance   = totalIncome - totalExpense
 
-  if (loading) return <div className="flex items-center justify-center h-64 text-foreground-muted text-sm">Loading…</div>
+  if (loading) return <div className="flex items-center justify-center h-64 text-[var(--text-secondary)] text-sm animate-pulse">Loading Expense Ledger…</div>
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2"><Wallet size={24} className="text-[var(--accent)]" /> Expense Tracker</h1>
-          <p className="text-foreground-muted text-sm mt-1">Your personal finance log — between jobs edition 💸</p>
-        </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary flex items-center gap-2">
-          <Plus size={16} /> Add Entry
-        </button>
-      </div>
-
-      {/* Stats cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: 'Total Income',   value: fmt(totalIncome),  icon: TrendingUp,   color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
-          { label: 'Total Expenses', value: fmt(totalExpense), icon: TrendingDown, color: 'text-red-400',     bg: 'bg-red-500/10' },
-          { label: 'Net Balance',    value: fmt(netBalance),   icon: DollarSign,   color: netBalance >= 0 ? 'text-emerald-400' : 'text-red-400', bg: netBalance >= 0 ? 'bg-emerald-500/10' : 'bg-red-500/10' },
-          { label: 'Runway',         value: summary?.runway_months != null ? `${summary.runway_months} mo` : '—', icon: BarChart3, color: 'text-[var(--accent)]', bg: 'bg-[var(--accent-light)]' },
-        ].map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="glass rounded-xl p-4">
-            <div className={`w-9 h-9 rounded-lg ${bg} flex items-center justify-center mb-3`}>
-              <Icon size={18} className={color} />
-            </div>
-            <div className="text-xl font-bold">{value}</div>
-            <div className="text-xs text-foreground-muted mt-0.5">{label}</div>
+    <PageTransition>
+      <div className="space-y-6 max-w-6xl mx-auto pb-24">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
+              <Wallet size={26} className="text-[var(--accent)]" /> Expense Tracker
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">Your personal finance log — between jobs edition 💸</p>
           </div>
-        ))}
-      </div>
+          <Button onClick={() => setShowAdd(true)} variant="primary" className="flex items-center gap-2 py-2">
+            <Plus size={16} /> Add Entry
+          </Button>
+        </div>
 
-      {/* Monthly chart */}
-      {summary?.monthly?.length > 0 && (
-        <div className="glass rounded-xl p-5">
-          <h2 className="font-semibold mb-4 flex items-center gap-2"><BarChart3 size={16} /> Monthly Overview</h2>
-          <div className="space-y-4">
-            {summary.monthly.map(m => (
-              <div key={m.month}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-foreground font-medium">{m.month}</span>
-                  <span className={`font-bold ${m.net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    Net: {fmt(m.net)}
+        {/* Stats cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[
+            { label: 'Total Income',   value: fmt(totalIncome),  icon: TrendingUp,   color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
+            { label: 'Total Expenses', value: fmt(totalExpense), icon: TrendingDown, color: 'text-red-400',     bg: 'bg-red-500/10' },
+            { label: 'Net Balance',    value: fmt(netBalance),   icon: DollarSign,   color: netBalance >= 0 ? 'text-emerald-450' : 'text-red-405', bg: netBalance >= 0 ? 'bg-emerald-500/10' : 'bg-red-500/10' },
+            { label: 'Estimated Runway', value: summary?.runway_months != null ? `${summary.runway_months} mo` : '—', icon: BarChart3, color: 'text-[var(--accent)]', bg: 'bg-[var(--accent-light)]' },
+          ].map(({ label, value, icon: Icon, color, bg }) => (
+            <Card key={label} hoverable={false} className="border border-[var(--border)] bg-[var(--surface)] p-4 rounded-2xl">
+              <div className={`w-9 h-9 rounded-lg ${bg} flex items-center justify-center mb-3`}>
+                <Icon size={18} className={color} />
+              </div>
+              <div className="text-xl font-bold text-[var(--text)] font-mono">{value}</div>
+              <div className="text-xs text-[var(--text-secondary)] font-medium mt-0.5">{label}</div>
+            </Card>
+          ))}
+        </div>
+
+        {/* Monthly chart */}
+        {summary?.monthly?.length > 0 && (
+          <Card hoverable={false} className="border border-[var(--border)] bg-[var(--surface)] p-5 rounded-2xl">
+            <h2 className="font-heading font-bold mb-4 text-sm flex items-center gap-2 text-[var(--text)]">
+              <BarChart3 size={16} className="text-[var(--accent)]" /> Monthly Summary
+            </h2>
+            <div className="space-y-4">
+              {summary.monthly.map(m => (
+                <div key={m.month}>
+                  <div className="flex justify-between text-xs mb-1 font-semibold">
+                    <span className="text-[var(--text)]">{m.month}</span>
+                    <span className={`font-mono ${m.net >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      Net: {fmt(m.net)}
+                    </span>
+                  </div>
+                  <MiniBar income={m.income} expense={m.expenses} maxVal={maxMonthly} />
+                </div>
+              ))}
+            </div>
+            {summary.avg_monthly_burn > 0 && (
+              <p className="text-xs text-[var(--text-muted)] mt-4 pt-3 border-t border-[var(--border)]/35">
+                Avg monthly burn: <span className="text-red-405 font-bold font-mono">{fmt(summary.avg_monthly_burn)}</span>
+                {summary.runway_months != null && (
+                  <> · Est. Runway: <span className="text-[var(--accent)] font-bold font-mono">{summary.runway_months} months</span></>
+                )}
+              </p>
+            )}
+          </Card>
+        )}
+
+        {/* Filter tabs */}
+        <div className="flex gap-2">
+          {['all','income','expense'].map(t => (
+            <button key={t} onClick={() => setFilterType(t)}
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all border cursor-pointer
+                ${filterType === t 
+                  ? 'bg-[var(--accent)] text-white border-transparent' 
+                  : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--glass-hover)] hover:text-[var(--text)]'
+                }`}>
+              {t === 'all' ? 'All' : t === 'income' ? '💰 Income' : '💸 Expenses'}
+            </button>
+          ))}
+        </div>
+
+        {/* Transaction list */}
+        {Object.keys(grouped).length === 0 ? (
+          <Card hoverable={false} className="border border-[var(--border)] bg-[var(--surface)] p-12 text-center text-[var(--text-secondary)]">
+            <Wallet size={40} className="mx-auto mb-3 opacity-30 text-[var(--accent)]" />
+            <p className="text-sm font-semibold">No transactions found. Add income or expenses to start tracking.</p>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {Object.entries(grouped).sort(([a],[b]) => b.localeCompare(a)).map(([month, items]) => (
+              <div key={month} className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Calendar size={14} className="text-[var(--text-muted)]" />
+                  <span className="text-xs font-bold text-[var(--text-secondary)] font-heading uppercase tracking-wider">{month}</span>
+                  <div className="flex-1 h-px bg-[var(--border)]/20" />
+                  <span className={`text-xs font-bold font-mono ${
+                    items.reduce((s, e) => s + (e.type === 'income' ? e.amount : -e.amount), 0) >= 0 ? 'text-emerald-400' : 'text-red-400'
+                  }`}>
+                    Net: {fmt(items.reduce((s, e) => s + (e.type === 'income' ? e.amount : -e.amount), 0))}
                   </span>
                 </div>
-                <MiniBar income={m.income} expense={m.expenses} maxVal={maxMonthly} />
+                <div className="space-y-2">
+                  {items.map(e => (
+                    <Card key={e.id} hoverable={false} className="border border-[var(--border)] bg-[var(--surface)] px-4 py-3 flex items-center gap-4 group">
+                      <div className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style={{ background: CAT_COLORS[e.category] || '#6b7280' }} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-[var(--text)] truncate">{e.description || e.category}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--glass)] border border-[var(--border)]/30 text-[var(--text-secondary)] font-semibold flex items-center gap-1">
+                            <Tag size={9} /> {e.category}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-[var(--text-muted)] font-mono mt-0.5">{e.date}</div>
+                      </div>
+                      <div className={`text-sm font-bold shrink-0 font-mono ${e.type === 'income' ? 'text-emerald-400' : 'text-red-405'}`}>
+                        {e.type === 'income' ? '+' : '-'}{fmt(e.amount)}
+                      </div>
+                      <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onClick={() => { setEditing(e); setShowAdd(true) }} className="p-1.5 text-[var(--text-secondary)] hover:text-foreground rounded bg-[var(--glass)] border border-[var(--border)] cursor-pointer transition-colors" title="Edit">
+                          <Edit2 size={12} />
+                        </button>
+                        <button onClick={() => del(e.id)} className="p-1.5 text-[var(--text-secondary)] hover:text-red-400 rounded bg-[var(--glass)] border border-[var(--border)] cursor-pointer transition-colors" title="Delete">
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
-          {summary.avg_monthly_burn > 0 && (
-            <p className="text-xs text-foreground-muted mt-4 pt-3 border-t border-border">
-              Avg monthly burn: <span className="text-red-400 font-semibold">{fmt(summary.avg_monthly_burn)}</span>
-              {summary.runway_months != null && (
-                <> · Runway: <span className="text-[var(--accent)] font-semibold">{summary.runway_months} months</span></>
-              )}
-            </p>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* Filter tabs */}
-      <div className="flex gap-2">
-        {['all','income','expense'].map(t => (
-          <button key={t} onClick={() => setFilterType(t)}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-              filterType === t ? 'bg-[var(--accent)] text-white' : 'bg-white/5 text-foreground-muted hover:text-foreground'
-            }`}>
-            {t === 'all' ? 'All' : t === 'income' ? '💰 Income' : '💸 Expenses'}
-          </button>
-        ))}
+        {showAdd && <AddModal onClose={() => { setShowAdd(false); setEditing(null) }} onSave={save} editing={editing} />}
       </div>
-
-      {/* Transaction list */}
-      {Object.keys(grouped).length === 0 ? (
-        <div className="glass rounded-xl p-12 text-center text-foreground-muted">
-          <Wallet size={40} className="mx-auto mb-3 opacity-30" />
-          <p>No entries yet. Add your first income or expense.</p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {Object.entries(grouped).sort(([a],[b]) => b.localeCompare(a)).map(([month, items]) => (
-            <div key={month}>
-              <div className="flex items-center gap-3 mb-3">
-                <Calendar size={14} className="text-foreground-muted" />
-                <span className="text-sm font-semibold text-foreground-muted">{month}</span>
-                <div className="flex-1 h-px bg-border" />
-                <span className={`text-xs font-bold ${
-                  items.reduce((s, e) => s + (e.type === 'income' ? e.amount : -e.amount), 0) >= 0 ? 'text-emerald-400' : 'text-red-400'
-                }`}>
-                  {fmt(items.reduce((s, e) => s + (e.type === 'income' ? e.amount : -e.amount), 0))}
-                </span>
-              </div>
-              <div className="space-y-2">
-                {items.map(e => (
-                  <div key={e.id} className="glass rounded-xl px-4 py-3 flex items-center gap-4 hover:bg-white/5 transition-colors group">
-                    <div className="w-2 h-2 rounded-full shrink-0" style={{ background: CAT_COLORS[e.category] || '#6b7280' }} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-medium text-sm truncate">{e.description || e.category}</span>
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-white/5 text-foreground-muted flex items-center gap-1">
-                          <Tag size={10} /> {e.category}
-                        </span>
-                      </div>
-                      <div className="text-xs text-foreground-muted mt-0.5">{e.date}</div>
-                    </div>
-                    <div className={`text-base font-bold shrink-0 ${e.type === 'income' ? 'text-emerald-400' : 'text-red-400'}`}>
-                      {e.type === 'income' ? '+' : '-'}{fmt(e.amount)}
-                    </div>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => { setEditing(e); setShowAdd(true) }} className="icon-btn"><Edit2 size={14} /></button>
-                      <button onClick={() => del(e.id)} className="icon-btn text-red-400"><Trash2 size={14} /></button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {showAdd && <AddModal onClose={() => { setShowAdd(false); setEditing(null) }} onSave={save} editing={editing} />}
-    </div>
+    </PageTransition>
   )
 }

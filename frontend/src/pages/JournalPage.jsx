@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { api } from '../utils/api'
 import { BookOpen, Save, ChevronLeft, ChevronRight, Smile, Meh, Frown, Zap, Heart } from 'lucide-react'
+import { Card, Button, Input, PageTransition } from '../components/shared'
 
 const MOODS = [
   { key:'great',   label:'Great',   icon:'😄', color:'#06d6a0' },
@@ -54,88 +55,111 @@ export default function JournalPage() {
   const moodCfg = MOODS.find(m => m.key === mood) || MOODS[1]
 
   return (
-    <div style={{ maxWidth:720, margin:'0 auto' }}>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
-        <div>
-          <h1 style={{ fontSize:'1.5rem', fontWeight:800, color:'var(--text)', letterSpacing:'-0.03em' }}>📓 Daily Journal</h1>
-          <p style={{ color:'var(--text-muted)', fontSize:'0.875rem', marginTop:4 }}>{entries.length} entries total</p>
-        </div>
-      </div>
-
-      {/* Date nav */}
-      <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:20, padding:'12px 16px', borderRadius:14, background:'rgba(139,92,246,0.06)', border:'1px solid rgba(139,92,246,0.15)' }}>
-        <button onClick={() => navDate(-1)} style={{ width:34,height:34,borderRadius:9,background:'rgba(139,92,246,0.1)',border:'1px solid rgba(139,92,246,0.2)',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:'var(--text-muted)' }}>
-          <ChevronLeft size={16} />
-        </button>
-        <div style={{ textAlign:'center' }}>
-          <div style={{ fontWeight:700, color:'var(--text)', fontSize:'0.95rem' }}>
-            {isToday ? '📅 Today' : displayDate}
-          </div>
-          {!isToday && <div style={{ fontSize:'0.72rem', color:'var(--text-muted)', marginTop:2 }}>{displayDate}</div>}
-          {currentEntry && <span style={{ fontSize:'0.75rem', color:moodCfg.color, fontWeight:600 }}>{moodCfg.icon} {moodCfg.label}</span>}
-        </div>
-        <button onClick={() => navDate(1)} disabled={isToday} style={{ width:34,height:34,borderRadius:9,background:isToday?'rgba(139,92,246,0.04)':'rgba(139,92,246,0.1)',border:'1px solid rgba(139,92,246,0.2)',cursor:isToday?'not-allowed':'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:isToday?'var(--text-muted-2)':'var(--text-muted)',opacity:isToday?0.4:1 }}>
-          <ChevronRight size={16} />
-        </button>
-      </div>
-
-      {/* Mood selector */}
-      <div style={{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' }}>
-        {MOODS.map(m => (
-          <button key={m.key} onClick={() => setMood(m.key)} style={{
-            padding:'8px 16px', borderRadius:99, fontSize:'0.85rem', fontWeight:600, cursor:'pointer', border:'none',
-            background: mood === m.key ? m.color : 'rgba(139,92,246,0.08)',
-            color: mood === m.key ? '#fff' : 'var(--text-muted)',
-            boxShadow: mood === m.key ? `0 4px 16px ${m.color}55` : 'none',
-            transition:'all 0.2s',
-          }}>{m.icon} {m.label}</button>
-        ))}
-      </div>
-
-      {/* Editor */}
-      <textarea
-        value={content} onChange={e => setContent(e.target.value)}
-        placeholder={`How was your day? What did you learn? What are you grateful for?\n\nWrite freely...`}
-        style={{
-          width:'100%', minHeight:280, padding:'18px', borderRadius:16,
-          border:'1px solid rgba(139,92,246,0.2)', background:'rgba(139,92,246,0.05)',
-          color:'var(--text)', fontSize:'0.9rem', lineHeight:1.7, resize:'vertical',
-          outline:'none', fontFamily:'inherit', transition:'border-color 0.2s',
-        }}
-        onFocus={e => e.target.style.borderColor='rgba(139,92,246,0.5)'}
-        onBlur={e => e.target.style.borderColor='rgba(139,92,246,0.2)'}
-      />
-
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:14 }}>
-        <span style={{ fontSize:'0.78rem', color:'var(--text-muted)' }}>{content.length} chars · {content.split(/\s+/).filter(Boolean).length} words</span>
-        <button onClick={save} style={{ display:'flex', alignItems:'center', gap:8, padding:'10px 20px', borderRadius:10, background: saved ? '#06d6a0' : 'linear-gradient(135deg, #7c3aed, #a855f7)', color:'#fff', border:'none', cursor:'pointer', fontWeight:600, fontSize:'0.875rem', transition:'all 0.3s', boxShadow: saved ? '0 4px 16px rgba(6,214,160,0.4)' : '0 4px 16px rgba(124,58,237,0.4)' }}>
-          <Save size={15} />
-          {saved ? 'Saved!' : 'Save Entry'}
-        </button>
-      </div>
-
-      {/* Recent entries */}
-      {entries.length > 0 && (
-        <div style={{ marginTop:28 }}>
-          <h3 style={{ fontSize:'0.78rem', fontWeight:700, color:'var(--text-muted)', letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:12 }}>Recent Entries</h3>
-          <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-            {entries.slice(0,5).map(e => {
-              const m = MOODS.find(x => x.key === e.mood) || MOODS[1]
-              return (
-                <button key={e.id} onClick={() => setViewing(e.date === today ? null : e.date)}
-                  style={{ display:'flex', alignItems:'center', gap:12, padding:'12px 14px', borderRadius:12, background: currentDate === e.date ? 'rgba(139,92,246,0.1)' : 'rgba(139,92,246,0.04)', border:`1px solid ${currentDate === e.date ? 'rgba(139,92,246,0.3)' : 'rgba(139,92,246,0.1)'}`, cursor:'pointer', textAlign:'left', transition:'all 0.2s' }}>
-                  <span style={{ fontSize:'1.2rem' }}>{m.icon}</span>
-                  <div style={{ flex:1 }}>
-                    <p style={{ fontSize:'0.82rem', fontWeight:600, color:'var(--text)' }}>{new Date(e.date+'T12:00').toLocaleDateString('en-IN',{weekday:'short',month:'short',day:'numeric'})}</p>
-                    <p style={{ fontSize:'0.75rem', color:'var(--text-muted)', marginTop:1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:400 }}>{e.content || 'No content'}</p>
-                  </div>
-                  <span style={{ fontSize:'0.68rem', fontWeight:600, color:m.color, padding:'2px 8px', borderRadius:99, background:`${m.color}15` }}>{m.label}</span>
-                </button>
-              )
-            })}
+    <PageTransition>
+      <div className="max-w-3xl mx-auto pb-24">
+        {/* Header */}
+        <div className="flex justify-between items-start mb-6">
+          <div>
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-[var(--text)] flex items-center gap-2">
+              📓 Daily Journal
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">{entries.length} entries total</p>
           </div>
         </div>
-      )}
-    </div>
+
+        {/* Date nav card */}
+        <Card hoverable={false} className="flex items-center justify-between mb-6 p-3.5 border border-[var(--border)] bg-[var(--surface)]">
+          <Button onClick={() => navDate(-1)} variant="ghost" className="p-2">
+            <ChevronLeft size={16} />
+          </Button>
+          <div className="text-center">
+            <div className="font-heading font-bold text-[var(--text)] text-sm sm:text-base">
+              {isToday ? '📅 Today' : displayDate}
+            </div>
+            {!isToday && <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{displayDate}</div>}
+            {currentEntry && <span className="text-xs font-bold mt-1 inline-block" style={{ color: moodCfg.color }}>{moodCfg.icon} {moodCfg.label}</span>}
+          </div>
+          <Button onClick={() => navDate(1)} disabled={isToday} variant="ghost" className="p-2">
+            <ChevronRight size={16} />
+          </Button>
+        </Card>
+
+        {/* Mood selector */}
+        <div className="flex gap-2 mb-6 flex-wrap">
+          {MOODS.map(m => {
+            const isActive = mood === m.key
+            return (
+              <button 
+                key={m.key} 
+                onClick={() => setMood(m.key)} 
+                className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer border transition-all duration-200
+                  ${isActive 
+                    ? 'text-white border-transparent' 
+                    : 'bg-[var(--surface)] text-[var(--text-secondary)] border-[var(--border)] hover:bg-[var(--glass-hover)] hover:text-[var(--text)]'}`}
+                style={isActive ? { backgroundColor: m.color, boxShadow: `0 4px 16px ${m.color}35` } : {}}
+              >
+                {m.icon} {m.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Editor */}
+        <Input
+          as="textarea"
+          value={content} 
+          onChange={e => setContent(e.target.value)}
+          placeholder={`How was your day? What did you learn? What are you grateful for?\n\nWrite freely...`}
+          className="w-full h-72 p-4 text-sm leading-relaxed"
+        />
+
+        <div className="flex justify-between items-center mt-4 mb-8">
+          <span className="text-xs text-[var(--text-muted)] font-mono">
+            {content.length} chars · {content.split(/\s+/).filter(Boolean).length} words
+          </span>
+          <Button 
+            onClick={save} 
+            variant={saved ? 'glass' : 'primary'}
+            className={`flex items-center gap-2 px-5 py-2.5 text-sm font-bold border-none transition-all
+              ${saved ? 'text-emerald-400 bg-emerald-500/10' : ''}`}
+          >
+            <Save size={15} />
+            {saved ? 'Saved!' : 'Save Entry'}
+          </Button>
+        </div>
+
+        {/* Recent entries */}
+        {entries.length > 0 && (
+          <div className="mt-8 border-t border-[var(--border)]/30 pt-6">
+            <h3 className="text-xs font-bold uppercase tracking-widest text-[var(--text-secondary)] font-heading mb-4">Recent Entries</h3>
+            <div className="space-y-2">
+              {entries.slice(0, 5).map(e => {
+                const m = MOODS.find(x => x.key === e.mood) || MOODS[1]
+                const isCurrent = currentDate === e.date
+                return (
+                  <button 
+                    key={e.id} 
+                    onClick={() => setViewing(e.date === today ? null : e.date)}
+                    className={`w-full flex items-center gap-4 p-3.5 rounded-xl border text-left cursor-pointer transition-all duration-200
+                      ${isCurrent 
+                        ? 'bg-[var(--accent-light)] border-[var(--accent)]/45 shadow-sm' 
+                        : 'bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--glass-hover)]'}`}
+                  >
+                    <span className="text-lg shrink-0">{m.icon}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)]">{new Date(e.date+'T12:00').toLocaleDateString('en-IN',{weekday:'short',month:'short',day:'numeric'})}</p>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate mt-1">{e.content || 'No content'}</p>
+                    </div>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 border" style={{ color: m.color, borderColor: `${m.color}25`, backgroundColor: `${m.color}10` }}>
+                      {m.label}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </PageTransition>
   )
 }

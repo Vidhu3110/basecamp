@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Excalidraw } from '@excalidraw/excalidraw'
 import '@excalidraw/excalidraw/index.css'
+import { Card, Button, Input, Badge, PageTransition } from '../components/shared'
 
 // Relative time formatting helper
 function formatRelativeTime(dateString) {
@@ -38,11 +39,11 @@ function formatRelativeTime(dateString) {
 }
 
 const CATEGORY_STYLES = {
-  'Sketches': { color: 'text-pink-400 bg-pink-500/10 border-pink-500/20', icon: Palette },
-  'System Architecture': { color: 'text-sky-400 bg-sky-500/10 border-sky-500/20', icon: Server },
-  'Flowcharts': { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', icon: GitFork },
-  'UI Wireframes': { color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: Layout },
-  'General': { color: 'text-purple-400 bg-purple-500/10 border-purple-500/20', icon: Folder },
+  'Sketches': { color: 'text-pink-400 bg-pink-500/10 border-pink-500/20', icon: Palette, hex: '#f472b6' },
+  'System Architecture': { color: 'text-sky-400 bg-sky-500/10 border-sky-500/20', icon: Server, hex: '#38bdf8' },
+  'Flowcharts': { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', icon: GitFork, hex: '#34d399' },
+  'UI Wireframes': { color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', icon: Layout, hex: '#fbbf24' },
+  'General': { color: 'text-purple-400 bg-purple-500/10 border-purple-500/20', icon: Folder, hex: '#a78bfa' },
 }
 
 function getCategoryStyle(cat = 'General') {
@@ -58,7 +59,8 @@ function getCategoryStyle(cat = 'General') {
   
   return {
     color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
-    icon: FileText
+    icon: FileText,
+    hex: '#818cf8'
   }
 }
 
@@ -523,20 +525,21 @@ export default function DrawingPage() {
   // ── WORKSPACE DRAWING VIEW ──
   if (isWorkspace) {
     return createPortal(
-      <div className={`fixed inset-0 z-[1100] flex flex-col w-screen h-screen ${isDark ? 'bg-zinc-950 text-white' : 'bg-slate-50 text-slate-900'} select-none`}>
+      <div className={`fixed inset-0 z-[1100] flex flex-col w-screen h-screen ${isDark ? 'bg-[#0a0f1e] text-white' : 'bg-slate-50 text-slate-900'} select-none`}>
         {runtimeError && (
-          <div className="absolute top-0 left-0 right-0 bg-red-600 text-white p-3 text-sm font-bold text-center z-[1000000] flex items-center justify-between px-6">
+          <div className="absolute top-0 left-0 right-0 bg-red-600/90 backdrop-blur-md text-white p-3 text-sm font-bold text-center z-[1000000] flex items-center justify-between px-6">
             <span>⚠️ Runtime Error: {runtimeError}</span>
             <button onClick={() => setRuntimeError(null)} className="hover:opacity-80">Close</button>
           </div>
         )}
         
         {/* Floating Controls Overlay - Shifted to left-[64px] to prevent overlapping Excalidraw's hamburger menu button */}
-        <div className="absolute top-3.5 left-[64px] z-[999999] flex items-center gap-3">
-          <button
+        <div className="absolute top-3.5 left-[64px] z-[999999] flex items-center gap-3 glass-l2 border border-[var(--glass-border)] px-4 py-2 shadow-lg rounded-2xl">
+          <Button
             onClick={closeWorkspace}
             disabled={saving}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-purple-600 hover:bg-purple-500 active:bg-purple-700 disabled:bg-purple-800 text-white font-semibold text-xs rounded-xl shadow-lg transition-all cursor-pointer border-none"
+            variant="primary"
+            className="!py-1.5 !px-3 font-semibold text-xs flex items-center gap-1.5"
             title="Save and exit board"
           >
             {saving ? (
@@ -545,10 +548,10 @@ export default function DrawingPage() {
               <ChevronLeft size={14} />
             )}
             <span>Exit</span>
-          </button>
+          </Button>
 
           {/* Inline Title Editor */}
-          <input 
+          <Input 
             type="text"
             value={workspaceTitle}
             onChange={(e) => {
@@ -556,28 +559,32 @@ export default function DrawingPage() {
               setSaveStatus('Unsaved changes')
               triggerAutoSave()
             }}
-            className={`bg-[var(--surface)] font-semibold text-xs border border-border shadow-md rounded-xl px-3 py-2 max-w-[160px] focus:outline-none focus:border-purple-500 transition-colors ${
+            className={`font-semibold text-xs border border-[var(--glass-border)] rounded-xl px-3 py-1.5 max-w-[160px] focus:outline-none focus:border-[var(--accent)] transition-colors bg-[var(--glass)] ${
               isDark ? 'text-white' : 'text-slate-900'
             }`}
             placeholder="Untitled Board"
           />
 
           {/* Syncing auto-save indicator */}
-          <span className={`text-[10px] px-2.5 py-1.5 rounded-xl font-medium shadow-md border ${
-            saveStatus === 'Saved' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-            saveStatus === 'Saving...' ? 'bg-sky-500/10 text-sky-400 border-sky-500/20' :
-            saveStatus === 'Unsaved changes' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20 animate-pulse' :
-            'bg-red-500/10 text-red-400 border-red-500/20'
-          }`}>
-            {saveStatus}
-          </span>
+          {saveStatus === 'Saved' && (
+            <Badge color="#10b981" className="text-[10px] px-2.5 py-1 font-medium select-none">Saved</Badge>
+          )}
+          {saveStatus === 'Saving...' && (
+            <Badge color="#38bdf8" className="text-[10px] px-2.5 py-1 font-medium select-none">Saving...</Badge>
+          )}
+          {saveStatus === 'Unsaved changes' && (
+            <Badge color="#fbbf24" className="text-[10px] px-2.5 py-1 font-medium select-none animate-pulse">Unsaved Changes</Badge>
+          )}
+          {saveStatus !== 'Saved' && saveStatus !== 'Saving...' && saveStatus !== 'Unsaved changes' && (
+            <Badge color="#ef4444" className="text-[10px] px-2.5 py-1 font-medium select-none">Error</Badge>
+          )}
 
           {/* Import Excalidraw */}
           <label 
-            className={`p-2 bg-[var(--surface)] border border-border shadow-md rounded-xl text-foreground-muted hover:text-foreground cursor-pointer flex items-center justify-center transition-colors`}
+            className="icon-btn hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] cursor-pointer flex items-center justify-center"
             title="Import Excalidraw file into canvas"
           >
-            <Upload size={14} />
+            <Upload size={14} className="text-foreground-muted" />
             <input
               type="file"
               accept=".excalidraw,.json"
@@ -587,13 +594,14 @@ export default function DrawingPage() {
           </label>
 
           {/* Export Excalidraw */}
-          <button 
+          <Button 
+            variant="glass"
+            className="!w-8 !h-8 !p-0 rounded-xl flex items-center justify-center border border-[var(--glass-border)]"
             onClick={handleExportExcalidraw}
-            className="p-2 bg-[var(--surface)] border border-border shadow-md rounded-xl text-foreground-muted hover:text-foreground flex items-center justify-center transition-colors cursor-pointer"
             title="Export board as .excalidraw"
           >
-            <Download size={14} />
-          </button>
+            <Download size={14} className="text-foreground-muted" />
+          </Button>
         </div>
 
         {/* Board Canvas Workspace */}
@@ -617,72 +625,27 @@ export default function DrawingPage() {
 
   // ── CATALOG VIEW (AI ORGANIZED CATEGORIES) ──
   return (
-    <div className="space-y-6">
-      {runtimeError && (
-        <div className="bg-red-600 text-white p-3 text-sm font-bold text-center rounded-xl z-50 flex items-center justify-between px-6">
-          <span>⚠️ Runtime Error: {runtimeError}</span>
-          <button onClick={() => setRuntimeError(null)} className="hover:opacity-80">Close</button>
-        </div>
-      )}
-      
-      {/* Title Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Drawing Board</h1>
-          <p className="text-sm text-foreground-muted">Create system mockups, wireframes, charts, or personal whiteboard sketches. Imports `.excalidraw` and `.json` pages.</p>
-        </div>
+    <PageTransition pageKey="drawing">
+      <div className="space-y-6">
+        {runtimeError && (
+          <div className="bg-red-600/90 backdrop-blur-md text-white p-3 text-sm font-bold text-center rounded-xl z-50 flex items-center justify-between px-6">
+            <span>⚠️ Runtime Error: {runtimeError}</span>
+            <button onClick={() => setRuntimeError(null)} className="hover:opacity-80">Close</button>
+          </div>
+        )}
         
-        {/* Header Options */}
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-[var(--glass-border)] bg-[var(--glass)] hover:bg-accent-light transition-all cursor-pointer select-none">
-            <Upload size={14} className="text-[var(--accent)]" />
-            Import Board
-            <input
-              type="file"
-              accept=".excalidraw,.json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-          </label>
-
-          <button
-            onClick={handleAIOrganize}
-            disabled={organizing || drawings.length === 0}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-[var(--glass-border)] bg-[var(--glass)] hover:bg-accent-light disabled:opacity-40 disabled:hover:bg-[var(--glass)] transition-all cursor-pointer select-none"
-          >
-            {organizing ? (
-              <>
-                <Loader2 size={14} className="animate-spin text-[var(--accent)]" />
-                AI Organizing...
-              </>
-            ) : (
-              <>
-                <Sparkles size={14} className="text-[var(--accent)]" />
-                AI Organize
-              </>
-            )}
-          </button>
+        {/* Title Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground font-heading">Drawing Board</h1>
+            <p className="text-sm text-foreground-muted">Create system mockups, wireframes, charts, or personal whiteboard sketches. Imports `.excalidraw` and `.json` pages.</p>
+          </div>
           
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-500 active:bg-purple-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-[0_0_20px_rgba(139,92,246,0.25)] cursor-pointer select-none"
-          >
-            <Plus size={14} />
-            New Board
-          </button>
-        </div>
-      </div>
-
-      {/* Grouped Catalog View list */}
-      {drawings.length === 0 ? (
-        <div className="text-center py-20 border border-[var(--glass-border)] bg-[var(--glass)] backdrop-blur-xl rounded-2xl max-w-xl mx-auto shadow-sm">
-          <Palette size={56} className="mx-auto mb-4 text-purple-400 opacity-60" />
-          <h3 className="font-semibold text-lg text-foreground mb-1">Sketch canvas is empty</h3>
-          <p className="text-sm text-foreground-muted mb-6 px-8">Create system mockups, wireframes, charts, or personal whiteboard sketches. Import files or let the AI automatically group them for you.</p>
-          <div className="flex items-center justify-center gap-3">
-            <label className="flex items-center gap-1.5 px-4 py-2.5 bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl transition-colors shadow-md cursor-pointer select-none">
+          {/* Header Options */}
+          <div className="flex items-center gap-3">
+            <label className="btn btn-glass text-xs py-2 px-4 flex items-center gap-1.5 cursor-pointer select-none">
               <Upload size={14} className="text-[var(--accent)]" />
-              Import Excalidraw
+              <span>Import Board</span>
               <input
                 type="file"
                 accept=".excalidraw,.json"
@@ -690,187 +653,253 @@ export default function DrawingPage() {
                 className="hidden"
               />
             </label>
-            <button
+
+            <Button
+              variant="glass"
+              onClick={handleAIOrganize}
+              disabled={organizing || drawings.length === 0}
+              className="text-xs py-2 px-4"
+            >
+              {organizing ? (
+                <>
+                  <Loader2 size={14} className="animate-spin text-[var(--accent)]" />
+                  <span>AI Organizing...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} className="text-[var(--accent)]" />
+                  <span>AI Organize</span>
+                </>
+              )}
+            </Button>
+            
+            <Button
+              variant="primary"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-colors shadow-[0_0_20px_rgba(139,92,246,0.3)] cursor-pointer select-none"
+              className="text-xs py-2 px-4 shadow-[0_0_20px_rgba(var(--accent-rgb),0.25)]"
             >
               <Plus size={14} />
-              Create First Drawing
-            </button>
+              <span>New Board</span>
+            </Button>
           </div>
         </div>
-      ) : (
-        <div className="space-y-8">
-          {Object.keys(groupedDrawings).map(category => {
-            const items = groupedDrawings[category]
-            if (items.length === 0) return null
 
-            const catStyle = getCategoryStyle(category)
-            const CatIcon = catStyle.icon
-
-            return (
-              <div key={category} className="space-y-4">
-                <div className="flex items-center gap-2 pb-1.5 border-b border-[var(--glass-border-subtle)]">
-                  <div className={`p-1.5 rounded-lg border ${catStyle.color} flex items-center justify-center shrink-0`}>
-                    <CatIcon size={14} />
-                  </div>
-                  <h2 className="text-sm font-bold tracking-wide text-foreground uppercase select-none">
-                    {category}
-                  </h2>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-foreground/5 text-foreground-muted select-none">
-                    {items.length} {items.length === 1 ? 'drawing' : 'drawings'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {items.map(doc => (
-                    <div 
-                      key={doc.id}
-                      className="bg-zinc-900 border border-zinc-800 hover:border-purple-600/60 rounded-2xl p-4 transition-all duration-200 group relative flex flex-col justify-between h-[155px] hover:shadow-[0_8px_30px_rgba(139,92,246,0.12)]"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-purple-900/20 border border-purple-500/15 flex items-center justify-center shrink-0">
-                          <Palette size={18} className="text-purple-400" />
-                        </div>
-                        
-                        <div className="flex-1 min-w-0">
-                          {renameId === doc.id ? (
-                            <form onSubmit={handleRename} className="flex items-center gap-1.5 mt-0.5">
-                              <input
-                                type="text"
-                                value={renameTitle}
-                                onChange={(e) => setRenameTitle(e.target.value)}
-                                className="bg-zinc-800 text-white text-sm font-semibold border border-purple-500 focus:outline-none rounded-lg px-2 py-1 flex-1 w-full"
-                                autoFocus
-                              />
-                              <button 
-                                type="submit" 
-                                className="p-1.5 bg-purple-600 rounded-lg text-white hover:bg-purple-500 cursor-pointer"
-                              >
-                                <Check size={12} />
-                              </button>
-                              <button 
-                                type="button" 
-                                onClick={() => setRenameId(null)}
-                                className="p-1.5 bg-zinc-800 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
-                              >
-                                <X size={12} />
-                              </button>
-                            </form>
-                          ) : (
-                            <h3 
-                              onClick={() => openDrawingWorkspace(doc)}
-                              className="text-white text-sm font-bold hover:text-purple-400 cursor-pointer truncate mt-0.5"
-                              title={doc.title}
-                            >
-                              {doc.title}
-                            </h3>
-                          )}
-                          
-                          <p className="text-zinc-500 text-xs mt-1 flex items-center gap-1 select-none">
-                            <Calendar size={11} />
-                            Updated {formatRelativeTime(doc.updated_at)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex justify-between items-center border-t border-zinc-800/60 pt-3 mt-3">
-                        <span className="text-[10px] font-bold text-zinc-400 bg-zinc-800/80 border border-zinc-700/30 px-2 py-0.5 rounded-full uppercase tracking-wider select-none">
-                          {doc.category || 'General'}
-                        </span>
-                        
-                        <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setRenameId(doc.id)
-                              setRenameTitle(doc.title)
-                            }}
-                            className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
-                            title="Rename drawing title"
-                          >
-                            <Edit3 size={12} />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleDelete(doc.id, doc.title)
-                            }}
-                            className="p-1.5 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 rounded-lg transition-colors cursor-pointer"
-                            title="Delete drawing board"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                          <button
-                            onClick={() => openDrawingWorkspace(doc)}
-                            className="flex items-center gap-1 bg-purple-600 hover:bg-purple-500 active:bg-purple-700 text-white font-semibold text-xs py-1.5 px-3 rounded-lg transition-colors shadow-sm ml-1 cursor-pointer"
-                          >
-                            Open
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {/* CREATE NEW BOARD MODAL */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-2xl p-6 shadow-2xl scale-in select-none">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-base font-bold text-white">Create New Drawing Board</h3>
-              <button
-                onClick={() => {
-                  setShowCreateModal(false)
-                  setNewTitle('')
-                }}
-                className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
+        {/* Grouped Catalog View list */}
+        {drawings.length === 0 ? (
+          <Card hoverable={false} className="max-w-xl mx-auto py-16 text-center flex flex-col items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4 bg-[var(--accent-light)] text-[var(--accent)] border border-[var(--glass-border-subtle)]">
+              <Palette size={40} strokeWidth={1.5} />
             </div>
-            
-            <form onSubmit={createNewDrawing} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-400 mb-2">Title</label>
+            <h3 className="font-heading text-lg font-semibold mb-2">Sketch canvas is empty</h3>
+            <p className="text-sm text-foreground-secondary mb-6 px-8 max-w-md">
+              Create system mockups, wireframes, charts, or personal whiteboard sketches. Import files or let the AI automatically group them for you.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <label className="btn btn-glass text-xs py-2.5 px-4 cursor-pointer select-none">
+                <Upload size={14} className="text-[var(--accent)]" />
+                <span>Import Excalidraw</span>
                 <input
-                  type="text"
-                  required
-                  placeholder="e.g. System Flowchart, UI Sketch..."
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors"
-                  autoFocus
+                  type="file"
+                  accept=".excalidraw,.json"
+                  onChange={handleImportFile}
+                  className="hidden"
                 />
-              </div>
+              </label>
+              <Button
+                variant="primary"
+                onClick={() => setShowCreateModal(true)}
+                className="text-xs py-2.5 px-5 shadow-[0_0_20px_rgba(var(--accent-rgb),0.3)]"
+              >
+                <Plus size={14} />
+                <span>Create First Drawing</span>
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <div className="space-y-8">
+            {Object.keys(groupedDrawings).map(category => {
+              const items = groupedDrawings[category]
+              if (items.length === 0) return null
 
-              <div className="flex justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
+              const catStyle = getCategoryStyle(category)
+              const CatIcon = catStyle.icon
+
+              return (
+                <div key={category} className="space-y-4">
+                  <div className="flex items-center gap-2 pb-1.5 border-b border-[var(--glass-border-subtle)]">
+                    <div className="p-1.5 rounded-lg border flex items-center justify-center shrink-0" style={{ color: catStyle.hex, borderColor: `color-mix(in srgb, ${catStyle.hex} 30%, transparent)`, backgroundColor: `color-mix(in srgb, ${catStyle.hex} 10%, transparent)` }}>
+                      <CatIcon size={14} />
+                    </div>
+                    <h2 className="text-sm font-bold tracking-wide text-foreground uppercase font-heading select-none">
+                      {category}
+                    </h2>
+                    <Badge color="var(--text-secondary)" className="text-[9px] font-bold px-2 py-0.5 rounded-full select-none">
+                      {items.length} {items.length === 1 ? 'drawing' : 'drawings'}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {items.map(doc => {
+                      const itemCatStyle = getCategoryStyle(doc.category)
+                      return (
+                        <Card 
+                          key={doc.id}
+                          moduleHue={itemCatStyle.hex || '#7C6CFF'}
+                          className="flex flex-col justify-between h-[165px] group relative"
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-purple-900/10 border border-purple-500/10 flex items-center justify-center shrink-0">
+                              <Palette size={18} className="text-purple-400" />
+                            </div>
+                            
+                            <div className="flex-1 min-w-0">
+                              {renameId === doc.id ? (
+                                <form onSubmit={handleRename} className="flex items-center gap-1.5 mt-0.5" onClick={(e) => e.stopPropagation()}>
+                                  <Input
+                                    type="text"
+                                    value={renameTitle}
+                                    onChange={(e) => setRenameTitle(e.target.value)}
+                                    className="bg-[var(--glass)] text-sm font-semibold border-[var(--accent)] focus:outline-none rounded-lg px-2 py-1 flex-1 w-full"
+                                    autoFocus
+                                  />
+                                  <Button 
+                                    type="submit" 
+                                    variant="primary"
+                                    className="!p-1.5 !rounded-lg text-white hover:bg-purple-500 cursor-pointer"
+                                  >
+                                    <Check size={12} />
+                                  </Button>
+                                  <Button 
+                                    type="button" 
+                                    variant="ghost"
+                                    onClick={() => setRenameId(null)}
+                                    className="!p-1.5 !rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+                                  >
+                                    <X size={12} />
+                                  </Button>
+                                </form>
+                              ) : (
+                                <h3 
+                                  onClick={() => openDrawingWorkspace(doc)}
+                                  className="text-foreground text-sm font-bold hover:text-[var(--accent)] cursor-pointer truncate mt-0.5 transition-colors"
+                                  title={doc.title}
+                                >
+                                  {doc.title}
+                                </h3>
+                              )}
+                              
+                              <p className="text-foreground-muted text-xs mt-1 flex items-center gap-1 select-none">
+                                <Calendar size={11} />
+                                <span>Updated {formatRelativeTime(doc.updated_at)}</span>
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-between items-center border-t border-[var(--glass-border-subtle)] pt-3 mt-3">
+                            <Badge color={itemCatStyle.hex || '#7C6CFF'} className="text-[10px] font-bold px-2 py-0.5 rounded-full select-none">
+                              {doc.category || 'General'}
+                            </Badge>
+                            
+                            <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <Button
+                                variant="ghost"
+                                className="!p-1.5 hover:bg-[var(--glass-hover)] text-foreground-muted hover:text-foreground rounded-lg transition-colors cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setRenameId(doc.id)
+                                  setRenameTitle(doc.title)
+                                }}
+                                title="Rename drawing title"
+                              >
+                                <Edit3 size={12} />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="!p-1.5 hover:bg-red-500/10 text-foreground-muted hover:text-red-400 rounded-lg transition-colors cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleDelete(doc.id, doc.title)
+                                }}
+                                title="Delete drawing board"
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                              <Button
+                                variant="primary"
+                                onClick={() => openDrawingWorkspace(doc)}
+                                className="flex items-center gap-1 text-white font-semibold text-xs py-1.5 px-3 rounded-lg shadow-sm ml-1 cursor-pointer"
+                              >
+                                <span>Open</span>
+                              </Button>
+                            </div>
+                          </div>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {/* CREATE NEW BOARD MODAL */}
+        {showCreateModal && (
+          <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/55 backdrop-blur-md">
+            <div className="w-full max-w-md glass-l2 p-6 scale-in select-none">
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-base font-bold text-white font-heading">Create New Drawing Board</h3>
+                <Button
+                  variant="ghost"
                   onClick={() => {
                     setShowCreateModal(false)
                     setNewTitle('')
                   }}
-                  className="px-4 py-2 border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-xs font-semibold rounded-xl text-zinc-300 transition-colors cursor-pointer"
+                  className="!p-1 rounded-lg text-foreground-muted hover:text-foreground hover:bg-[var(--glass-hover)] transition-colors cursor-pointer border-none"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-500 active:bg-purple-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-lg cursor-pointer"
-                >
-                  Create Board
-                </button>
+                  <X size={16} />
+                </Button>
               </div>
-            </form>
+              
+              <form onSubmit={createNewDrawing} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-foreground-secondary mb-2">Title</label>
+                  <Input
+                    type="text"
+                    required
+                    placeholder="e.g. System Flowchart, UI Sketch..."
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    className="w-full bg-[var(--glass)] border-[var(--glass-border)] focus:border-[var(--accent)] transition-colors"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <Button
+                    type="button"
+                    variant="glass"
+                    onClick={() => {
+                      setShowCreateModal(false)
+                      setNewTitle('')
+                    }}
+                    className="text-xs"
+                  >
+                    <span>Cancel</span>
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="text-xs"
+                  >
+                    <span>Create Board</span>
+                  </Button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </PageTransition>
   )
 }
