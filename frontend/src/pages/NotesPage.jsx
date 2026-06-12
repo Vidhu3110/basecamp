@@ -11,7 +11,7 @@ import {
   FolderPlus,
   Heading1, Heading2, Heading3, List, CheckSquare, Code, Quote, Bold, Italic, Check, Loader2,
   Image as ImageIcon, Columns2, Minus, BookMarked, Hash, Network, CornerDownLeft,
-  Wand2, Zap, ExternalLink
+  Wand2, Zap, ExternalLink, Table2, GitBranch, Upload
 } from 'lucide-react'
 import { Card, Button, Input, EmptyState, Badge } from '../components/shared'
 import PageTransition from '../components/shared/PageTransition'
@@ -139,6 +139,14 @@ export default function NotesPage() {
 
   // Image upload
   const [uploadingImage, setUploadingImage] = useState(false)
+
+  // Table modal
+  const [showTableModal, setShowTableModal] = useState(false)
+  const [tableRows, setTableRows] = useState(3)
+  const [tableCols, setTableCols] = useState(3)
+
+  // Mermaid file upload
+  const [uploadingMermaid, setUploadingMermaid] = useState(false)
 
   // AI states
   const [isGeneratingTitle, setIsGeneratingTitle] = useState(false)
@@ -553,6 +561,51 @@ export default function NotesPage() {
         toast.error('Failed to upload image')
       } finally {
         setUploadingImage(false)
+      }
+    }
+    input.click()
+  }
+
+  const insertTable = (rows, cols) => {
+    if (!editorRef.current) return
+    const editor = editorRef.current
+    const selection = editor.getSelection()
+    const header = '| ' + Array.from({ length: cols }, (_, i) => `Col ${i + 1}`).join(' | ') + ' |'
+    const separator = '| ' + Array.from({ length: cols }, () => ':---').join(' | ') + ' |'
+    const row = '| ' + Array.from({ length: cols }, () => '     ').join(' | ') + ' |'
+    const tableText = `\n${header}\n${separator}\n${Array.from({ length: rows }, () => row).join('\n')}\n`
+    editor.executeEdits('table-insert', [{ range: selection, text: tableText, forceMoveMarkers: true }])
+    editor.focus()
+    setShowTableModal(false)
+  }
+
+  const triggerMermaidUpload = () => {
+    if (!editorRef.current) return
+    const editor = editorRef.current
+    const selection = editor.getSelection()
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.mmd,.txt,.md'
+    input.onchange = async (e) => {
+      const file = e.target.files?.[0]
+      if (!file) return
+      setUploadingMermaid(true)
+      try {
+        const text = await file.text()
+        // strip ```mermaid ... ``` wrapper if already present
+        const cleaned = text.trim()
+          .replace(/^```mermaid\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/\s*```$/, '')
+          .trim()
+        const block = `\n\`\`\`mermaid\n${cleaned}\n\`\`\`\n`
+        editor.executeEdits('mermaid-upload', [{ range: selection, text: block, forceMoveMarkers: true }])
+        editor.focus()
+        toast.success('Mermaid diagram inserted!')
+      } catch {
+        toast.error('Failed to read file')
+      } finally {
+        setUploadingMermaid(false)
       }
     }
     input.click()
@@ -1036,6 +1089,16 @@ export default function NotesPage() {
 
                         <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0 mx-1" />
 
+                        {/* Insert Table */}
+                        <button
+                          type="button"
+                          onClick={() => setShowTableModal(true)}
+                          className="p-1.5 text-foreground-muted hover:text-teal-400 hover:bg-teal-400/10 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
+                          title="Insert Table"
+                        >
+                          <Table2 size={14} />
+                        </button>
+
                         {/* Image Upload */}
                         <button
                           type="button"
@@ -1045,6 +1108,17 @@ export default function NotesPage() {
                           title="Upload Image"
                         >
                           {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
+                        </button>
+
+                        {/* Mermaid Upload */}
+                        <button
+                          type="button"
+                          onClick={triggerMermaidUpload}
+                          disabled={uploadingMermaid}
+                          className="p-1.5 text-foreground-muted hover:text-violet-400 hover:bg-violet-400/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50 border-none bg-transparent"
+                          title="Upload Mermaid diagram (.mmd)"
+                        >
+                          {uploadingMermaid ? <Loader2 size={14} className="animate-spin text-violet-400" /> : <GitBranch size={14} />}
                         </button>
 
                         <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0 mx-1" />
@@ -1073,6 +1147,88 @@ export default function NotesPage() {
                           <span className="text-[9px] font-bold font-heading">Enhance</span>
                         </button>
                       </div>
+
+                      {/* Table Insert Modal */}
+                      {showTableModal && (
+                        <div
+                          className="fixed inset-0 z-[9999] flex items-center justify-center"
+                          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)' }}
+                          onClick={() => setShowTableModal(false)}
+                        >
+                          <div
+                            className="relative rounded-2xl border border-[var(--glass-border)] shadow-2xl p-6 w-72 flex flex-col gap-5"
+                            style={{ background: 'var(--surface)' }}
+                            onClick={e => e.stopPropagation()}
+                          >
+                            <button
+                              onClick={() => setShowTableModal(false)}
+                              className="absolute top-3 right-3 p-1 rounded-lg text-foreground-muted hover:text-foreground hover:bg-white/5 border-none bg-transparent cursor-pointer"
+                            >
+                              <X size={14} />
+                            </button>
+
+                            <div>
+                              <p className="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-0.5 font-heading flex items-center gap-1.5">
+                                <Table2 size={12} /> Insert Table
+                              </p>
+                              <p className="text-[10px] text-foreground-muted font-sans">Choose dimensions for your table.</p>
+                            </div>
+
+                            {/* Visual grid picker */}
+                            <div className="flex flex-col items-center gap-2">
+                              <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(6, 1.5rem)` }}>
+                                {Array.from({ length: 6 }, (_, r) =>
+                                  Array.from({ length: 6 }, (_, c) => (
+                                    <button
+                                      key={`${r}-${c}`}
+                                      onMouseEnter={() => { setTableRows(r + 1); setTableCols(c + 1) }}
+                                      onClick={() => insertTable(r + 1, c + 1)}
+                                      className="w-6 h-6 rounded border transition-all cursor-pointer"
+                                      style={{
+                                        background: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--glass)',
+                                        borderColor: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--border)',
+                                        opacity: r < tableRows && c < tableCols ? 0.85 : 0.35,
+                                      }}
+                                    />
+                                  ))
+                                )}
+                              </div>
+                              <span className="text-[10px] font-bold text-foreground-muted font-mono">
+                                {tableRows} × {tableCols}
+                              </span>
+                            </div>
+
+                            {/* Manual inputs */}
+                            <div className="flex items-center gap-3">
+                              <div className="flex flex-col gap-1 flex-1">
+                                <label className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted font-heading">Rows</label>
+                                <input
+                                  type="number" min={1} max={20} value={tableRows}
+                                  onChange={e => setTableRows(Math.max(1, Math.min(20, Number(e.target.value))))}
+                                  className="w-full text-center text-sm font-bold rounded-xl border border-[var(--border)] bg-[var(--glass)] px-2 py-2 outline-none focus:border-teal-400/60 transition-colors text-foreground font-sans"
+                                />
+                              </div>
+                              <span className="text-foreground-muted mt-4 font-bold">×</span>
+                              <div className="flex flex-col gap-1 flex-1">
+                                <label className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted font-heading">Cols</label>
+                                <input
+                                  type="number" min={1} max={10} value={tableCols}
+                                  onChange={e => setTableCols(Math.max(1, Math.min(10, Number(e.target.value))))}
+                                  className="w-full text-center text-sm font-bold rounded-xl border border-[var(--border)] bg-[var(--glass)] px-2 py-2 outline-none focus:border-teal-400/60 transition-colors text-foreground font-sans"
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              onClick={() => insertTable(tableRows, tableCols)}
+                              className="w-full py-2.5 rounded-xl font-bold text-xs text-background flex items-center justify-center gap-2 transition-all cursor-pointer border-none"
+                              style={{ background: 'var(--accent)' }}
+                            >
+                              <Table2 size={13} /> Insert {tableRows} × {tableCols} Table
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Monaco Editor Container */}
                       <div className="flex-grow border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0 shadow-inner">
