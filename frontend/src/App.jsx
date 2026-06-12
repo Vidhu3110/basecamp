@@ -112,7 +112,7 @@ const TopbarClock = memo(() => {
 })
 
 export default function App() {
-  const { user, loading } = useAuth()
+  const { user, logout, loading } = useAuth()
   const toast = useToast()
   const [active, setActive] = useState(() => {
     const saved = localStorage.getItem('dashboard_active_page')

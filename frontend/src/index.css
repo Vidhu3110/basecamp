@@ -1956,7 +1956,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(var(--bg-rgb, 10, 15, 30), 0.75);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
   backdrop-filter: blur(36px) saturate(180%);
   -webkit-backdrop-filter: blur(36px) saturate(180%);
   display: flex;
