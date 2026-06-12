@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
+import { setJarvisContext } from '../stores/jarvisContextStore'
 import { useToast } from '../components/Toast'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -48,6 +49,24 @@ export default function LeetCodePage() {
     setNotesDraft('')
     setActiveTab('notes')
   }, [selected?.id])
+
+  // Sync selected problem + user solution to Jarvis context
+  useEffect(() => {
+    if (selected) {
+      const code = coachSubmissions[selected.id]?.code || ''
+      setJarvisContext({
+        activeModule: 'leetcode',
+        activeLeetCodeProblem: {
+          title: selected.title,
+          difficulty: selected.difficulty,
+          language: 'python',
+          userSolution: code,
+        },
+      })
+    } else {
+      setJarvisContext({ activeLeetCodeProblem: null })
+    }
+  }, [selected?.id, coachSubmissions])
 
   const getCoachData = (id) => coachSubmissions[id] || { code: '', review: '' }
   const setCoachData = (id, data) => setCoachSubmissions(prev => ({

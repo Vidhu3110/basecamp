@@ -4517,6 +4517,304 @@ async def interview_evaluate(body: InterviewEvalBody, uid: int = Depends(verify_
     conn.close()
     return {"evaluation": evaluation, "score": score, "added_to_revision": added_to_revision}
 
+# ─── JARVIS ──────────────────────────────────────────────────────────────────
+
+# Intent → model mapping (returned to frontend for badges)
+_JARVIS_MODEL_MAP = {
+    "CODE_REVIEW":       "deepseek/deepseek-r1",
+    "DSA_QUESTION":      "deepseek/deepseek-r1",
+    "MORNING_BRIEFING":  "qwen/qwen3-235b-a22b",
+    "ANALYSIS":          "qwen/qwen3-235b-a22b",
+    "SUMMARIZE_GMAIL":   "qwen/qwen3-235b-a22b",
+    "CHECK_SCHEDULE":    "google/gemini-2.0-flash-exp",
+    "CREATE_KANBAN":     "google/gemini-2.0-flash-exp",
+    "MOVE_KANBAN":       "google/gemini-2.0-flash-exp",
+    "CREATE_HABIT_LOG":  "google/gemini-2.0-flash-exp",
+    "CREATE_LEETCODE":   "google/gemini-2.0-flash-exp",
+    "ADD_COOK_ITEM":     "google/gemini-2.0-flash-exp",
+    "READ_GMAIL":        "google/gemini-2.0-flash-exp",
+    "SMART_HOME_LIGHTS": "google/gemini-2.0-flash-exp",
+    "SMART_HOME_MUSIC":  "google/gemini-2.0-flash-exp",
+    "GENERAL_CHAT":      "meta-llama/llama-3.3-70b-instruct",
+}
+
+@app.get("/api/jarvis/models")
+async def jarvis_models(uid: int = Depends(verify_token)):
+    return _JARVIS_MODEL_MAP
+
+
+class JarvisReviewBody(BaseModel):
+    code: str
+    language: str = "python"
+    cursorLine: int = 0
+    selectedText: str = ""
+    problemTitle: str = ""
+    recentErrors: List[str] = []
+    userQuery: str = ""
+
+@app.post("/api/jarvis/review-code")
+async def jarvis_review_code(body: JarvisReviewBody, uid: int = Depends(verify_token)):
+    t0 = time.time()
+    focus = f"\n\nFocus on the selected block (lines around {body.cursorLine}):\n```\n{body.selectedText}\n```" if body.selectedText else ""
+    errors_block = "\n\nRecent errors reported:\n" + "\n".join(body.recentErrors) if body.recentErrors else ""
+    problem_block = f"\n\nThis is for LeetCode problem: {body.problemTitle}" if body.problemTitle else ""
+
+    system = (
+        "You are a senior C++/Python engineer doing a live code review. "
+        "The user is currently coding and needs EXACT, SURGICAL feedback.\n\n"
+        "Rules:\n"
+        "- ALWAYS cite the exact line number(s) where the bug is.\n"
+        "- Start with the most critical issue first.\n"
+        "- If there's a logic error, explain WHY it's wrong, not just WHAT.\n"
+        "- If they have a compile error in recentErrors, address that first.\n"
+        "- If selectedText is non-empty, focus your review on that selection.\n"
+        "- For C++: watch for missing return on recursive calls, wrong DP table size (n vs n+1), "
+        "pass-by-value instead of reference, uninitialized variables, off-by-one in loops.\n"
+        "- For Python: watch for mutable default args, wrong indent scope, missing base cases.\n"
+        "- Keep the reply concise — 3-5 lines max unless the bug needs more explanation.\n"
+        "- If the code looks correct, say so directly and suggest one optimization if any.\n"
+        "- Speak in second person: \"Line 14: you're returning the wrong variable — change `res` to `ans`.\"\n\n"
+        "Respond with ONLY a JSON object: "
+        "{\"reply\": \"...\", \"flagged_lines\": [14, 22], \"severity\": \"error|warning|suggestion\"}"
+    )
+
+    user_msg = (
+        f"Language: {body.language}{problem_block}\n\n"
+        f"User query: {body.userQuery or 'Review my code'}{errors_block}{focus}\n\n"
+        f"Full code:\n```{body.language}\n{body.code}\n```"
+    )
+
+    msg = await _ai_complete(
+        [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+        provider="openrouter",
+        model=_JARVIS_MODEL_MAP["CODE_REVIEW"],
+        max_tokens=600, temperature=0.1,
+    )
+    latency = int((time.time() - t0) * 1000)
+    raw = (msg.get("content") or "{}").strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
+    # Strip DeepSeek <think>...</think> blocks
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+    try:
+        result = json.loads(raw)
+    except Exception:
+        m = re.search(r"\{.*\}", raw, re.DOTALL)
+        result = json.loads(m.group(0)) if m else {"reply": raw, "flagged_lines": [], "severity": "suggestion"}
+    result["latency_ms"] = latency
+    result["model"] = _JARVIS_MODEL_MAP["CODE_REVIEW"]
+    return result
+
+
+class JarvisProcessBody(BaseModel):
+    transcript: str
+    context: dict = {}
+
+_INTENT_CLASSIFY_PROMPT = """You are an intent classifier for a personal AI assistant called Jarvis.
+Classify the user's message into exactly one intent from this list:
+CREATE_KANBAN, MOVE_KANBAN, CREATE_HABIT_LOG, CHECK_SCHEDULE, READ_GMAIL,
+SUMMARIZE_GMAIL, CREATE_LEETCODE, ADD_COOK_ITEM, SMART_HOME_LIGHTS,
+SMART_HOME_MUSIC, MORNING_BRIEFING, CODE_REVIEW, DSA_QUESTION, GENERAL_CHAT
+
+Respond with ONLY a JSON object: {"intent": "INTENT_NAME", "entities": {}}
+Extract relevant entities (e.g. task title, habit name, brightness level)."""
+
+@app.post("/api/jarvis/process")
+async def jarvis_process(body: JarvisProcessBody, uid: int = Depends(verify_token)):
+    t0 = time.time()
+
+    # Step 1: classify intent — use auto provider (Groq/Cerebras, fast + free)
+    clf = await _ai_complete(
+        [{"role": "system", "content": _INTENT_CLASSIFY_PROMPT},
+         {"role": "user", "content": body.transcript}],
+        provider=None, model=None,
+        max_tokens=200, temperature=0.0,
+    )
+    raw = (clf.get("content") or "{}").strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
+    raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+    try:
+        clf_data = json.loads(raw)
+    except Exception:
+        clf_data = {"intent": "GENERAL_CHAT", "entities": {}}
+
+    intent = clf_data.get("intent", "GENERAL_CHAT")
+    entities = clf_data.get("entities", {})
+    model_used = _JARVIS_MODEL_MAP.get(intent, _JARVIS_MODEL_MAP["GENERAL_CHAT"])
+
+    # Step 2: route to action
+    reply = ""
+    action_result = None
+
+    conn = get_db()
+    try:
+        if intent == "MORNING_BRIEFING":
+            # Aggregate data for briefing
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            today_dow = datetime.now().weekday()  # 0=Mon
+            timetable = conn.execute(
+                "SELECT title, start_time, end_time FROM timetable_events "
+                "WHERE user_id=? AND (specific_date=? OR (is_recurring=1 AND day_of_week=?)) "
+                "ORDER BY start_time",
+                (uid, today_str, today_dow)).fetchall()
+            kanban_wip = conn.execute(
+                "SELECT title FROM todos WHERE user_id=? AND (status='in_progress' OR due_date=?)",
+                (uid, today_str)).fetchall()
+            habits = conn.execute(
+                "SELECT h.name, COUNT(l.id) as logs FROM habits h "
+                "LEFT JOIN habit_logs l ON l.habit_id=h.id AND l.date >= date('now','-7 days') "
+                "WHERE h.user_id=? GROUP BY h.id", (uid,)).fetchall()
+            lc_unsolved = conn.execute(
+                "SELECT title, difficulty FROM leetcode WHERE user_id=? AND status!='done' LIMIT 5",
+                (uid,)).fetchall()
+            gmail_rows = conn.execute(
+                "SELECT subject FROM email_cache WHERE user_id=? ORDER BY cached_at DESC LIMIT 5",
+                (uid,)).fetchall()
+
+            briefing_ctx = {
+                "timetable": [dict(r) for r in timetable],
+                "kanban_wip": [dict(r) for r in kanban_wip],
+                "habits": [dict(r) for r in habits],
+                "lc_unsolved": [dict(r) for r in lc_unsolved],
+                "gmail_subjects": [r["subject"] for r in gmail_rows],
+                "date": datetime.now().strftime("%A, %B %d"),
+            }
+            briefing_prompt = (
+                "You are Jarvis, a helpful AI assistant. Generate a friendly, concise morning briefing "
+                "based on this data. Be warm, specific, and end with 'What do you want to tackle first?'. "
+                "Max 4 sentences.\n\nData: " + json.dumps(briefing_ctx)
+            )
+            msg = await _ai_complete(
+                [{"role": "user", "content": briefing_prompt}],
+                provider=None, model=None, max_tokens=300, temperature=0.7,
+            )
+            reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.DOTALL).strip()
+
+        elif intent == "CHECK_SCHEDULE":
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            today_dow = datetime.now().weekday()
+            rows = conn.execute(
+                "SELECT title, start_time, end_time FROM timetable_events "
+                "WHERE user_id=? AND (specific_date=? OR (is_recurring=1 AND day_of_week=?)) "
+                "ORDER BY start_time",
+                (uid, today_str, today_dow)).fetchall()
+            if rows:
+                slots = ", ".join(f"{r['title']} at {r['start_time']}" for r in rows)
+                reply = f"Today you have: {slots}."
+            else:
+                reply = "Your schedule is clear today — no timetable entries found."
+
+        elif intent == "CREATE_KANBAN":
+            title = entities.get("title") or body.transcript
+            conn.execute(
+                "INSERT INTO todos (user_id, title, status, priority) VALUES (?,?,?,?)",
+                (uid, title, "todo", "medium"))
+            conn.commit()
+            reply = f"Created Kanban card: \"{title}\"."
+            action_result = {"action": "CREATE_KANBAN", "title": title}
+
+        elif intent == "CREATE_HABIT_LOG":
+            name = entities.get("habit") or entities.get("name") or ""
+            row = conn.execute(
+                "SELECT id FROM habits WHERE user_id=? AND LOWER(name) LIKE ?",
+                (uid, f"%{name.lower()}%")).fetchone()
+            if row:
+                today_str = datetime.now().strftime("%Y-%m-%d")
+                conn.execute(
+                    "INSERT OR IGNORE INTO habit_logs (habit_id, user_id, date) VALUES (?,?,?)",
+                    (row["id"], uid, today_str))
+                conn.commit()
+                reply = f"Logged habit \"{name}\" for today."
+                action_result = {"action": "CREATE_HABIT_LOG"}
+            else:
+                reply = f"I couldn't find a habit matching \"{name}\". Check your Habits page."
+
+        elif intent in ("READ_GMAIL", "SUMMARIZE_GMAIL"):
+            rows = conn.execute(
+                "SELECT subject, sender FROM email_cache WHERE user_id=? ORDER BY cached_at DESC LIMIT 5",
+                (uid,)).fetchall()
+            if rows:
+                subjects = "\n".join(f"- {r['subject']} (from {r['sender']})" for r in rows)
+                if intent == "SUMMARIZE_GMAIL":
+                    msg = await _ai_complete(
+                        [{"role": "user", "content": f"Summarize these emails in 2 sentences:\n{subjects}"}],
+                        provider=None, model=None, max_tokens=200, temperature=0.5,
+                    )
+                    reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.DOTALL).strip()
+                else:
+                    reply = f"Your 5 latest emails:\n{subjects}"
+            else:
+                reply = "No emails found. Make sure Gmail is connected."
+
+        elif intent == "CODE_REVIEW":
+            ctx = body.context
+            af = ctx.get("activeFile") or {}
+            lc = ctx.get("activeLeetCodeProblem") or {}
+            review_body = JarvisReviewBody(
+                code=af.get("content") or lc.get("userSolution") or "",
+                language=af.get("language") or lc.get("language") or "python",
+                cursorLine=af.get("cursorLine") or 0,
+                selectedText=af.get("selectedText") or "",
+                problemTitle=lc.get("title") or "",
+                recentErrors=ctx.get("recentErrors") or [],
+                userQuery=body.transcript,
+            )
+            conn.close()
+            return await jarvis_review_code(review_body, uid)
+
+        elif intent == "DSA_QUESTION":
+            lc = body.context.get("activeLeetCodeProblem") or {}
+            system_dsa = (
+                "You are a DSA expert mentor. Answer the user's question about their coding problem. "
+                "Be precise, give examples, and suggest the optimal approach. "
+                "If you can see their code, reference it directly."
+            )
+            ctx_block = f"\nProblem: {lc.get('title', '')} ({lc.get('difficulty', '')})" if lc.get("title") else ""
+            code_block = f"\nUser's code:\n```\n{lc.get('userSolution', '')[:2000]}\n```" if lc.get("userSolution") else ""
+            msg = await _ai_complete(
+                [{"role": "system", "content": system_dsa},
+                 {"role": "user", "content": body.transcript + ctx_block + code_block}],
+                provider=None, model=None, max_tokens=600, temperature=0.3,
+            )
+            reply = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.DOTALL).strip()
+
+        else:  # GENERAL_CHAT + unhandled intents
+            ctx_summary = f"\n\nUser context: active module={body.context.get('activeModule', 'unknown')}."
+            msg = await _ai_complete(
+                [{"role": "system", "content": "You are Jarvis, a helpful AI co-pilot for a personal productivity dashboard. Be concise, warm, and helpful."},
+                 {"role": "user", "content": body.transcript + ctx_summary}],
+                provider=None, model=None, max_tokens=400, temperature=0.7,
+            )
+            reply = (msg.get("content") or "").strip()
+
+    finally:
+        conn.close()
+
+    latency = int((time.time() - t0) * 1000)
+    return {"reply": reply, "intent": intent, "model": model_used, "latency_ms": latency, "action_result": action_result}
+
+
+class JarvisShortcutBody(BaseModel):
+    shortcut_name: str
+    params: dict = {}
+
+_SHORTCUT_MAP = {
+    "Jarvis Lights On":   "jarvis-lights-on",
+    "Jarvis Lights Off":  "jarvis-lights-off",
+    "Jarvis Lights Dim":  "jarvis-lights-dim",
+    "Jarvis Play Lofi":   "jarvis-play-lofi",
+    "Jarvis Play Jazz":   "jarvis-play-jazz",
+    "Jarvis Stop Music":  "jarvis-stop-music",
+}
+
+@app.post("/api/jarvis/shortcut")
+async def jarvis_shortcut(body: JarvisShortcutBody, uid: int = Depends(verify_token)):
+    slug = _SHORTCUT_MAP.get(body.shortcut_name, body.shortcut_name.lower().replace(" ", "-"))
+    # Encode params as query string
+    params_qs = "&".join(f"{k}={v}" for k, v in body.params.items())
+    trigger_url = f"shortcuts://run-shortcut?name={slug}" + (f"&input={params_qs}" if params_qs else "")
+    return {"trigger_url": trigger_url, "shortcut_name": body.shortcut_name}
+
+
 @app.get("/api/interview/sessions")
 def interview_sessions(uid: int = Depends(verify_token)):
     conn = get_db()

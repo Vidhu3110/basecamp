@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { setJarvisContext, pushJarvisError } from '../stores/jarvisContextStore'
 import Editor, { useMonaco } from '@monaco-editor/react'
 import { useTheme } from '../hooks/useTheme'
 import { api } from '../utils/api'
@@ -751,12 +752,31 @@ export default function CodeEditorPage() {
     setDirtyFiles(prev => { const n = new Set(prev); n.delete(id); return n })
   }
 
+  // Debounced Jarvis context sync
+  const jarvisSyncTimer = useRef(null)
   function handleEditorChange(value) {
     setFileContents(prev => ({ ...prev, [activeId]: value }))
     setDirtyFiles(prev => new Set([...prev, activeId]))
     setSaved(false)
     clearTimeout(saveTimerRef.current[activeId])
     saveTimerRef.current[activeId] = setTimeout(() => saveFile(activeId, value), 2000)
+    // Sync to Jarvis context (debounced 800ms)
+    clearTimeout(jarvisSyncTimer.current)
+    jarvisSyncTimer.current = setTimeout(() => {
+      if (activeFile) {
+        setJarvisContext({
+          activeModule: 'editor',
+          activeFile: {
+            name: activeFile.name,
+            language: activeFile.language,
+            content: value,
+            cursorLine: editorRef.current?.getPosition()?.lineNumber ?? 1,
+            cursorCol: editorRef.current?.getPosition()?.column ?? 1,
+            selectedText: editorRef.current?.getModel()?.getValueInRange(editorRef.current.getSelection()) ?? '',
+          }
+        })
+      }
+    }, 800)
   }
 
   const saveFile = useCallback(async (id, val) => {
@@ -811,7 +831,12 @@ export default function CodeEditorPage() {
       const data = await r.json()
       const lines = []
       if (data.stdout) data.stdout.split('\n').forEach(t => lines.push({ type: 'stdout', text: t }))
-      if (data.stderr) data.stderr.split('\n').filter(Boolean).forEach(t => lines.push({ type: 'stderr', text: t }))
+      if (data.stderr) {
+        data.stderr.split('\n').filter(Boolean).forEach(t => lines.push({ type: 'stderr', text: t }))
+        // Push compile/runtime errors to Jarvis context
+        const errLines = data.stderr.split('\n').filter(Boolean).slice(0, 2).join(' | ')
+        if (errLines) pushJarvisError(errLines)
+      }
       if (!lines.length) lines.push({ type: 'success', text: '(no output)' })
       setOutput({ lines, returncode: data.returncode ?? 0 })
     } catch (err) {
@@ -1365,6 +1390,29 @@ export default function CodeEditorPage() {
                     editor.onDidChangeCursorPosition(e => {
                       setCursorPos({ line: e.position.lineNumber, col: e.position.column })
                     })
+                    // Register Jarvis inline highlight handler
+                    window.__jarvisHighlightLines = (lines, comment) => {
+                      const monaco = editor._themeService?._theme ? window.monaco : null
+                      const model = editor.getModel()
+                      if (!model) return
+                      const decorations = lines.map(ln => ({
+                        range: { startLineNumber: ln, endLineNumber: ln, startColumn: 1, endColumn: 999 },
+                        options: {
+                          isWholeLine: true,
+                          className: 'jarvis-flagged-line',
+                          glyphMarginClassName: 'jarvis-glyph',
+                          hoverMessage: comment ? [{ value: `**Jarvis:** ${comment}` }] : undefined,
+                        }
+                      }))
+                      // Clear old decorations and apply new
+                      if (!editor.__jarvisDecorations) editor.__jarvisDecorations = []
+                      editor.__jarvisDecorations = editor.deltaDecorations(editor.__jarvisDecorations, decorations)
+                      // Auto-clear when user edits a flagged line
+                      const disposeListener = editor.onDidChangeModelContent(() => {
+                        editor.__jarvisDecorations = editor.deltaDecorations(editor.__jarvisDecorations, [])
+                        disposeListener.dispose()
+                      })
+                    }
                   }}
                   options={{
                     fontSize,

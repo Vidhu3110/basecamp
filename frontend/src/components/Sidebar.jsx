@@ -6,7 +6,7 @@ import {
   Bookmark, Mail, LogOut, Sun, Moon, Monitor, Tent, X, Menu, Sparkles, NotebookText, SquareTerminal,
   Timer, Flame, Trophy, ClipboardList, BookMarked, NotebookPen, CalendarClock, FolderOpen,
   ChevronDown, ChevronRight, UserCircle, PanelLeftClose, PanelLeftOpen, Cat, PenLine, Palette,
-  Wallet, Tv2, MoonStar, CookingPot, Mic
+  Wallet, Tv2, MoonStar, CookingPot, Mic, Zap
 } from 'lucide-react'
 
 const GROUPS = [
@@ -18,6 +18,7 @@ const GROUPS = [
       { id: 'notes',     label: 'Notes',          icon: FileText },
       { id: 'editor',    label: 'Code Editor',    icon: SquareTerminal },
       { id: 'ai',        label: 'AI Assistant',   icon: Sparkles,    badge: 'AI' },
+      { id: 'jarvis',    label: 'Jarvis',         icon: Zap,         badge: 'NEW' },
       { id: 'profile',   label: 'My Profile',     icon: UserCircle },
     ],
   },

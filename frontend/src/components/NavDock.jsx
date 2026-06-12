@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import {
   LayoutDashboard, CheckSquare, FileText, Sparkles, Palette,
   LayoutGrid, X, Search, LogOut, Code2, BookOpen, ClipboardList,
-  BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock,
+  BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock, Zap,
   Cat, Wallet, Tv2, MoonStar, CookingPot, Mail, Bookmark, NotebookText,
   FolderOpen, UserCircle, CalendarPlus
 } from 'lucide-react'
@@ -16,6 +16,7 @@ const GROUPS = [
       { id: 'notes',     label: 'Notes',         icon: FileText },
       { id: 'editor',    label: 'Code Editor',   icon: Code2 },
       { id: 'ai',        label: 'AI Assistant',  icon: Sparkles,    badge: 'AI' },
+      { id: 'jarvis',    label: 'Jarvis',        icon: Zap,         badge: 'NEW' },
       { id: 'profile',   label: 'My Profile',    icon: UserCircle },
     ],
   },
@@ -105,6 +106,7 @@ export default function NavDock({ active, setActive, user, logout }) {
     { id: 'todos', label: 'Kanban', icon: CheckSquare },
     { id: 'notes', label: 'Notes', icon: FileText },
     { id: 'ai', label: 'AI Assistant', icon: Sparkles },
+    { id: 'jarvis', label: 'Jarvis', icon: Zap },
     { id: 'launchpad', label: 'Launchpad', icon: LayoutGrid, isSpecial: true, onClick: () => setLaunchpadOpen(true) },
     { id: 'themes', label: 'Themes', icon: Palette },
     { id: 'profile', label: 'Profile', icon: UserCircle, isAvatar: true },
