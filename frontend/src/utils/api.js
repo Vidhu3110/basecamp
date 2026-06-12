@@ -430,6 +430,7 @@ export const api = {
   updateNote:  (id, data) => mutate(`/notes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, '/notes'),
   deleteNote:  (id)       => mutate(`/notes/${id}`, { method: 'DELETE' }, '/notes'),
   getFolders:  ()         => cachedGet('/notes/folders'),
+  autoOrganizeNotes:()    => mutate('/notes/auto-organize', { method: 'POST' }, '/notes'),
 
   // LeetCode
   getLeetcode:    ()         => cachedGet('/leetcode'),

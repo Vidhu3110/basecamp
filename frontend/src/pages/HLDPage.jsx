@@ -424,6 +424,42 @@ export default function HLDPage({ setActive }) {
     ]
   })
 
+  const [organizing, setOrganizing] = useState(false)
+  const handleOrganize = async () => {
+    setOrganizing(true)
+    try {
+      await api.autoOrganizeNotes()
+      const all = await api.getNotes()
+      const hld = all.filter(n =>
+        n.folder === 'HLD' || n.folder === 'LLD' || n.folder === 'System Design' ||
+        (n.tags && n.tags.some(t => ['hld','lld','system design','design'].includes(t.toLowerCase())))
+      )
+      setNotes(hld)
+      if (selected) {
+        const u = hld.find(x => x.id === selected.id)
+        if (u) setSelected(u)
+      }
+      toast.success('AI organized notes tags ✨')
+    } catch {
+      toast.error('Failed to organize tags')
+    } finally {
+      setOrganizing(false)
+    }
+  }
+
+  const getContentSnippet = (content) => {
+    if (!content) return "No content yet. Click to start drafting..."
+    const clean = content
+      .replace(/^#+\s+/gm, '') 
+      .replace(/```[\s\S]*?```/gm, '') 
+      .replace(/!\[.*?\]\(.*?\)/g, '') 
+      .replace(/\|.*?\|/g, '') 
+      .replace(/^\s*[-*+]\s+/gm, '') 
+      .replace(/\s+/g, ' ') 
+      .trim()
+    return clean.length > 120 ? clean.substring(0, 120) + '...' : clean || "No text content yet. Click to edit."
+  }
+
   useEffect(() => {
     api.getNotes().then(all => {
       const hld = all.filter(n =>
@@ -955,240 +991,488 @@ export default function HLDPage({ setActive }) {
 
   return (
     <PageTransition pageKey="hld">
-      <div className="flex flex-col lg:flex-row gap-4 h-[calc(100vh-120px)] min-h-0">
-        
-        {/* LEFT PANEL */}
-        <div className={`flex flex-col gap-3.5 w-full lg:w-[320px] lg:shrink-0 ${
-          editing ? 'hidden' : (mobileView === 'detail' ? 'hidden lg:flex' : 'flex')
-        }`}>
-          
-          {/* Search and Compose */}
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
-              <Input 
-                className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted" 
-                placeholder="Search HLD/LLD topics…" 
-                value={search} 
-                onChange={e => setSearch(e.target.value)} 
-              />
-            </div>
-            <Button variant="primary" className="p-2 shrink-0 aspect-square text-background" onClick={() => setShowNew(true)} title="Add note">
-              <Plus size={16} />
-            </Button>
-          </div>
-
-          {/* Sidebar utility controls */}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="glass" className="text-xs py-2 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowTemplates(true)}>
-              <Sparkles size={12} className="text-amber-400" /> Templates
-            </Button>
-            <Button variant="glass" className="text-xs py-2 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowCalc(true)}>
-              <Calculator size={12} className="text-[var(--accent)]" /> Calculator
-            </Button>
-          </div>
-
-          {/* Folder tab navigation */}
-          <div className="flex bg-[var(--bg-2)] p-1 rounded-xl border border-[var(--border)] shadow-inner select-none">
-            {['All', 'HLD', 'LLD', 'System Design'].map(f => {
-              const isActive = activeFolder === f
-              return (
-                <button 
-                  key={f} 
-                  onClick={() => setActiveFolder(f)}
-                  className={`flex-1 border-none text-[10px] uppercase font-bold py-2 rounded-lg cursor-pointer transition-all
-                    ${isActive ? 'bg-[var(--accent)] text-background shadow-sm' : 'bg-transparent text-foreground-muted hover:text-foreground'}`}
-                >
-                  {f === 'System Design' ? 'SD' : f}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Quick topic buttons (only when notes are empty) */}
-          {notes.length === 0 && (
-            <Card
-              hoverable={false}
-              moduleHue="var(--accent)"
-              className="p-4 rounded-xl border border-[var(--glass-border)] bg-[var(--card)] flex flex-col gap-3"
-            >
-              <p className="text-[9px] font-bold tracking-wider text-foreground-muted uppercase font-heading">Quick Start Topics</p>
-              <div className="grid grid-cols-2 gap-2">
-                {HLD_TOPICS.map(t => {
-                  const Icon = t.icon
-                  return (
-                    <button key={t.name} onClick={() => quickAdd(t)}
-                            className="flex items-center gap-2 p-2 rounded-xl text-[11px] font-bold text-left transition-all bg-[var(--glass)] border border-[var(--glass-border-subtle)] hover:border-[var(--accent)]/50 hover:bg-[var(--glass-hover)] cursor-pointer text-foreground font-sans">
-                      <Icon size={12} style={{color: t.color, flexShrink: 0}} />
-                      <span className="truncate">{t.name}</span>
-                    </button>
-                  )
-                })}
+      <div className="flex flex-col gap-4 h-[calc(100vh-120px)] min-h-0">
+        {!selected ? (
+          /* GRID LIST VIEW */
+          <>
+            {/* Header Dashboard section */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[var(--border)]/40 pb-5 shrink-0">
+              <div>
+                <h1 className="font-heading text-2xl font-bold text-[var(--text)] flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-indigo-500/10 text-indigo-400 shrink-0">
+                    <Network size={20} />
+                  </div>
+                  System Design & Architecture Notes
+                </h1>
+                <p className="text-[var(--text-secondary)] text-sm mt-1 font-sans">Study distributed systems, capacity metrics, LLD patterns, and architecture flows.</p>
               </div>
-            </Card>
-          )}
 
-          {/* Notes list */}
-          <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5 scrollbar-hide">
-            {filtered.map(n => {
-              const status = getNoteStatus(n)
-              const activeStatusObj = STATUS_MAP[status] || STATUS_MAP.todo
-              const isSelected = selected?.id === n.id
-              return (
-                <Card 
-                  key={n.id} 
-                  onClick={() => { setSelected(n); setEditing(false); setMobileView('detail') }}
-                  moduleHue={activeStatusObj.color}
-                  className={`p-4 rounded-xl cursor-pointer flex flex-col gap-2.5 border group transition-all duration-200 relative ${
-                    isSelected 
-                      ? 'bg-[var(--accent-glow)] border-[var(--accent)]' 
-                      : 'bg-[var(--card)] border-[var(--glass-border-subtle)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`w-2 h-2 rounded-full flex-shrink-0 bg-current ${activeStatusObj.glow}`} style={{ color: activeStatusObj.color }} />
-                      <p className="text-xs font-bold truncate text-foreground leading-none font-heading">{n.title}</p>
+              {/* Utility / Control Row */}
+              <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                <div className="relative flex-1 md:w-64 md:flex-initial">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+                  <Input 
+                    className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted w-full" 
+                    placeholder="Search notes or tags…" 
+                    value={search} 
+                    onChange={e => setSearch(e.target.value)} 
+                  />
+                </div>
+
+                <div className="flex gap-2 shrink-0">
+                  <Button variant="glass" className="text-xs py-2 px-3.5 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowTemplates(true)}>
+                    <Sparkles size={12} className="text-amber-400" /> Templates
+                  </Button>
+                  <Button variant="glass" className="text-xs py-2 px-3.5 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowCalc(true)}>
+                    <Calculator size={12} className="text-[var(--accent)]" /> Calculator
+                  </Button>
+                  <Button 
+                    variant="secondary" 
+                    className="w-9 h-9 p-0 flex items-center justify-center shrink-0 border-[var(--border)] hover:bg-[var(--glass-hover)]"
+                    onClick={handleOrganize}
+                    disabled={organizing || notes.length === 0}
+                    title="Auto-tag notes with AI"
+                  >
+                    {organizing ? <Loader2 size={13} className="animate-spin text-[var(--accent)]" /> : <Sparkles size={13} className="text-indigo-400" />}
+                  </Button>
+                  <Button variant="primary" className="py-2 px-3.5 flex items-center gap-1.5 text-background font-bold text-xs" onClick={() => setShowNew(true)}>
+                    <Plus size={14} /> Add Note
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Folder tabs filter selection */}
+            <div className="flex bg-[var(--bg-2)] p-1 rounded-xl border border-[var(--border)] shadow-inner select-none max-w-md shrink-0">
+              {['All', 'HLD', 'LLD', 'System Design'].map(f => {
+                const isActive = activeFolder === f
+                return (
+                  <button 
+                    key={f} 
+                    onClick={() => setActiveFolder(f)}
+                    className={`flex-1 border-none text-[10px] uppercase font-bold py-2 rounded-lg cursor-pointer transition-all
+                      ${isActive ? 'bg-[var(--accent)] text-background shadow-sm' : 'bg-transparent text-foreground-muted hover:text-foreground'}`}
+                  >
+                    {f === 'System Design' ? 'SD' : f}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* New note form modal overlay / inline form */}
+            {showNew && (
+              <div className="fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md" onClick={() => setShowNew(false)}>
+                <div className="glass-l2 w-full max-w-md p-6 relative flex flex-col gap-4 animate-fade-in" onClick={e => e.stopPropagation()}>
+                  <Button variant="icon" onClick={() => setShowNew(false)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
+                    <X size={16} />
+                  </Button>
+                  <div className="flex justify-between items-center border-b border-white/5 pb-2">
+                    <p className="font-bold text-sm uppercase tracking-wider text-foreground font-heading">Create HLD/LLD Note</p>
+                  </div>
+                  <div className="flex flex-col gap-3">
+                    <div>
+                      <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Title</label>
+                      <Input className="text-xs py-2 bg-[var(--glass)]" placeholder="e.g. Design Rate Limiter" autoFocus
+                             value={newForm.title} onChange={e => setNewForm(f => ({...f, title: e.target.value}))} />
                     </div>
-                    <Button 
-                      variant="ghost"
-                      onClick={e => { e.stopPropagation(); deleteNote(n.id) }}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-foreground-muted hover:text-rose-400 bg-transparent"
-                      title="Delete Note"
-                    >
-                      <Trash2 size={11} />
+                    
+                    <div>
+                      <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Folder</label>
+                      <select className="input text-xs py-2 bg-[var(--glass)] text-foreground border-[var(--border)] w-full outline-none font-bold" value={newForm.folder}
+                              onChange={e => setNewForm(f => ({...f, folder: e.target.value}))}>
+                        <option>HLD</option>
+                        <option>LLD</option>
+                        <option>System Design</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Tags</label>
+                      <Input className="text-xs py-2 bg-[var(--glass)]" placeholder="e.g. rate-limiting (Press Enter)" value={tagInput}
+                             onChange={e => setTagInput(e.target.value)}
+                             onKeyDown={e => {
+                               if (e.key === 'Enter' && tagInput.trim()) {
+                                 setNewForm(f => ({...f, tags: [...f.tags, tagInput.trim()]}))
+                                 setTagInput('')
+                               }
+                             }} />
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {newForm.tags.map(t => (
+                        <span key={t} className="cursor-pointer text-[10px] font-semibold flex items-center gap-1 border border-[var(--border)] px-2 py-0.5 rounded-lg hover:bg-rose-500/10 hover:text-rose-400 font-sans"
+                              onClick={() => setNewForm(f => ({...f, tags: f.tags.filter(x => x !== t)}))}>
+                          #{t} <X size={8} />
+                        </span>
+                      ))}
+                    </div>
+
+                    <Button variant="primary" className="w-full justify-center text-xs py-2.5 font-bold text-background mt-2" onClick={createNote}>
+                      Create Design Document
                     </Button>
                   </div>
-                  
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge color="var(--accent)" className="text-[9px] py-0 px-2 rounded-full font-heading bg-white/5 border-white/5">
-                      {n.folder}
-                    </Badge>
-                    {(n.tags || []).filter(t => !t.startsWith('status:')).slice(0, 2).map(t => (
-                      <span key={t} className="text-[9px] font-semibold text-foreground-muted font-mono">#{t}</span>
-                    ))}
-                  </div>
-                </Card>
-              )
-            })}
-            {filtered.length === 0 && !showNew && (
-              <div className="text-center py-16 text-xs text-foreground-muted leading-relaxed font-sans select-none">
-                <span>No design notes found.</span>
-                <button onClick={() => setShowNew(true)} className="text-[var(--accent)] font-bold hover:underline bg-transparent border-none cursor-pointer mt-2 mx-auto block font-heading">
-                  + Create one now
-                </button>
+                </div>
               </div>
             )}
-          </div>
 
-          {/* New note form */}
-          {showNew && (
-            <Card
-              hoverable={false}
-              moduleHue="var(--accent)"
-              className="p-5 rounded-xl border border-[var(--glass-border)] bg-[var(--surface)] flex flex-col gap-4 shadow-xl select-none"
-            >
-              <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                <p className="font-bold text-xs uppercase tracking-wider text-foreground font-heading">Create HLD Note</p>
-                <Button variant="ghost" onClick={() => setShowNew(false)} className="p-1 text-foreground-muted hover:text-foreground">
-                  <X size={15} />
-                </Button>
+            {/* Quick topic buttons (only when notes are empty) */}
+            {notes.length === 0 && (
+              <div className="max-w-2xl mx-auto w-full mt-4">
+                <Card
+                  hoverable={false}
+                  moduleHue="var(--accent)"
+                  className="p-6 rounded-2xl border border-[var(--glass-border)] bg-[var(--card)] flex flex-col gap-4 shadow-xl"
+                >
+                  <div className="text-center py-4">
+                    <p className="text-sm font-bold text-foreground">Welcome to System Design Notes!</p>
+                    <p className="text-xs text-foreground-secondary mt-1">Get started by loading a template or clicking one of the common topics below to instantly scaffold a design document.</p>
+                  </div>
+                  <p className="text-[9px] font-bold tracking-wider text-foreground-muted uppercase font-heading">Quick Start Topics</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {HLD_TOPICS.map(t => {
+                      const Icon = t.icon
+                      return (
+                        <button key={t.name} onClick={() => quickAdd(t)}
+                                className="flex items-center gap-2 p-3 rounded-xl text-xs font-bold text-left transition-all bg-[var(--glass)] border border-[var(--glass-border-subtle)] hover:border-[var(--accent)]/50 hover:bg-[var(--glass-hover)] cursor-pointer text-foreground font-sans">
+                          <Icon size={14} style={{color: t.color, flexShrink: 0}} />
+                          <span className="truncate">{t.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </Card>
               </div>
-              <div className="flex flex-col gap-3">
-                <div>
-                  <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Title</label>
-                  <Input className="text-xs py-2 bg-[var(--glass)]" placeholder="e.g. Design Rate Limiter" autoFocus
-                         value={newForm.title} onChange={e => setNewForm(f => ({...f, title: e.target.value}))} />
-                </div>
-                
-                <div>
-                  <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Folder</label>
-                  <select className="input text-xs py-2 bg-[var(--glass)] text-foreground border-[var(--border)] w-full outline-none font-bold" value={newForm.folder}
-                          onChange={e => setNewForm(f => ({...f, folder: e.target.value}))}>
-                    <option>HLD</option>
-                    <option>LLD</option>
-                    <option>System Design</option>
-                  </select>
-                </div>
+            )}
 
-                <div>
-                  <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Tags</label>
-                  <Input className="text-xs py-2 bg-[var(--glass)]" placeholder="e.g. rate-limiting (Press Enter)" value={tagInput}
-                         onChange={e => setTagInput(e.target.value)}
-                         onKeyDown={e => {
-                           if (e.key === 'Enter' && tagInput.trim()) {
-                             setNewForm(f => ({...f, tags: [...f.tags, tagInput.trim()]}))
-                             setTagInput('')
-                           }
-                         }} />
-                </div>
+            {/* Main Grid View */}
+            <div className="flex-1 overflow-y-auto pr-0.5 pb-8 scrollbar-hide">
+              {filtered.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filtered.map(n => {
+                    const status = getNoteStatus(n)
+                    const activeStatusObj = STATUS_MAP[status] || STATUS_MAP.todo
+                    return (
+                      <Card 
+                        key={n.id} 
+                        onClick={() => { setSelected(n); setEditing(false); setMobileView('detail') }}
+                        moduleHue={activeStatusObj.color}
+                        className="p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4 border group transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl bg-[var(--card)] border-[var(--glass-border-subtle)] hover:border-[var(--accent)]"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`w-2 h-2 rounded-full flex-shrink-0 bg-current ${activeStatusObj.glow}`} style={{ color: activeStatusObj.color }} />
+                              <h3 className="text-sm font-bold truncate text-foreground font-heading leading-tight">{n.title}</h3>
+                            </div>
+                            <Button 
+                              variant="ghost"
+                              onClick={e => { e.stopPropagation(); deleteNote(n.id) }}
+                              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-foreground-muted hover:text-rose-400 bg-transparent hover:bg-white/5"
+                              title="Delete Note"
+                            >
+                              <Trash2 size={13} />
+                            </Button>
+                          </div>
 
-                <div className="flex flex-wrap gap-1">
-                  {newForm.tags.map(t => (
-                    <span key={t} className="cursor-pointer text-[10px] font-semibold flex items-center gap-1 border border-[var(--border)] px-2 py-0.5 rounded-lg hover:bg-rose-500/10 hover:text-rose-400 font-sans"
-                          onClick={() => setNewForm(f => ({...f, tags: f.tags.filter(x => x !== t)}))}>
-                      #{t} <X size={8} />
+                          {/* Content Snippet */}
+                          <p className="text-xs text-foreground-muted leading-relaxed font-sans line-clamp-3">
+                            {getContentSnippet(n.content)}
+                          </p>
+                        </div>
+                        
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border)]/30 mt-1">
+                          <Badge color="var(--accent)" className="text-[9px] py-0.5 px-2.5 rounded-full font-heading bg-white/5 border-white/5 font-bold">
+                            {n.folder}
+                          </Badge>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(n.tags || []).filter(t => !t.startsWith('status:')).slice(0, 3).map(t => (
+                              <span key={t} className="text-[9px] font-semibold text-foreground-muted font-mono bg-white/5 border border-white/5 px-1.5 py-0.5 rounded-md">#{t}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </Card>
+                    )
+                  })}
+                </div>
+              ) : (
+                notes.length > 0 && (
+                  <div className="text-center py-24 text-xs text-foreground-muted leading-relaxed font-sans select-none">
+                    <span>No design notes found matching your filters.</span>
+                    <button onClick={() => { setSearch(''); setActiveFolder('All') }} className="text-[var(--accent)] font-bold hover:underline bg-transparent border-none cursor-pointer mt-2 mx-auto block font-heading">
+                      Clear Filters & Search
+                    </button>
+                  </div>
+                )
+              )}
+            </div>
+          </>
+        ) : (
+          /* NOTE DETAILS / CANVAS VIEW */
+          <Card
+            hoverable={false}
+            className="flex-1 flex flex-col overflow-hidden p-0 border border-[var(--border)] bg-[var(--surface)] shadow-2xl rounded-2xl"
+          >
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between p-4 bg-[var(--glass)] border-b border-[var(--border)] gap-4">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <Button
+                  variant="ghost"
+                  onClick={() => { setSelected(null); setEditing(false) }}
+                  className="flex items-center justify-center p-1.5 text-foreground-muted hover:text-foreground"
+                >
+                  <ChevronLeft size={20} />
+                </Button>
+                <div className="flex-1 min-w-0">
+                  {editing ? (
+                    <Input className="text-base font-bold w-full max-w-xl bg-[var(--glass)] py-1.5" value={editForm.title}
+                           onChange={e => { setEditForm(f => ({...f, title: e.target.value})); triggerAutosave() }} />
+                  ) : (
+                    <h2 className="text-lg font-bold truncate text-foreground leading-tight font-heading">{selected.title}</h2>
+                  )}
+
+                  {/* Folder & Status */}
+                  {!editing && (
+                    <div className="flex flex-wrap items-center gap-3 mt-2 select-none">
+                      <span className="text-[10px] font-bold px-2 py-0.5 border border-[var(--border)] rounded-lg bg-[var(--glass)] text-foreground-muted font-heading">{selected.folder}</span>
+                      
+                      <div className="flex bg-[var(--bg-2)] p-0.5 rounded-xl border border-[var(--border)] shadow-inner">
+                        {Object.entries(STATUS_MAP).map(([s, { label, color, bg, border }]) => {
+                          const activeStatus = getNoteStatus(selected)
+                          const isActive = activeStatus === s
+                          return (
+                            <button 
+                              key={s} 
+                              onClick={() => updateNoteStatus(selected, s)}
+                              className="border-none text-[9px] uppercase font-bold px-3 py-1 rounded-lg cursor-pointer transition-colors"
+                              style={{
+                                background: isActive ? bg : 'transparent',
+                                border: isActive ? `1px solid ${border}` : '1px solid transparent',
+                                color: isActive ? color : 'var(--text-muted)'
+                              }}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-2 items-center flex-shrink-0 select-none">
+                {editing ? (
+                  <>
+                    {/* Autosave status pill */}
+                    <span className={`text-[10px] font-semibold flex items-center gap-1.5 transition-all duration-200 px-2.5 py-1.5 rounded-lg border font-mono
+                      ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/5' :
+                        saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/5 animate-pulse' :
+                        saveStatus === 'saved'   ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5' :
+                        'text-foreground-muted/40 border-transparent'}`}>
+                      {saveStatus === 'pending' && <><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Unsaved</>}
+                      {saveStatus === 'saving'  && <><Loader2 size={10} className="animate-spin" />Saving…</>}
+                      {saveStatus === 'saved'   && <><Check size={10} />Saved</>}
+                      {saveStatus === 'idle'    && <><Check size={10} />Saved</>}
                     </span>
+                    <Button variant="glass" className="text-xs py-1.5 px-3.5 rounded-xl font-semibold" onClick={() => { clearTimeout(autosaveTimer.current); setEditing(false); setSaveStatus('idle') }}>Cancel</Button>
+                    <Button variant="primary" className="text-xs py-1.5 px-4 rounded-xl font-bold text-background flex items-center gap-1.5" onClick={saveEdit}>
+                      <Save size={13} /> Save
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    {tocItems.length > 0 && (
+                      <Button
+                        variant={showTOC ? 'primary' : 'glass'}
+                        className={`text-xs py-1.5 px-3 rounded-xl font-bold flex items-center gap-1.5 ${showTOC ? 'text-background' : 'text-foreground-secondary'}`}
+                        onClick={() => setShowTOC(t => !t)}
+                        title="Toggle Table of Contents"
+                      >
+                        <BookMarked size={13} /> TOC
+                      </Button>
+                    )}
+                    <Button variant="glass" className="text-xs py-1.5 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary hover:text-white" onClick={startEditing}>
+                      <Edit3 size={13} /> Edit Note
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Note Canvas Container */}
+            <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
+
+              {/* Table of Contents Sidebar */}
+              {!editing && showTOC && tocItems.length > 0 && (
+                <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
+                  <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5 font-heading">
+                    <Hash size={9} /> Contents
+                  </p>
+                  {tocItems.map((item, i) => (
+                    <button
+                      key={i}
+                      onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="text-left text-xs text-foreground-muted hover:text-[var(--accent)] transition-colors rounded-lg py-1.5 px-2 hover:bg-white/5 truncate border-none bg-transparent font-medium"
+                      style={{ paddingLeft: `${(item.level - 1) * 8 + 8}px`, fontSize: item.level === 1 ? '11px' : '10px' }}
+                      title={item.text}
+                    >
+                      {item.level > 1 && <span className="opacity-30 mr-1">{'—'.repeat(item.level - 1)}</span>}
+                      {item.text}
+                    </button>
                   ))}
                 </div>
+              )}
 
-                <Button variant="primary" className="w-full justify-center text-xs py-2.5 font-bold text-background mt-2" onClick={createNote}>
-                  Create Design Document
-                </Button>
-              </div>
-            </Card>
-          )}
-        </div>
+              <div className={`flex-1 p-6 min-h-0 select-text ${
+                editing ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-hide'
+              }`}>
+                {editing ? (
+                  <div className="h-full flex flex-col gap-3 relative min-h-0">
+                    
+                    {/* Markdown Formatting Toolbar */}
+                    <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
+                      {SLASH_COMMANDS.map(cmd => {
+                        const Icon = cmd.icon
+                        return (
+                          <button 
+                            key={cmd.id}
+                            type="button"
+                            onMouseDown={(e) => { e.preventDefault(); applyToolbarCommand(cmd) }}
+                            className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
+                            title={cmd.label}
+                          >
+                            <Icon size={14} />
+                          </button>
+                        )
+                      })}
+                      
+                      <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0" />
 
-        {/* RIGHT PANEL (EDITOR/VIEWER) */}
-        <Card
-          hoverable={false}
-          className={`flex-1 flex flex-col overflow-hidden p-0 border border-[var(--border)] bg-[var(--surface)] shadow-xl rounded-2xl ${
-            mobileView === 'list' ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          {selected ? (
-            <>
-              {/* Header */}
-              <div className="flex flex-wrap items-center justify-between p-4 bg-[var(--glass)] border-b border-[var(--border)] gap-4">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  {/* Mobile back button */}
-                  <Button
-                    variant="ghost"
-                    onClick={() => setMobileView('list')}
-                    className="lg:hidden flex items-center justify-center p-1.5 text-foreground-muted hover:text-foreground"
-                  >
-                    <ChevronLeft size={20} />
-                  </Button>
-                  <div className="flex-1 min-w-0">
-                    {editing ? (
-                      <Input className="text-base font-bold w-full max-w-xl bg-[var(--glass)] py-1.5" value={editForm.title}
-                             onChange={e => { setEditForm(f => ({...f, title: e.target.value})); triggerAutosave() }} />
-                    ) : (
-                      <h2 className="text-lg font-bold truncate text-foreground leading-tight font-heading">{selected.title}</h2>
-                    )}
+                      {/* Image Upload Button */}
+                      <button
+                        type="button"
+                        onClick={triggerImageUpload}
+                        disabled={uploadingImage}
+                        className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer flex items-center justify-center disabled:opacity-50 border-none bg-transparent"
+                        title="Upload & Insert Image"
+                      >
+                        {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
+                      </button>
 
-                    {/* Folder & Status */}
-                    {!editing && (
-                      <div className="flex flex-wrap items-center gap-3 mt-2 select-none">
-                        <span className="text-[10px] font-bold px-2 py-0.5 border border-[var(--border)] rounded-lg bg-[var(--glass)] text-foreground-muted font-heading">{selected.folder}</span>
-                        
-                        <div className="flex bg-[var(--bg-2)] p-0.5 rounded-xl border border-[var(--border)] shadow-inner">
-                          {Object.entries(STATUS_MAP).map(([s, { label, color, bg, border }]) => {
-                            const activeStatus = getNoteStatus(selected)
-                            const isActive = activeStatus === s
+                      {/* Mermaid Templates Selector Button */}
+                      <button
+                        type="button"
+                        onClick={() => setShowPatternModal(true)}
+                        className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 border-none bg-transparent font-sans"
+                        title="Insert Mermaid Pattern Template"
+                      >
+                        <Network size={14} />
+                        <span className="text-[9px] font-bold font-heading">Patterns</span>
+                      </button>
+                    </div>
+                    
+                    <div className="flex-1 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0">
+                      <Editor
+                        height="100%"
+                        language="markdown"
+                        theme={theme === 'light' ? 'light' : 'vs-dark'}
+                        value={editForm.content}
+                        onChange={(value) => { setEditForm(f => ({...f, content: value})); triggerAutosave() }}
+                        onMount={handleEditorMount}
+                        options={{
+                          fontFamily: font,
+                          fontSize: 14,
+                          lineHeight: 24,
+                          wordWrap: 'on',
+                          minimap: { enabled: false },
+                          padding: { top: 16, bottom: 16 },
+                          scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
+                          renderLineHighlight: 'gutter',
+                          scrollBeyondLastLine: false,
+                          quickSuggestions: false,           
+                          suggestOnTriggerCharacters: true,  
+                          acceptSuggestionOnEnter: 'on',
+                          tabCompletion: 'off',              
+                          wordBasedSuggestions: 'off',
+                          tabSize: 2,
+                          insertSpaces: true,
+                          detectIndentation: false,
+                          cursorBlinking: 'smooth',
+                          cursorSmoothCaretAnimation: 'on',
+                          smoothScrolling: true,
+                          bracketPairColorization: { enabled: false },
+                          guides: { bracketPairs: false, indentation: false },
+                          occurrencesHighlight: 'off',
+                          selectionHighlight: false,
+                          overviewRulerLanes: 0,
+                          hideCursorInOverviewRuler: true,
+                          renderLineHighlightOnlyWhenFocus: true,
+                        }}
+                      />
+                    </div>
+
+                    {/* Syntax hint bar */}
+                    <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[var(--glass)] border border-white/5 rounded-xl text-[10px] text-foreground-muted flex-shrink-0 select-none">
+                      <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide">
+                        {[
+                          { sym: '#', label: 'H1' },
+                          { sym: '##', label: 'H2' },
+                          { sym: '###', label: 'H3' },
+                          { sym: '-', label: 'list' },
+                          { sym: '---', label: 'divider' },
+                          { sym: '**text**', label: 'bold' },
+                          { sym: '`code`', label: 'inline code' },
+                          { sym: '> text', label: 'quote' },
+                        ].map(h => (
+                          <span key={h.sym} className="flex items-center gap-1.5 shrink-0 font-sans">
+                            <code className="font-mono bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-[9px] text-foreground-secondary">{h.sym}</code>
+                            <span className="opacity-50">{h.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0 opacity-60 font-sans">
+                        <CornerDownLeft size={8} />
+                        <span>Ctrl+Enter save</span>
+                      </div>
+                    </div>
+
+                    {/* ── Slash-command overlay ── */}
+                    {slashMenu.active && filteredCmds.length > 0 && (
+                      <div
+                        className="glass-l2 fixed z-[9999] w-56 shadow-2xl overflow-hidden"
+                        style={{
+                          top: Math.min(slashMenu.top, window.innerHeight - 320),
+                          left: Math.min(slashMenu.left, window.innerWidth - 240),
+                        }}
+                        onMouseDown={e => e.preventDefault()}  
+                      >
+                        <div className="px-3 py-1.5 border-b border-white/5">
+                          <span className="text-[9px] font-bold tracking-wider uppercase text-foreground-muted font-heading">
+                            /commands {slashMenu.filter && `· "${slashMenu.filter}"`}
+                          </span>
+                        </div>
+                        <div className="max-h-[268px] overflow-y-auto">
+                          {filteredCmds.map((cmd, i) => {
+                            const Icon = cmd.icon
+                            const isActive = i === slashMenu.index
                             return (
-                              <button 
-                                key={s} 
-                                onClick={() => updateNoteStatus(selected, s)}
-                                className="border-none text-[9px] uppercase font-bold px-3 py-1 rounded-lg cursor-pointer transition-colors"
+                              <button
+                                key={cmd.id}
+                                onMouseDown={() => applySlashCommand(cmd)}
+                                className="w-full flex items-center gap-2.5 px-3 py-2 text-left border-none bg-transparent transition-colors cursor-pointer"
                                 style={{
-                                  background: isActive ? bg : 'transparent',
-                                  border: isActive ? `1px solid ${border}` : '1px solid transparent',
-                                  color: isActive ? color : 'var(--text-muted)'
+                                  background: isActive ? 'var(--accent-glow)' : 'transparent',
+                                  color: isActive ? 'var(--accent)' : 'var(--text-secondary)',
                                 }}
+                                onMouseEnter={() => updateSlash({ index: i })}
                               >
-                                {label}
+                                <span className={`w-6 h-6 flex items-center justify-center rounded-lg flex-shrink-0 border transition-colors ${
+                                  isActive ? 'bg-[var(--accent)] border-[var(--accent)] text-white' : 'bg-white/5 border-white/10 text-foreground-muted'
+                                }`}>
+                                  <Icon size={12} />
+                                </span>
+                                <span className={`text-xs ${isActive ? 'font-bold' : 'font-normal'} font-sans`}>{cmd.label}</span>
                               </button>
                             )
                           })}
@@ -1196,307 +1480,72 @@ export default function HLDPage({ setActive }) {
                       </div>
                     )}
                   </div>
-                </div>
+                ) : (
+                  /* Markdown Preview Mode (Click to edit) */
+                  <div 
+                    onClick={startEditing}
+                    title="Click to edit notes"
+                    className="hld-md-preview min-h-full transition-all duration-300"
+                  >
+                    {selected.content ? (
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        transformUri={uri => uri}
+                        components={{
+                          h1: ({ children }) => {
+                            const text = String(children)
+                            return <h1 id={`hd-${slugify(text)}`} className="font-heading">{children}</h1>
+                          },
+                          h2: ({ children }) => {
+                            const text = String(children)
+                            return <h2 id={`hd-${slugify(text)}`} className="font-heading">{children}</h2>
+                          },
+                          h3: ({ children }) => {
+                            const text = String(children)
+                            return <h3 id={`hd-${slugify(text)}`} className="font-heading">{children}</h3>
+                          },
+                          h4: ({ children }) => {
+                            const text = String(children)
+                            return <h4 id={`hd-${slugify(text)}`} className="font-heading">{children}</h4>
+                          },
+                          a({ node, href, children, ...props }) {
+                            return (
+                              <a href={href} className="text-[var(--accent)] hover:underline flex items-center gap-0.5 inline-flex" target="_blank" rel="noopener noreferrer" {...props}>
+                                {children} <ExternalLink size={10} />
+                              </a>
+                            )
+                          },
+                          code({ node, inline, className, children, ...props }) {
+                            const match = /language-(\w+)/.exec(className || '')
+                            const codeText = String(children).replace(/\n$/, '')
 
-                {/* Action Buttons */}
-                <div className="flex gap-2 items-center flex-shrink-0 select-none">
-                  {editing ? (
-                    <>
-                      {/* Autosave status pill */}
-                      <span className={`text-[10px] font-semibold flex items-center gap-1.5 transition-all duration-200 px-2.5 py-1.5 rounded-lg border font-mono
-                        ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/5' :
-                          saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/5 animate-pulse' :
-                          saveStatus === 'saved'   ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5' :
-                          'text-foreground-muted/40 border-transparent'}`}>
-                        {saveStatus === 'pending' && <><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Unsaved</>}
-                        {saveStatus === 'saving'  && <><Loader2 size={10} className="animate-spin" />Saving…</>}
-                        {saveStatus === 'saved'   && <><Check size={10} />Saved</>}
-                        {saveStatus === 'idle'    && <><Check size={10} />Saved</>}
-                      </span>
-                      <Button variant="glass" className="text-xs py-1.5 px-3.5 rounded-xl font-semibold" onClick={() => { clearTimeout(autosaveTimer.current); setEditing(false); setSaveStatus('idle') }}>Cancel</Button>
-                      <Button variant="primary" className="text-xs py-1.5 px-4 rounded-xl font-bold text-background flex items-center gap-1.5" onClick={saveEdit}>
-                        <Save size={13} /> Save
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      {tocItems.length > 0 && (
-                        <Button
-                          variant={showTOC ? 'primary' : 'glass'}
-                          className={`text-xs py-1.5 px-3 rounded-xl font-bold flex items-center gap-1.5 ${showTOC ? 'text-background' : 'text-foreground-secondary'}`}
-                          onClick={() => setShowTOC(t => !t)}
-                          title="Toggle Table of Contents"
-                        >
-                          <BookMarked size={13} /> TOC
-                        </Button>
-                      )}
-                      <Button variant="glass" className="text-xs py-1.5 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary hover:text-white" onClick={startEditing}>
-                        <Edit3 size={13} /> Edit Note
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
+                            if (!inline && match && match[1] === 'mermaid') {
+                                return <Mermaid chart={codeText} />
+                            }
 
-              {/* Note Canvas Container */}
-              <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
-
-                {/* Table of Contents Sidebar */}
-                {!editing && showTOC && tocItems.length > 0 && (
-                  <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
-                    <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5 font-heading">
-                      <Hash size={9} /> Contents
-                    </p>
-                    {tocItems.map((item, i) => (
-                      <button
-                        key={i}
-                        onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                        className="text-left text-xs text-foreground-muted hover:text-[var(--accent)] transition-colors rounded-lg py-1.5 px-2 hover:bg-white/5 truncate border-none bg-transparent font-medium"
-                        style={{ paddingLeft: `${(item.level - 1) * 8 + 8}px`, fontSize: item.level === 1 ? '11px' : '10px' }}
-                        title={item.text}
+                            return (
+                              <code className={className} {...props}>
+                                {children}
+                              </code>
+                            )
+                          }
+                        }}
                       >
-                        {item.level > 1 && <span className="opacity-30 mr-1">{'—'.repeat(item.level - 1)}</span>}
-                        {item.text}
-                      </button>
-                    ))}
+                        {selected.content}
+                      </ReactMarkdown>
+                    ) : (
+                      <div className="flex flex-col justify-center items-center gap-3 text-foreground-muted opacity-60 min-h-[350px] italic select-none">
+                        <Edit3 size={36} className="opacity-45" />
+                        <p className="text-sm font-bold font-heading">No contents written yet.</p>
+                        <p className="text-xs text-center max-w-xs opacity-75 leading-relaxed font-sans">Click inside this workspace or tap the edit button at the top to draft your design specifications.</p>
+                      </div>
+                    )}
                   </div>
                 )}
-
-                <div className={`flex-1 p-6 min-h-0 select-text ${
-                  editing ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-hide'
-                }`}>
-                  {editing ? (
-                    <div className="h-full flex flex-col gap-3 relative min-h-0">
-                      
-                      {/* Markdown Formatting Toolbar */}
-                      <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
-                        {SLASH_COMMANDS.map(cmd => {
-                          const Icon = cmd.icon
-                          return (
-                            <button 
-                              key={cmd.id}
-                              type="button"
-                              onMouseDown={(e) => { e.preventDefault(); applyToolbarCommand(cmd) }}
-                              className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
-                              title={cmd.label}
-                            >
-                              <Icon size={14} />
-                            </button>
-                          )
-                        })}
-                        
-                        <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0" />
-
-                        {/* Image Upload Button */}
-                        <button
-                          type="button"
-                          onClick={triggerImageUpload}
-                          disabled={uploadingImage}
-                          className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer flex items-center justify-center disabled:opacity-50 border-none bg-transparent"
-                          title="Upload & Insert Image"
-                        >
-                          {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
-                        </button>
-
-                        {/* Mermaid Templates Selector Button */}
-                        <button
-                          type="button"
-                          onClick={() => setShowPatternModal(true)}
-                          className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 border-none bg-transparent font-sans"
-                          title="Insert Mermaid Pattern Template"
-                        >
-                          <Network size={14} />
-                          <span className="text-[9px] font-bold font-heading">Patterns</span>
-                        </button>
-                      </div>
-                      
-                      <div className="flex-1 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0">
-                        <Editor
-                          height="100%"
-                          language="markdown"
-                          theme={theme === 'light' ? 'light' : 'vs-dark'}
-                          value={editForm.content}
-                          onChange={(value) => { setEditForm(f => ({...f, content: value})); triggerAutosave() }}
-                          onMount={handleEditorMount}
-                          options={{
-                            fontFamily: font,
-                            fontSize: 14,
-                            lineHeight: 24,
-                            wordWrap: 'on',
-                            minimap: { enabled: false },
-                            padding: { top: 16, bottom: 16 },
-                            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
-                            renderLineHighlight: 'gutter',
-                            scrollBeyondLastLine: false,
-                            quickSuggestions: false,           
-                            suggestOnTriggerCharacters: true,  
-                            acceptSuggestionOnEnter: 'on',
-                            tabCompletion: 'off',              
-                            wordBasedSuggestions: 'off',
-                            tabSize: 2,
-                            insertSpaces: true,
-                            detectIndentation: false,
-                            cursorBlinking: 'smooth',
-                            cursorSmoothCaretAnimation: 'on',
-                            smoothScrolling: true,
-                            bracketPairColorization: { enabled: false },
-                            guides: { bracketPairs: false, indentation: false },
-                            occurrencesHighlight: 'off',
-                            selectionHighlight: false,
-                            overviewRulerLanes: 0,
-                            hideCursorInOverviewRuler: true,
-                            renderLineHighlightOnlyWhenFocus: true,
-                          }}
-                        />
-                      </div>
-
-                      {/* Syntax hint bar */}
-                      <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[var(--glass)] border border-white/5 rounded-xl text-[10px] text-foreground-muted flex-shrink-0 select-none">
-                        <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide">
-                          {[
-                            { sym: '#', label: 'H1' },
-                            { sym: '##', label: 'H2' },
-                            { sym: '###', label: 'H3' },
-                            { sym: '-', label: 'list' },
-                            { sym: '---', label: 'divider' },
-                            { sym: '**text**', label: 'bold' },
-                            { sym: '`code`', label: 'inline code' },
-                            { sym: '> text', label: 'quote' },
-                          ].map(h => (
-                            <span key={h.sym} className="flex items-center gap-1.5 shrink-0">
-                              <code className="font-mono bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-[9px] text-foreground-secondary">{h.sym}</code>
-                              <span className="opacity-50">{h.label}</span>
-                            </span>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0 opacity-60 font-sans">
-                          <CornerDownLeft size={8} />
-                          <span>Ctrl+Enter save</span>
-                        </div>
-                      </div>
-
-                      {/* ── Slash-command overlay ── */}
-                      {slashMenu.active && filteredCmds.length > 0 && (
-                        <div
-                          className="glass-l2 fixed z-[9999] w-56 shadow-2xl overflow-hidden"
-                          style={{
-                            top: Math.min(slashMenu.top, window.innerHeight - 320),
-                            left: Math.min(slashMenu.left, window.innerWidth - 240),
-                          }}
-                          onMouseDown={e => e.preventDefault()}  
-                        >
-                          <div className="px-3 py-1.5 border-b border-white/5">
-                            <span className="text-[9px] font-bold tracking-wider uppercase text-foreground-muted font-heading">
-                              /commands {slashMenu.filter && `· "${slashMenu.filter}"`}
-                            </span>
-                          </div>
-                          <div className="max-h-[268px] overflow-y-auto">
-                            {filteredCmds.map((cmd, i) => {
-                              const Icon = cmd.icon
-                              const isActive = i === slashMenu.index
-                              return (
-                                <button
-                                  key={cmd.id}
-                                  onMouseDown={() => applySlashCommand(cmd)}
-                                  className="w-full flex items-center gap-2.5 px-3 py-2 text-left border-none bg-transparent transition-colors cursor-pointer"
-                                  style={{
-                                    background: isActive ? 'var(--accent-glow)' : 'transparent',
-                                    color: isActive ? 'var(--accent)' : 'var(--text-secondary)',
-                                  }}
-                                  onMouseEnter={() => updateSlash({ index: i })}
-                                >
-                                  <span className={`w-6 h-6 flex items-center justify-center rounded-lg flex-shrink-0 border transition-colors ${
-                                    isActive ? 'bg-[var(--accent)] border-[var(--accent)] text-white' : 'bg-white/5 border-white/10 text-foreground-muted'
-                                  }`}>
-                                    <Icon size={12} />
-                                  </span>
-                                  <span className={`text-xs ${isActive ? 'font-bold' : 'font-normal'} font-sans`}>{cmd.label}</span>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    /* Markdown Preview Mode (Click to edit) */
-                    <div 
-                      onClick={startEditing}
-                      title="Click to edit notes"
-                      className="hld-md-preview min-h-full transition-all duration-300"
-                    >
-                      {selected.content ? (
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          transformUri={uri => uri}
-                          components={{
-                            h1: ({ children }) => {
-                              const text = String(children)
-                              return <h1 id={`hd-${slugify(text)}`} className="font-heading">{children}</h1>
-                            },
-                            h2: ({ children }) => {
-                              const text = String(children)
-                              return <h2 id={`hd-${slugify(text)}`} className="font-heading">{children}</h2>
-                            },
-                            h3: ({ children }) => {
-                              const text = String(children)
-                              return <h3 id={`hd-${slugify(text)}`} className="font-heading">{children}</h3>
-                            },
-                            h4: ({ children }) => {
-                              const text = String(children)
-                              return <h4 id={`hd-${slugify(text)}`} className="font-heading">{children}</h4>
-                            },
-                            a({ node, href, children, ...props }) {
-                              return (
-                                <a href={href} className="text-[var(--accent)] hover:underline flex items-center gap-0.5 inline-flex" target="_blank" rel="noopener noreferrer" {...props}>
-                                  {children} <ExternalLink size={10} />
-                                </a>
-                              )
-                            },
-                            code({ node, inline, className, children, ...props }) {
-                              const match = /language-(\w+)/.exec(className || '')
-                              const codeText = String(children).replace(/\n$/, '')
-
-                              if (!inline && match && match[1] === 'mermaid') {
-                                  return <Mermaid chart={codeText} />
-                              }
-
-                              return (
-                                <code className={className} {...props}>
-                                  {children}
-                                </code>
-                              )
-                            }
-                          }}
-                        >
-                          {selected.content}
-                        </ReactMarkdown>
-                      ) : (
-                        <div className="flex flex-col justify-center items-center gap-3 text-foreground-muted opacity-60 min-h-[350px] italic select-none">
-                          <Edit3 size={36} className="opacity-45" />
-                          <p className="text-sm font-bold font-heading">No contents written yet.</p>
-                          <p className="text-xs text-center max-w-xs opacity-75 leading-relaxed font-sans">Click inside this workspace or tap the edit button at the top to draft your design specifications.</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
               </div>
-            </>
-          ) : (
-            /* Empty State */
-            <div className="h-full flex flex-col items-center justify-center gap-4 text-foreground-muted p-10 select-none">
-              <div className="w-16 h-16 rounded-3xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-300 shadow-md">
-                <Network size={30} className="animate-pulse" />
-              </div>
-              <h3 className="font-bold text-base text-foreground mt-2 font-heading">No HLD/LLD Topic Selected</h3>
-              <p className="text-xs text-center max-w-sm leading-relaxed opacity-75 font-sans">Explore templates or create custom documents to study distributed systems, database scaling, API architecture, and microservices.</p>
-              <Button variant="primary" className="px-5 py-3 rounded-xl font-bold mt-2 flex items-center gap-1.5 text-background" onClick={() => setShowTemplates(true)}>
-                <Sparkles size={14} /> <span>Load Estimation Templates</span>
-              </Button>
             </div>
-          )}
-        </Card>
+          </Card>
+        )}
       </div>
 
       {/* Floating Estimation Calculator Drawer */}

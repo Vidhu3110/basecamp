@@ -959,6 +959,85 @@ def get_folders(uid: int = Depends(verify_token)):
     conn.close()
     return [r["folder"] for r in rows]
 
+@app.post("/api/notes/auto-organize")
+async def auto_organize_notes(uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        notes = conn.execute("SELECT id, title, content, folder, tags FROM notes WHERE user_id=?", (uid,)).fetchall()
+        if not notes:
+            return {"message": "No notes to organize."}
+        
+        design_notes = []
+        for n in notes:
+            folder = n["folder"]
+            tags_parsed = json.loads(n["tags"]) if n["tags"] else []
+            if folder in ["HLD", "LLD", "System Design"] or any(t in tags_parsed for t in ["hld", "lld", "system design"]):
+                design_notes.append({
+                    "id": n["id"],
+                    "title": n["title"],
+                    "content": (n["content"] or "")[:400]
+                })
+                
+        if not design_notes:
+            return {"message": "No system design notes found."}
+            
+        prompt = f"""You are a senior system design interviewer and software architect. Given a list of system design and low-level design notes (with titles and content snippets), suggest highly relevant, concise technical tags for each.
+Choose tags from the standard system design categories such as:
+- hld, lld, system-design, caching, database, scaling, load-balancing, rate-limiting, message-queues, sharding, microservices, consistent-hashing, security, networking, api-design, design-patterns, pub-sub
+- or specific topics: tinyurl, crawler, uber, whatsapp, etc.
+
+Here is the list of notes:
+{json.dumps(design_notes)}
+
+Respond ONLY with a valid JSON object mapping each note ID (as a string key) to a list of tags (as a JSON array of strings).
+Example:
+{{
+  "12": ["hld", "rate-limiting", "api-design"],
+  "15": ["lld", "design-patterns"]
+}}
+Do not include any Markdown formatting, code block markers, or extra text.
+"""
+        try:
+            msg = await _ai_complete([
+                {"role": "system", "content": "You are a JSON assistant."},
+                {"role": "user", "content": prompt}
+            ])
+            res_text = msg.get("content", "").strip()
+            if res_text.startswith("```"):
+                res_text = re.sub(r"^```(?:json)?\n", "", res_text)
+                res_text = re.sub(r"\n```$", "", res_text)
+            res_json = json.loads(res_text)
+            for n_id_str, tags_list in res_json.items():
+                n_id = int(n_id_str)
+                old_note = conn.execute("SELECT tags FROM notes WHERE id=?", (n_id,)).fetchone()
+                old_tags = json.loads(old_note["tags"]) if (old_note and old_note["tags"]) else []
+                status_tag = [t for t in old_tags if t.startswith("status:")]
+                cleaned_ai_tags = [t.strip().lower() for t in tags_list]
+                new_tags = list(set(cleaned_ai_tags + status_tag))
+                conn.execute("UPDATE notes SET tags=? WHERE id=? AND user_id=?", (json.dumps(new_tags), n_id, uid))
+            conn.commit()
+        except Exception as e:
+            print("Error in AI organize notes:", e)
+            for n in notes:
+                n_id, title, content, folder = n["id"], n["title"], n["content"] or "", n["folder"]
+                if folder in ["HLD", "LLD", "System Design"]:
+                    old_tags = json.loads(n["tags"]) if n["tags"] else []
+                    status_tag = [t for t in old_tags if t.startswith("status:")]
+                    tags_list = [folder.lower()]
+                    title_c = title.lower()
+                    if "cache" in title_c or "redis" in title_c: tags_list.append("caching")
+                    if "db" in title_c or "sql" in title_c or "database" in title_c: tags_list.append("database")
+                    if "queue" in title_c or "kafka" in title_c or "pub" in title_c: tags_list.append("message-queues")
+                    if "url" in title_c or "short" in title_c: tags_list.append("tinyurl")
+                    if "load" in title_c or "balancer" in title_c: tags_list.append("load-balancing")
+                    new_tags = list(set(tags_list + status_tag))
+                    conn.execute("UPDATE notes SET tags=? WHERE id=? AND user_id=?", (json.dumps(new_tags), n_id, uid))
+            conn.commit()
+    finally:
+        conn.close()
+    return {"message": "Organized notes successfully"}
+
+
 # ─── LEETCODE ─────────────────────────────────────────────────────────────────
 
 class LCCreate(BaseModel):
@@ -991,26 +1070,60 @@ def get_lc(uid: int = Depends(verify_token)):
 
 @app.post("/api/leetcode/auto-organize")
 async def auto_organize_leetcode(uid: int = Depends(verify_token)):
-    problems = conn.execute("SELECT id, title, tags FROM leetcode WHERE user_id=?", (uid,)).fetchall()
-    if not problems:
-        return {"message": "No problems to organize."}
-    
-    # Just a mock AI organization for now to satisfy the "not found" error
-    # since we don't want to make actual LLM calls blocking the UI heavily without streaming,
-    # or we can just categorize them by keywords.
-    for p in problems:
-        p_id, title, tags = p["id"], p["title"], p["tags"]
-        tags_list = json.loads(tags) if tags else []
-        if not tags_list:
-            if "Tree" in title or "BST" in title: tags_list.append("Trees")
-            elif "Graph" in title: tags_list.append("Graphs")
-            elif "Array" in title: tags_list.append("Arrays")
-            elif "String" in title: tags_list.append("Strings")
-            elif "List" in title: tags_list.append("Linked Lists")
-            else: tags_list.append("Algorithms")
-            conn.execute("UPDATE leetcode SET tags=? WHERE id=? AND user_id=?", (json.dumps(tags_list), p_id, uid))
-    
-    conn.commit()
+    conn = get_db()
+    try:
+        problems = conn.execute("SELECT id, title, tags FROM leetcode WHERE user_id=?", (uid,)).fetchall()
+        if not problems:
+            return {"message": "No problems to organize."}
+        
+        problem_list = [{"id": r["id"], "title": r["title"]} for r in problems]
+        
+        prompt = f"""You are an expert DSA coach. Given a list of LeetCode problems, categorize each into appropriate tags.
+Choose tags from the standard LeetCode categories such as:
+- graphs, dp, two-pointer, binary search, heap, monotonic deque, sliding window (prefer these canonical patterns if applicable)
+- arrays, strings, trees, linked lists, hash table, sorting, greedy, recursion, math, backtracking, bit manipulation
+
+Here is the list of problems:
+{json.dumps(problem_list)}
+
+Respond ONLY with a valid JSON object mapping each problem ID (as a string key) to a list of tags (as a JSON array of strings).
+Example:
+{{
+  "1": ["arrays", "two-pointer"],
+  "2": ["dp", "recursion"]
+}}
+Do not include any Markdown formatting, code block markers, or extra text.
+"""
+        try:
+            msg = await _ai_complete([
+                {"role": "system", "content": "You are a JSON assistant."},
+                {"role": "user", "content": prompt}
+            ])
+            res_text = msg.get("content", "").strip()
+            if res_text.startswith("```"):
+                res_text = re.sub(r"^```(?:json)?\n", "", res_text)
+                res_text = re.sub(r"\n```$", "", res_text)
+            res_json = json.loads(res_text)
+            for p_id_str, tags_list in res_json.items():
+                p_id = int(p_id_str)
+                conn.execute("UPDATE leetcode SET tags=? WHERE id=? AND user_id=?", (json.dumps(tags_list), p_id, uid))
+            conn.commit()
+        except Exception as e:
+            print("Error in AI organize leetcode:", e)
+            for p in problems:
+                p_id, title, tags = p["id"], p["title"], p["tags"]
+                tags_list = json.loads(tags) if tags else []
+                if not tags_list:
+                    if "Tree" in title or "BST" in title: tags_list.append("Trees")
+                    elif "Graph" in title: tags_list.append("Graphs")
+                    elif "Array" in title: tags_list.append("Arrays")
+                    elif "String" in title: tags_list.append("Strings")
+                    elif "List" in title: tags_list.append("Linked Lists")
+                    else: tags_list.append("Algorithms")
+                    conn.execute("UPDATE leetcode SET tags=? WHERE id=? AND user_id=?", (json.dumps(tags_list), p_id, uid))
+            conn.commit()
+    finally:
+        conn.close()
     return {"message": "Organized successfully"}
 
 @app.post("/api/leetcode")
