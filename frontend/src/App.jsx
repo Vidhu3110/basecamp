@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, lazy, Suspense, memo } from 'react'
 import { useAuth } from './hooks/AuthContext'
 import { useToast } from './components/Toast'
-import Sidebar, { MobileTopbar } from './components/Sidebar'
+import NavDock from './components/NavDock'
 import CommandPalette from './components/CommandPalette'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
@@ -118,7 +118,6 @@ export default function App() {
     const saved = localStorage.getItem('dashboard_active_page')
     return saved && PAGES[saved] ? saved : 'home'
   })
-  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [history, setHistory] = useState(() => {
     const saved = localStorage.getItem('dashboard_active_page')
@@ -276,15 +275,13 @@ export default function App() {
     )
   }
 
-  // ── Normal layout ──────────────────────────────────────────────────────────
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <Sidebar active={active} setActive={navigate} open={sidebarOpen} setOpen={setSidebarOpen} />
-      <MobileTopbar active={active} setOpen={setSidebarOpen} />
+      <NavDock active={active} setActive={navigate} user={user} logout={logout} />
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
-      <main className="flex-1 flex flex-col min-h-screen pt-[56px] lg:pt-0 lg:ml-[calc(var(--sidebar-w)+16px)] transition-[margin] duration-200 ease-out">
+      <main className="flex-1 flex flex-col min-h-screen transition-all duration-200 ease-out">
         {/* Persistent top bar */}
         {TopBar}
 
