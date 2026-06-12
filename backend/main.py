@@ -490,6 +490,7 @@ def init_db():
             file_size     INTEGER DEFAULT 0,
             category      TEXT DEFAULT 'Other',
             description   TEXT DEFAULT '',
+            tags          TEXT DEFAULT '[]',
             uploaded_at   TEXT DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id);
@@ -543,6 +544,25 @@ def migrate_db():
     if "category" not in cf_cols:
         conn.execute("ALTER TABLE code_files ADD COLUMN category TEXT DEFAULT 'General'")
     conn.commit()
+    # Migrate documents table to add tags
+    doc_cols = {row[1] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
+    if "tags" not in doc_cols:
+        conn.execute("ALTER TABLE documents ADD COLUMN tags TEXT DEFAULT '[]'")
+        conn.commit()
+        # Backfill tags from description
+        rows = conn.execute("SELECT id, description FROM documents").fetchall()
+        for r in rows:
+            desc = r["description"] or ""
+            if "\nTags: " in desc:
+                parts = desc.split("\nTags: ")
+                real_desc = parts[0]
+                tags_str = parts[1]
+                tags_list = [t.strip() for t in tags_str.split(",") if t.strip()]
+                conn.execute(
+                    "UPDATE documents SET description=?, tags=? WHERE id=?",
+                    (real_desc, json.dumps(tags_list), r["id"])
+                )
+        conn.commit()
     # Create cook tracker tables if they don't exist
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS households (
@@ -725,6 +745,199 @@ def _ensure_feature_tables():
             feedback TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now'))
         )""")
+
+    # ── Global FTS5 search index table ──
+    conn.execute("""
+    CREATE VIRTUAL TABLE IF NOT EXISTS global_search_index USING fts5(
+        item_id,
+        user_id,
+        type,
+        title,
+        content
+    )""")
+
+    # Triggers for notes
+    conn.execute("DROP TRIGGER IF EXISTS notes_after_insert")
+    conn.execute("DROP TRIGGER IF EXISTS notes_after_delete")
+    conn.execute("DROP TRIGGER IF EXISTS notes_after_update")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS notes_after_insert AFTER INSERT ON notes BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (
+            new.id,
+            new.user_id,
+            CASE
+                WHEN UPPER(new.folder) IN ('HLD', 'LLD', 'SYSTEM DESIGN')
+                     OR new.tags LIKE '%"hld"%'
+                     OR new.tags LIKE '%"lld"%'
+                     OR new.tags LIKE '%"system design"%'
+                THEN 'hld'
+                ELSE 'note'
+            END,
+            new.title,
+            new.content
+        );
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS notes_after_delete AFTER DELETE ON notes BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type IN ('note', 'hld');
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS notes_after_update AFTER UPDATE ON notes BEGIN
+        DELETE FROM global_search_index WHERE item_id = new.id AND type IN ('note', 'hld');
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (
+            new.id,
+            new.user_id,
+            CASE
+                WHEN UPPER(new.folder) IN ('HLD', 'LLD', 'SYSTEM DESIGN')
+                     OR new.tags LIKE '%"hld"%'
+                     OR new.tags LIKE '%"lld"%'
+                     OR new.tags LIKE '%"system design"%'
+                THEN 'hld'
+                ELSE 'note'
+            END,
+            new.title,
+            new.content
+        );
+    END""")
+
+    # Triggers for todos
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS todos_after_insert AFTER INSERT ON todos BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'todo', new.title, new.description);
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS todos_after_delete AFTER DELETE ON todos BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'todo';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS todos_after_update AFTER UPDATE ON todos BEGIN
+        UPDATE global_search_index SET title = new.title, content = new.description
+        WHERE item_id = new.id AND type = 'todo';
+    END""")
+
+    # Triggers for flashcards
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS flashcards_after_insert AFTER INSERT ON flashcards BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'flashcard', new.front, new.back);
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS flashcards_after_delete AFTER DELETE ON flashcards BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'flashcard';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS flashcards_after_update AFTER UPDATE ON flashcards BEGIN
+        UPDATE global_search_index SET title = new.front, content = new.back
+        WHERE item_id = new.id AND type = 'flashcard';
+    END""")
+
+    # Triggers for journal_entries
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS journal_after_insert AFTER INSERT ON journal_entries BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'journal', new.date, new.content);
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS journal_after_delete AFTER DELETE ON journal_entries BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'journal';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS journal_after_update AFTER UPDATE ON journal_entries BEGIN
+        UPDATE global_search_index SET title = new.date, content = new.content
+        WHERE item_id = new.id AND type = 'journal';
+    END""")
+
+    # Triggers for leetcode
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS leetcode_after_insert AFTER INSERT ON leetcode BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'leetcode', new.title, new.notes);
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS leetcode_after_delete AFTER DELETE ON leetcode BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'leetcode';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS leetcode_after_update AFTER UPDATE ON leetcode BEGIN
+        UPDATE global_search_index SET title = new.title, content = new.notes
+        WHERE item_id = new.id AND type = 'leetcode';
+    END""")
+
+    # Triggers for habits
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS habits_after_insert AFTER INSERT ON habits BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'habit', new.name, '');
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS habits_after_delete AFTER DELETE ON habits BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'habit';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS habits_after_update AFTER UPDATE ON habits BEGIN
+        UPDATE global_search_index SET title = new.name, content = ''
+        WHERE item_id = new.id AND type = 'habit';
+    END""")
+
+    # Triggers for goals
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS goals_after_insert AFTER INSERT ON goals BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'goal', new.title, new.unit);
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS goals_after_delete AFTER DELETE ON goals BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'goal';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS goals_after_update AFTER UPDATE ON goals BEGIN
+        UPDATE global_search_index SET title = new.title, content = new.unit
+        WHERE item_id = new.id AND type = 'goal';
+    END""")
+
+    # Rebuild full-text search index from active database tables
+    conn.execute("DELETE FROM global_search_index")
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'todo', title, description FROM todos
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id,
+               CASE
+                   WHEN UPPER(folder) IN ('HLD', 'LLD', 'SYSTEM DESIGN')
+                        OR tags LIKE '%"hld"%'
+                        OR tags LIKE '%"lld"%'
+                        OR tags LIKE '%"system design"%'
+                   THEN 'hld'
+                   ELSE 'note'
+               END,
+               title, content FROM notes
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'flashcard', front, back FROM flashcards
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'journal', date, content FROM journal_entries
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'leetcode', title, notes FROM leetcode
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'habit', name, '' FROM habits
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'goal', title, unit FROM goals
+    """)
+
     conn.commit()
     conn.close()
     rag.ensure_tables()
@@ -919,7 +1132,9 @@ def create_note(note: NoteCreate, uid: int = Depends(verify_token)):
     conn.close()
     d = dict(row)
     d["tags"] = json.loads(d["tags"])
-    rag.index_item_async(uid, "hld-note" if d["folder"] == "HLD" else "note", d["id"], d["title"], d["content"])
+    tags_lower = [t.lower() for t in d.get("tags", [])]
+    is_hld = (d.get("folder") or "").upper() in ("HLD", "LLD", "SYSTEM DESIGN") or any(t in tags_lower for t in ("hld", "lld", "system design", "design"))
+    rag.index_item_async(uid, "hld-note" if is_hld else "note", d["id"], d["title"], d["content"])
     return d
 
 @app.patch("/api/notes/{note_id}")
@@ -939,7 +1154,9 @@ def update_note(note_id: int, update: NoteUpdate, uid: int = Depends(verify_toke
     conn.close()
     d = dict(row)
     d["tags"] = json.loads(d["tags"])
-    rag.index_item_async(uid, "hld-note" if d["folder"] == "HLD" else "note", d["id"], d["title"], d["content"])
+    tags_lower = [t.lower() for t in d.get("tags", [])]
+    is_hld = (d.get("folder") or "").upper() in ("HLD", "LLD", "SYSTEM DESIGN") or any(t in tags_lower for t in ("hld", "lld", "system design", "design"))
+    rag.index_item_async(uid, "hld-note" if is_hld else "note", d["id"], d["title"], d["content"])
     return d
 
 @app.delete("/api/notes/{note_id}")
@@ -2715,65 +2932,121 @@ def delete_prep(item_id: int, uid: int = Depends(verify_token)):
 def search_all(q: str, uid: int = Depends(verify_token)):
     if not q or len(q.strip()) < 2:
         return {"results": []}
+
+    words = [w for w in q.strip().split() if w]
+    fts_query = " AND ".join([f"{w}*" for w in words])
+
     conn = get_db()
-    like = f"%{q}%"
     results = []
+    try:
+        rows = conn.execute(
+            "SELECT item_id as id, type, title, content as snippet FROM global_search_index "
+            "WHERE user_id = ? AND global_search_index MATCH ? "
+            "ORDER BY rank LIMIT 30",
+            (uid, fts_query)
+        ).fetchall()
+        results = [dict(r) for r in rows]
+    except Exception:
+        # Fallback to LIKE query on FTS table columns if MATCH query fails or FTS5 syntax fails
+        like = f"%{q}%"
+        rows = conn.execute(
+            "SELECT item_id as id, type, title, content as snippet FROM global_search_index "
+            "WHERE user_id = ? AND (title LIKE ? OR content LIKE ?) "
+            "LIMIT 30",
+            (uid, like, like)
+        ).fetchall()
+        results = [dict(r) for r in rows]
+    finally:
+        conn.close()
 
-    # Todos
-    for r in conn.execute(
-        "SELECT id,'todo' as type,title,description as snippet FROM todos WHERE user_id=? AND (title LIKE ? OR description LIKE ?) LIMIT 10",
-        (uid, like, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # Notes
-    for r in conn.execute(
-        "SELECT id,'note' as type,title,content as snippet FROM notes WHERE user_id=? AND (title LIKE ? OR content LIKE ?) LIMIT 10",
-        (uid, like, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # Flashcards
-    for r in conn.execute(
-        "SELECT id,'flashcard' as type,front as title,back as snippet FROM flashcards WHERE user_id=? AND (front LIKE ? OR back LIKE ?) LIMIT 10",
-        (uid, like, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # Journal
-    for r in conn.execute(
-        "SELECT id,'journal' as type,title,content as snippet FROM journal WHERE user_id=? AND (title LIKE ? OR content LIKE ?) LIMIT 10",
-        (uid, like, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # LeetCode
-    for r in conn.execute(
-        "SELECT id,'leetcode' as type,title,notes as snippet FROM leetcode WHERE user_id=? AND (title LIKE ? OR notes LIKE ?) LIMIT 10",
-        (uid, like, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # Habits
-    for r in conn.execute(
-        "SELECT id,'habit' as type,name as title,'' as snippet FROM habits WHERE user_id=? AND name LIKE ? LIMIT 5",
-        (uid, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    # Goals
-    for r in conn.execute(
-        "SELECT id,'goal' as type,title,unit as snippet FROM goals WHERE user_id=? AND title LIKE ? LIMIT 5",
-        (uid, like)
-    ).fetchall():
-        results.append(dict(r))
-
-    conn.close()
     # Trim snippet to 120 chars
     for r in results:
         if r.get("snippet") and len(r["snippet"]) > 120:
             r["snippet"] = r["snippet"][:120] + "…"
     return {"results": results}
+
+
+@app.post("/api/search/reindex")
+def rebuild_search_index(uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM global_search_index WHERE user_id = ?", (uid,))
+        
+        counts = {}
+        
+        # todos
+        counts["tasks"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'todo', title, description FROM todos WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # notes
+        counts["notes"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, "
+            "CASE "
+            "  WHEN UPPER(folder) IN ('HLD', 'LLD', 'SYSTEM DESIGN') "
+            "       OR tags LIKE '%\"hld\"%' "
+            "       OR tags LIKE '%\"lld\"%' "
+            "       OR tags LIKE '%\"system design\"%' "
+            "  THEN 'hld' "
+            "  ELSE 'note' "
+            "END, "
+            "title, content FROM notes WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # flashcards
+        counts["flashcards"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'flashcard', front, back FROM flashcards WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # journal
+        counts["journal"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'journal', date, content FROM journal_entries WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # leetcode
+        counts["leetcode"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'leetcode', title, notes FROM leetcode WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # habits
+        counts["habits"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'habit', name, '' FROM habits WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        # goals
+        counts["goals"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'goal', title, unit FROM goals WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+
+        # code files
+        counts["code_files"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'editor', name, content FROM code_files WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+        
+        conn.commit()
+        return {"status": "success", "counts": counts}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
 
 
 # ─── DOCUMENT VAULT ───────────────────────────────────────────────────────────
@@ -2924,11 +3197,10 @@ async def auto_organize_documents(uid: int = Depends(verify_token)):
             tags     = item.get("tags", [])
             if not doc_id:
                 continue
-            tags_str = ", ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
-            full_desc = f"{desc}\nTags: {tags_str}" if tags_str else desc
+            tags_json = json.dumps(tags) if isinstance(tags, list) else json.dumps([tags])
             conn.execute(
-                "UPDATE documents SET category=?, description=? WHERE id=? AND user_id=?",
-                (category, full_desc, doc_id, uid)
+                "UPDATE documents SET category=?, description=?, tags=? WHERE id=? AND user_id=?",
+                (category, desc, tags_json, doc_id, uid)
             )
         conn.commit()
         updated = [dict(r) for r in conn.execute(
@@ -3122,16 +3394,13 @@ async def analyze_document(doc_id: int, uid: int = Depends(verify_token)):
     category    = result.get("category", "Other")
     description = result.get("description", "")
     tags        = result.get("tags", [])
-    if isinstance(tags, list):
-        tags_str = ", ".join(str(t) for t in tags)
-    else:
-        tags_str = str(tags)
+    tags_json = json.dumps(tags) if isinstance(tags, list) else json.dumps([tags])
 
     # ── Persist back to DB ───────────────────────────────────────────────────
     conn = get_db()
     conn.execute(
-        "UPDATE documents SET category=?, description=? WHERE id=? AND user_id=?",
-        (category, f"{description}\nTags: {tags_str}" if tags_str else description, doc_id, uid)
+        "UPDATE documents SET category=?, description=?, tags=? WHERE id=? AND user_id=?",
+        (category, description, tags_json, doc_id, uid)
     )
     conn.commit()
     updated = dict(conn.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone())

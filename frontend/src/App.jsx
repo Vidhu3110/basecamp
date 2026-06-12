@@ -6,8 +6,8 @@ import CommandPalette from './components/CommandPalette'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import FloatingAI from './components/FloatingAI'
-import FloatingPet from './components/FloatingPet'
 import SearchBar from './components/SearchBar'
+import LiquidGlass from './components/LiquidGlass'
 import { PageTransition } from './components/shared'
 import {
   ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft,
@@ -40,6 +40,7 @@ const SleepPage        = lazy(() => import('./pages/SleepPage'))
 const CookTrackerPage  = lazy(() => import('./pages/CookTracker'))
 const MockInterviewPage = lazy(() => import('./pages/MockInterviewPage'))
 const StudyCompanionPage = lazy(() => import('./pages/StudyCompanionPage'))
+const AIPlannerPage      = lazy(() => import('./pages/AIPlannerPage'))
 
 const PAGES = {
   home: HomePage,
@@ -68,6 +69,7 @@ const PAGES = {
   'cook-tracker': CookTrackerPage,
   interview: MockInterviewPage,
   companion: StudyCompanionPage,
+  'ai-planner': AIPlannerPage,
 }
 
 const PAGE_LABELS = {
@@ -80,6 +82,7 @@ const PAGE_LABELS = {
   'cook-tracker': 'Cook Tracker',
   interview: 'Mock Interview',
   companion: 'Study Pet',
+  'ai-planner': 'AI Planner',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -124,12 +127,19 @@ export default function App() {
     return saved && PAGES[saved] ? [saved] : ['home']
   })
   const [historyIndex, setHistoryIndex] = useState(0)
-  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(() => {
+    const saved = localStorage.getItem('dashboard_fullscreen')
+    return saved !== null ? saved === 'true' : true
+  })
 
-  // Persist page selections to localStorage
+  // Persist page selections and view mode to localStorage
   useEffect(() => {
     localStorage.setItem('dashboard_active_page', active)
   }, [active])
+
+  useEffect(() => {
+    localStorage.setItem('dashboard_fullscreen', String(isFullscreen))
+  }, [isFullscreen])
 
   // Aurora hue shift by time of day: cooler in morning, warmer in evening
   useEffect(() => {
@@ -213,7 +223,7 @@ export default function App() {
 
   // ── Shared top bar (used in both normal + fullscreen) ──────────────────────
   const TopBar = (
-    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 sticky top-4 z-40 rounded-2xl border border-[var(--glass-border)] shadow-sm mt-4 mx-5 md:mx-8" style={{ background: 'var(--topbar-bg)', backdropFilter: 'blur(24px) saturate(150%)', WebkitBackdropFilter: 'blur(24px) saturate(150%)' }}>
+    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 sticky top-4 z-40 rounded-2xl border shadow-sm mt-4 mx-5 md:mx-8 liquid-glass-topbar" style={{ backdropFilter: 'blur(var(--lg-blur)) saturate(180%)', WebkitBackdropFilter: 'blur(var(--lg-blur)) saturate(180%)' }}>
       <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
         style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
         <ArrowLeft size={15} />
@@ -239,9 +249,15 @@ export default function App() {
 
       <div className="flex-1" />
 
-      <SearchBar onNavigate={(type) => {
-        const map = { todo:'todos', note:'notes', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
-        if (map[type]) navigate(map[type])
+      <SearchBar onNavigate={(type, id) => {
+        const map = { todo:'todos', note:'notes', hld:'hld', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
+        if (map[type]) {
+          if (id) {
+            const cleanId = String(id).replace(/^[a-z]+-/, '')
+            localStorage.setItem('dashboard_pending_item_select', cleanId)
+          }
+          navigate(map[type])
+        }
       }} />
 
       <TopbarClock />
@@ -258,9 +274,11 @@ export default function App() {
   if (isFullscreen) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-background overflow-hidden">
+        <NavDock active={active} setActive={navigate} user={user} logout={logout} />
+
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
         {TopBar}
-        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8">
+        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
@@ -270,7 +288,7 @@ export default function App() {
           </ErrorBoundary>
         </div>
         <FloatingAI active={active} onNavigate={navigate} />
-        <FloatingPet />
+        <LiquidGlass />
       </div>
     )
   }
@@ -297,7 +315,7 @@ export default function App() {
       </main>
 
       <FloatingAI active={active} onNavigate={navigate} />
-      <FloatingPet />
+      <LiquidGlass />
     </div>
   )
 }

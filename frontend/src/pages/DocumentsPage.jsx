@@ -480,80 +480,89 @@ export default function DocumentsPage() {
                   <Card
                     key={doc.id}
                     moduleHue="var(--accent)"
-                    className="group flex flex-col p-4 rounded-xl border border-[var(--glass-border-subtle)]"
+                    className="group flex flex-col p-4 rounded-2xl border border-[var(--glass-border-subtle)] hover:border-[var(--accent)] hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 bg-[var(--card)] justify-between"
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-lg bg-[rgba(var(--accent-rgb),0.1)] flex items-center justify-center flex-shrink-0 border border-[rgba(var(--accent-rgb),0.15)]">
-                        <Icon size={18} className="text-[var(--accent)]" />
+                    <div>
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-[rgba(var(--accent-rgb),0.1)] flex items-center justify-center flex-shrink-0 border border-[rgba(var(--accent-rgb),0.15)]">
+                          <Icon size={18} className="text-[var(--accent)]" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="color-foreground text-xs font-semibold truncate font-heading" title={doc.original_name}>
+                            {doc.original_name}
+                          </p>
+                          <p className="text-[10px] text-foreground-muted mt-0.5 font-mono">
+                            {fmt_size(doc.file_size || 0)}
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="color-foreground text-xs font-semibold truncate font-heading" title={doc.original_name}>
-                          {doc.original_name}
-                        </p>
-                        <p className="text-[10px] text-foreground-muted mt-0.5 font-mono">
-                          {fmt_size(doc.file_size || 0)}
-                        </p>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 mt-3 flex-wrap">
-                      <Badge color="var(--accent)" className="text-[9px] py-0 px-2 rounded-full font-heading flex items-center gap-1">
-                        <Tag size={9} /> {doc.category}
-                      </Badge>
+                      <div className="flex items-center gap-1.5 mt-3 flex-wrap">
+                        <Badge color="var(--accent)" className="text-[9.5px] py-0.5 px-2 rounded-full font-heading flex items-center gap-1 font-bold font-sans">
+                          <Tag size={9} /> {doc.category}
+                        </Badge>
+                      </div>
+
                       {doc.description && (
-                        <span className="text-[10px] text-foreground-muted truncate max-w-[120px] font-sans" title={doc.description}>
+                        <p className="text-xs text-foreground-muted mt-2.5 font-sans line-clamp-2 leading-relaxed" title={doc.description}>
                           {doc.description}
-                        </span>
+                        </p>
+                      )}
+
+                      {docTags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-3">
+                          {docTags.map(t => (
+                            <span key={t} className="text-[9px] font-semibold text-foreground-muted font-mono bg-white/5 border border-[var(--border)]/30 px-1.5 py-0.5 rounded-md transition-all hover:text-teal-400 hover:border-teal-500/20">
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
 
-                    {docTags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {docTags.slice(0, 3).map(t => (
-                          <span key={t} className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--glass)] text-foreground-muted font-mono border border-[var(--glass-border-subtle)]">
-                            #{t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <p className="text-[9px] text-foreground-muted mt-3 font-mono opacity-60">
-                      {new Date(doc.uploaded_at).toLocaleDateString()}
-                    </p>
-
-                    <div className="flex gap-1.5 mt-3 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-150">
-                      {is_previewable(doc.file_type) && (
+                    <div>
+                      <div className="flex items-center justify-between gap-1.5 pt-3 border-t border-[var(--border)]/30 mt-4 select-none">
+                        <p className="text-[9px] text-foreground-muted font-mono opacity-65">
+                          {new Date(doc.uploaded_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </p>
                         <Button
-                          onClick={() => doPreview(doc)}
-                          variant="primary"
-                          className="flex items-center gap-1.5 text-[10px] py-1 px-2.5 font-semibold text-background rounded-lg"
+                          onClick={e => { e.stopPropagation(); doDelete(doc.id) }}
+                          variant="ghost"
+                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-md text-foreground-muted hover:text-rose-400 bg-transparent hover:bg-white/5"
+                          title="Delete Document"
                         >
-                          <Eye size={12} /> Open
+                          <Trash2 size={13} />
                         </Button>
-                      )}
-                      <Button
-                        onClick={() => doAnalyze(doc)}
-                        disabled={analyzingId === doc.id}
-                        variant="glass"
-                        className="flex items-center gap-1 text-[10px] py-1 px-2 text-foreground-secondary rounded-lg"
-                      >
-                        {analyzingId === doc.id ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} className="text-violet-400" />}
-                        <span>AI Tag</span>
-                      </Button>
-                      <Button
-                        onClick={() => doDownload(doc)}
-                        variant="glass"
-                        className="p-1 px-2 text-foreground-muted rounded-lg"
-                      >
-                        <Download size={12} />
-                      </Button>
-                      <Button
-                        onClick={() => doDelete(doc.id)}
-                        variant="ghost"
-                        className="p-1 px-2 text-rose-500 hover:text-rose-400 rounded-lg ml-auto"
-                      >
-                        <Trash2 size={12} />
-                      </Button>
+                      </div>
+
+                      <div className="flex gap-1.5 mt-3 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-200 select-none">
+                        {is_previewable(doc.file_type) && (
+                          <Button
+                            onClick={() => doPreview(doc)}
+                            variant="primary"
+                            className="flex-grow flex items-center justify-center gap-1.5 text-[10px] py-1.5 font-semibold text-background rounded-lg"
+                          >
+                            <Eye size={12} /> Open
+                          </Button>
+                        )}
+                        <Button
+                          onClick={() => doAnalyze(doc)}
+                          disabled={analyzingId === doc.id}
+                          variant="glass"
+                          className="flex-grow flex items-center justify-center gap-1 text-[10px] py-1.5 text-foreground-secondary rounded-lg"
+                        >
+                          {analyzingId === doc.id ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} className="text-violet-400" />}
+                          <span>AI Tag</span>
+                        </Button>
+                        <Button
+                          onClick={() => doDownload(doc)}
+                          variant="glass"
+                          className="p-1.5 text-foreground-muted rounded-lg flex-shrink-0"
+                          title="Download File"
+                        >
+                          <Download size={12} />
+                        </Button>
+                      </div>
                     </div>
                   </Card>
                 )

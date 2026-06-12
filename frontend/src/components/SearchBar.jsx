@@ -3,11 +3,12 @@ import { api } from '../utils/api'
 import { Search, X, FileText, CheckSquare, BookOpen, PenLine, Code2 } from 'lucide-react'
 
 const TYPE_META = {
-  todo:      { label: 'Todo',       icon: CheckSquare, color: 'text-blue-400' },
-  note:      { label: 'Note',       icon: FileText,    color: 'text-yellow-400' },
-  flashcard: { label: 'Flashcard',  icon: BookOpen,    color: 'text-green-400' },
-  journal:   { label: 'Journal',    icon: PenLine,     color: 'text-pink-400' },
-  leetcode:  { label: 'LeetCode',   icon: Code2,       color: 'text-orange-400' },
+  todo:      { label: 'Todo',          icon: CheckSquare, color: 'text-blue-400' },
+  note:      { label: 'Note',          icon: FileText,    color: 'text-yellow-400' },
+  hld:       { label: 'System Design', icon: FileText,    color: 'text-teal-400' },
+  flashcard: { label: 'Flashcard',     icon: BookOpen,    color: 'text-green-400' },
+  journal:   { label: 'Journal',       icon: PenLine,     color: 'text-pink-400' },
+  leetcode:  { label: 'LeetCode',      icon: Code2,       color: 'text-orange-400' },
 }
 
 export default function SearchBar({ onNavigate }) {

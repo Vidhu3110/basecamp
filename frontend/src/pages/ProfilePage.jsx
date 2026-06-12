@@ -7,7 +7,7 @@ import {
   User, Briefcase, Github, Linkedin, Globe, Save, Edit3,
   Check, Loader2, Palette, Calendar, Code2,
   BookOpen, FileText, Zap, X,
-  CheckSquare, NotebookPen, ArrowUpRight
+  CheckSquare, NotebookPen, ArrowUpRight, Database, RefreshCw
 } from 'lucide-react'
 import { Card, Button, Input, PageTransition } from '../components/shared'
 
@@ -53,6 +53,46 @@ export default function ProfilePage() {
   const [form, setForm]       = useState({
     bio: '', role: '', avatar_color: 'purple', github: '', linkedin: '', website: '',
   })
+  
+  const [reindexing, setReindexing] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [reindexCounts, setReindexCounts] = useState(null)
+
+  const handleReindex = async () => {
+    if (reindexing) return
+    setReindexing(true)
+    setProgress(0)
+    setReindexCounts(null)
+
+    const timer = setInterval(() => {
+      setProgress(prev => {
+        if (prev >= 90) {
+          clearInterval(timer)
+          return 90
+        }
+        return prev + Math.floor(Math.random() * 8) + 4
+      })
+    }, 80)
+
+    try {
+      const res = await api.reindex()
+      clearInterval(timer)
+      setProgress(100)
+      if (res && res.counts) {
+        setReindexCounts(res.counts)
+      }
+      toast.success('Search index rebuilt successfully!')
+      setTimeout(() => {
+        setReindexing(false)
+        setProgress(0)
+      }, 3000)
+    } catch (err) {
+      clearInterval(timer)
+      setReindexing(false)
+      setProgress(0)
+      toast.error('Reindexing failed.')
+    }
+  }
 
   useEffect(() => {
     api.me().then(data => {
@@ -349,6 +389,68 @@ export default function ProfilePage() {
                   </div>
                 ))}
               </div>
+            </Card>
+
+            <Card hoverable={false} className="border border-[var(--border)] bg-[var(--surface)] p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] font-heading">Performance</span>
+                  <h2 className="mt-1 text-base font-bold text-[var(--text)] font-heading">Search Indexing</h2>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--accent-light)] text-[var(--accent)] shrink-0">
+                  <Database size={18} />
+                </div>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                If search results are missing items or feel out of date, rebuild the global search database. This will re-index all notes, tasks, flashcards, journal entries, code files, habits, and goals.
+              </p>
+              
+              {reindexing && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-wider">
+                    <span>Rebuilding Index</span>
+                    <span>{progress}%</span>
+                  </div>
+                  <div className="w-full bg-[var(--bg-2)] h-2 rounded-full overflow-hidden border border-[var(--border)]/20">
+                    <div 
+                      className="h-full bg-gradient-to-r from-[var(--accent)] to-purple-500 transition-all duration-300 ease-out"
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {progress === 100 && reindexCounts && (
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--glass)] p-3 text-[10px] text-[var(--text-muted)] font-mono leading-relaxed space-y-1">
+                  <div className="font-bold text-[var(--text-secondary)] mb-1">Index Rebuild Successful:</div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    {Object.entries(reindexCounts).map(([cat, count]) => (
+                      <div key={cat} className="flex justify-between">
+                        <span className="capitalize">{cat.replace('_', ' ')}:</span>
+                        <span className="font-bold text-[var(--text)]">{count}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                onClick={handleReindex}
+                disabled={reindexing}
+                className="w-full btn btn-primary flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-sm mt-1"
+              >
+                {reindexing ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Indexing Workspace...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw size={14} />
+                    <span>Optimize & Rebuild Index</span>
+                  </>
+                )}
+              </button>
             </Card>
 
           </div>

@@ -21,13 +21,19 @@ def main():
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
 
-    notes = conn.execute("SELECT id, user_id, title, content, folder FROM notes").fetchall()
+    notes = conn.execute("SELECT id, user_id, title, content, folder, tags FROM notes").fetchall()
     bookmarks = conn.execute("SELECT id, user_id, title, url, category FROM bookmarks").fetchall()
     conn.close()
 
     total = 0
+    import json
     for n in notes:
-        source_type = "hld-note" if n["folder"] == "HLD" else "note"
+        try:
+            tags_lower = [t.lower() for t in json.loads(n["tags"] or "[]")]
+        except Exception:
+            tags_lower = []
+        is_hld = (n["folder"] or "").upper() in ("HLD", "LLD", "SYSTEM DESIGN") or any(t in tags_lower for t in ("hld", "lld", "system design", "design"))
+        source_type = "hld-note" if is_hld else "note"
         rag.index_item(n["user_id"], source_type, n["id"], n["title"], n["content"] or "")
         total += 1
         print(f"  indexed {source_type} #{n['id']}: {n['title'][:60]}")

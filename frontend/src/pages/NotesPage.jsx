@@ -8,11 +8,13 @@ import mermaid from 'mermaid'
 import Editor from '@monaco-editor/react'
 import {
   Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles, ChevronLeft,
+  FolderPlus,
   Heading1, Heading2, Heading3, List, CheckSquare, Code, Quote, Bold, Italic, Check, Loader2,
   Image as ImageIcon, Columns2, Minus, BookMarked, Hash, Network, CornerDownLeft,
   Wand2, Zap, ExternalLink
 } from 'lucide-react'
 import { Card, Button, Input, EmptyState, Badge } from '../components/shared'
+import PageTransition from '../components/shared/PageTransition'
 
 // Initialize Mermaid
 mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' })
@@ -145,6 +147,68 @@ export default function NotesPage() {
   const [isAIEnhancing, setIsAIEnhancing] = useState(false)
   const [aiSummary, setAiSummary] = useState(null)
   const [isSummarizing, setIsSummarizing] = useState(false)
+  const [organizing, setOrganizing] = useState(false)
+
+  const getContentSnippet = (content) => {
+    if (!content) return "No content yet. Click to start drafting..."
+    const clean = content
+      .replace(/^#+\s+/gm, '') 
+      .replace(/```[\s\S]*?```/gm, '') 
+      .replace(/!\[.*?\]\(.*?\)/g, '') 
+      .replace(/\|.*?\|/g, '') 
+      .replace(/^\s*[-*+]\s+/gm, '') 
+      .replace(/\s+/g, ' ') 
+      .trim()
+    return clean.length > 120 ? clean.substring(0, 120) + '...' : clean || "No text content yet. Click to edit."
+  }
+
+  const handleOrganize = async () => {
+    setOrganizing(true)
+    try {
+      await api.autoOrganizeNotes()
+      const allNotes = await api.getNotes()
+      const filtered = allNotes.filter(n => {
+        const folder = (n.folder || '').toUpperCase()
+        if (['HLD', 'LLD', 'SYSTEM DESIGN'].includes(folder)) return false
+        if (n.tags && n.tags.some(t => ['hld', 'lld', 'system design'].includes(t.toLowerCase()))) return false
+        return true
+      })
+      setNotes(filtered)
+      if (selected) {
+        const u = filtered.find(x => x.id === selected.id)
+        if (u) setSelected(u)
+      }
+      toast.success('AI organized notes tags ✨')
+    } catch {
+      toast.error('Failed to organize tags')
+    } finally {
+      setOrganizing(false)
+    }
+  }
+
+  const handleCreateFolderWithName = async (folderName) => {
+    if (SYSTEM_DESIGN_FOLDERS.includes(folderName.toLowerCase().trim())) {
+      toast.error(`"${folderName}" is reserved for System Design.`)
+      return
+    }
+    try {
+      const n = await api.createNote({ title: 'New Note', content: '', folder: folderName, tags: [] })
+      setNotes(prev => [n, ...prev])
+      setFilterFolder(folderName)
+      setSelected(n)
+      setIsEditing(true)
+      toast.success(`Folder "${folderName}" created`)
+    } catch {
+      toast.error('Failed to create folder')
+    }
+  }
+
+  const handleCreateFolderPrompt = () => {
+    const name = window.prompt("Enter new folder name:")
+    if (name && name.trim()) {
+      handleCreateFolderWithName(name.trim())
+    }
+  }
 
   // Load notes (excluding HLD/LLD/System Design)
   useEffect(() => {
@@ -156,7 +220,7 @@ export default function NotesPage() {
         return true
       })
       setNotes(filtered)
-      if (filtered.length > 0) setSelected(filtered[0])
+      // Note: We don't automatically select the first note so that we default to the Grid View, matching HLD Page.
     })
   }, [])
 
@@ -165,6 +229,7 @@ export default function NotesPage() {
       const pending = localStorage.getItem('dashboard_pending_item_select')
       if (pending) {
         const match = notes.find(n =>
+          String(n.id) === pending ||
           n.title.toLowerCase().includes(pending.toLowerCase()) ||
           n.tags?.some(t => t.toLowerCase() === pending.toLowerCase())
         )
@@ -592,186 +657,239 @@ export default function NotesPage() {
   const tocItems = parseTOC(draft.content)
 
   return (
-    <div className="mx-auto flex max-w-content gap-0 lg:gap-4 w-full relative h-[calc(100vh-120px)] page-enter">
+    <PageTransition pageKey="notes">
+      <div className="flex flex-col gap-4 h-[calc(100vh-120px)] min-h-0">
+        {!selected ? (
+          /* GRID LIST VIEW */
+          <>
+            {/* Header Dashboard section */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[var(--border)]/40 pb-5 shrink-0">
+              <div>
+                <h1 className="font-heading text-2xl font-bold text-[var(--text)] flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-500/10 text-teal-400 shrink-0">
+                    <FileText size={20} />
+                  </div>
+                  Personal Notes & Documentation
+                </h1>
+                <p className="text-[var(--text-secondary)] text-sm mt-1 font-sans">Capture ideas, draft design notes, organize projects, and use AI support to format and tag contents.</p>
+              </div>
 
-      {/* COLUMN 1: Folders Sidebar */}
-      <div
-        className={`shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full w-48 ${
-          isEditing ? 'hidden' : 'hidden lg:flex'
-        }`}
-        style={{ borderRight: '1px solid var(--border)' }}
-      >
-        <div className="flex-grow space-y-4">
-          <div className="space-y-0.5">
-            <p className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 mb-2.5 text-foreground-muted">Folders</p>
-            {folders.map(f => {
-              const isActive = filterFolder === f
-              const Icon = isActive ? FolderOpen : Folder
-              return (
-                <div key={f} className="w-full flex items-center justify-between rounded-xl group/folder transition-all" style={{ background: isActive ? 'var(--accent-light)' : 'transparent' }}>
-                  <button
-                    onClick={() => { setFilterFolder(f); setFilterTag('') }}
-                    className="flex-1 flex items-center gap-2 px-2.5 py-1.5 text-xs text-left transition-all duration-150 font-semibold"
-                    style={{ color: isActive ? 'var(--accent)' : 'var(--text-secondary)', border: '0', background: 'none', cursor: 'pointer' }}
-                    title={f}
-                  >
-                    {f === 'All' ? <FileText size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} /> :
-                      <Icon size={13} style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }} />}
-                    <span className="flex-1 truncate text-left">{f}</span>
-                  </button>
-                  {f !== 'All' && (
-                    <button
-                      onClick={e => { e.stopPropagation(); handleDeleteFolder(f) }}
-                      className="opacity-0 group-hover/folder:opacity-100 transition-opacity p-1 hover:text-red-500 bg-transparent border-0 cursor-pointer mr-1.5 flex-shrink-0 flex items-center justify-center text-foreground-muted"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  )}
-                  <span className="text-[10px] font-bold font-mono opacity-50 pr-2 select-none group-hover/folder:hidden flex-shrink-0 text-foreground-muted">
-                    {f === 'All' ? notes.length : notes.filter(n => n.folder === f).length}
-                  </span>
+              {/* Utility / Control Row */}
+              <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                <div className="relative flex-1 md:w-64 md:flex-initial">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+                  <Input 
+                    className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted w-full" 
+                    placeholder="Search notes or tags…" 
+                    value={search} 
+                    onChange={e => setSearch(e.target.value)} 
+                  />
                 </div>
-              )
-            })}
-          </div>
 
-          {allTags.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-extrabold uppercase tracking-widest px-2.5 text-foreground-muted">Tags</p>
-              <div className="flex flex-wrap gap-1 px-2.5">
+                <div className="flex gap-2 shrink-0">
+                  <Button 
+                    variant="secondary" 
+                    className="w-9 h-9 p-0 flex items-center justify-center shrink-0 border-[var(--border)] hover:bg-[var(--glass-hover)]"
+                    onClick={handleOrganize}
+                    disabled={organizing || notes.length === 0}
+                    title="Auto-tag notes with AI"
+                  >
+                    {organizing ? <Loader2 size={13} className="animate-spin text-[var(--accent)]" /> : <Sparkles size={13} className="text-teal-400" />}
+                  </Button>
+                  <Button variant="primary" className="py-2 px-3.5 flex items-center gap-1.5 text-background font-bold text-xs" onClick={createNote}>
+                    <Plus size={14} /> Add Note
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Folder pills bar */}
+            <div className="flex flex-wrap items-center gap-2 select-none shrink-0 py-1 overflow-x-auto scrollbar-hide max-w-full">
+              {folders.map(f => {
+                const isActive = filterFolder === f
+                const isAll = f === 'All'
+                return (
+                  <div
+                    key={f}
+                    className={`group relative flex items-center rounded-xl transition-all border ${
+                      isActive
+                        ? 'bg-teal-500/10 text-teal-400 border-teal-500/30'
+                        : 'bg-[var(--glass)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--glass-hover)]'
+                    }`}
+                  >
+                    <button
+                      onClick={() => {
+                        setFilterFolder(f)
+                        setFilterTag('')
+                      }}
+                      className="px-3.5 py-1.5 text-xs font-bold transition-all border-0 bg-transparent cursor-pointer flex items-center gap-1.5"
+                    >
+                      {isAll ? <FileText size={12} /> : <Folder size={12} />}
+                      <span>{f}</span>
+                      <span className="text-[10px] opacity-50 font-mono font-bold">
+                        ({isAll ? notes.length : notes.filter(n => n.folder === f).length})
+                      </span>
+                    </button>
+                    {!isAll && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDeleteFolder(f)
+                        }}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity pr-2 hover:text-red-500 bg-transparent border-0 cursor-pointer flex items-center justify-center text-foreground-muted animate-fade-in"
+                        title="Delete Folder"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+              
+              <button
+                onClick={handleCreateFolderPrompt}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-teal-500 hover:bg-teal-500/10 transition-colors border border-dashed border-teal-500/30 cursor-pointer bg-transparent"
+              >
+                <Plus size={13} />
+                <span>New Folder</span>
+              </button>
+            </div>
+
+            {/* Tag pills bar */}
+            {allTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 py-1 select-none shrink-0 overflow-x-auto scrollbar-hide max-w-full">
+                <span className="text-[10px] font-extrabold uppercase tracking-widest text-foreground-muted mr-1">Tags:</span>
                 {allTags.map(t => {
                   const isActive = filterTag === t
                   return (
                     <button
                       key={t}
                       onClick={() => setFilterTag(isActive ? '' : t)}
-                      className="tag-pill text-[9px] cursor-pointer flex items-center gap-0.5 transition-all hover:-translate-y-0.5 rounded-lg px-2 py-0.5 border"
-                      style={{ 
-                        background: isActive ? 'var(--accent)' : 'var(--glass)', 
-                        color: isActive ? '#fff' : 'var(--text-secondary)', 
-                        borderColor: isActive ? 'var(--accent)' : 'var(--border)' 
-                      }}
+                      className={`tag-pill text-[10px] font-semibold cursor-pointer flex items-center gap-1 transition-all rounded-lg px-2.5 py-0.5 border ${
+                        isActive
+                          ? 'bg-teal-500 border-teal-500 text-white shadow-sm'
+                          : 'bg-[var(--glass)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--glass-hover)]'
+                      }`}
                     >
-                      <Tag size={8} /><span className="truncate max-w-[80px]">{t}</span>
+                      <Tag size={9} />
+                      <span>{t}</span>
                     </button>
                   )
                 })}
               </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        <div className="pt-2.5 border-t flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-          {isCreatingFolder ? (
-            <div className="flex gap-1 items-center px-1">
-              <Input className="text-[11px] py-1 px-1.5 flex-1" placeholder="Folder..." value={newFolderName}
-                onChange={e => setNewFolderName(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleCreateFolder(); if (e.key === 'Escape') setIsCreatingFolder(false) }}
-                autoFocus />
-              <Button variant="ghost" className="w-6 h-6 p-0" onClick={handleCreateFolder}><Plus size={11} /></Button>
-              <Button variant="ghost" className="w-6 h-6 p-0 text-red-500 hover:text-red-500 hover:bg-red-500/10" onClick={() => setIsCreatingFolder(false)}><X size={11} /></Button>
-            </div>
-          ) : (
-            <button onClick={() => setIsCreatingFolder(true)} className="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] text-left text-accent hover:bg-accent-light transition-colors border-0 cursor-pointer font-bold uppercase tracking-widest">
-              <Plus size={12} /><span>New Folder</span>
-            </button>
-          )}
-        </div>
-      </div>
+            {/* Main Grid View */}
+            <div className="flex-1 overflow-y-auto pr-0.5 pb-8 scrollbar-hide">
+              {filtered.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filtered.map(n => {
+                    return (
+                      <Card 
+                        key={n.id} 
+                        onClick={() => { setSelected(n); setIsEditing(false); setMobileView('detail') }}
+                        moduleHue="var(--accent)"
+                        className="p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4 border group transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl bg-[var(--card)] border-[var(--glass-border-subtle)] hover:border-[var(--accent)]"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <h3 className="text-sm font-bold truncate text-foreground font-heading leading-tight flex-grow">{n.title || 'Untitled Note'}</h3>
+                            <Button 
+                              variant="ghost"
+                              onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
+                              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-foreground-muted hover:text-rose-400 bg-transparent hover:bg-white/5 transition-opacity"
+                              title="Delete Note"
+                            >
+                              <Trash2 size={13} />
+                            </Button>
+                          </div>
 
-      {/* COLUMN 2: Notes List */}
-      <div
-        className={`flex flex-col h-full w-full lg:w-60 lg:shrink-0 ${
-          isEditing ? 'hidden' : (mobileView === 'detail' ? 'hidden lg:flex' : 'flex')
-        }`}
-        style={{ borderRight: '1px solid var(--border)' }}
-      >
-        <div className="flex items-center gap-2 p-2 pb-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-          <div className="relative flex-1">
-            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
-            <Input className="pl-7 text-[11px] py-1.5 w-full" placeholder="Search notes..." value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <Button variant="ghost" className="w-8 h-8 p-0 text-accent hover:text-accent hover:bg-accent-light flex items-center justify-center shrink-0" onClick={createNote} title="New Note">
-            <Edit3 size={15} />
-          </Button>
-        </div>
-
-        <div className="flex-grow overflow-y-auto divide-y divide-border/10 scrollbar-hide pr-1">
-          {filtered.map(n => {
-            const isSelected = selected?.id === n.id
-            const noteDate = formatRelativeTime(n.updated_at)
-            const cleanSnippet = (n.content || '').replace(/[#*`>_\-]/g, '').trim().slice(0, 50)
-            return (
-              <div
-                key={n.id}
-                onClick={() => { setSelected(n); setMobileView('detail') }}
-                className="p-3.5 cursor-pointer relative group flex flex-col gap-1 transition-all"
-                style={{ background: isSelected ? 'var(--accent-light)' : 'transparent' }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold truncate flex-grow" style={{ color: isSelected ? 'var(--text)' : 'var(--text-secondary)' }}>
-                    {n.title || 'New Note'}
-                  </span>
-                  <button
-                    onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-500 bg-transparent border-0 cursor-pointer p-0 text-foreground-muted"
-                  >
-                    <Trash2 size={11} />
+                          {/* Content Snippet */}
+                          <p className="text-xs text-foreground-muted leading-relaxed font-sans line-clamp-3">
+                            {getContentSnippet(n.content)}
+                          </p>
+                        </div>
+                        
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border)]/30 mt-1">
+                          <div className="flex items-center gap-1 text-[10px] font-semibold text-foreground-muted">
+                            <Clock size={10} />
+                            <span>{formatRelativeTime(n.updated_at)}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Badge color="var(--accent)" className="text-[9px] py-0.5 px-2.5 rounded-full font-heading bg-white/5 border-white/5 font-bold font-sans">
+                              {n.folder}
+                            </Badge>
+                            <div className="flex flex-wrap gap-1">
+                              {(n.tags || []).slice(0, 2).map(t => (
+                                <span key={t} className="text-[9px] font-semibold text-foreground-muted font-mono bg-white/5 border border-white/5 px-1.5 py-0.5 rounded-md">#{t}</span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-24 text-xs text-foreground-muted leading-relaxed font-sans select-none">
+                  <span>No notes found matching your filters.</span>
+                  <button onClick={() => { setSearch(''); setFilterFolder('All'); setFilterTag('') }} className="text-teal-400 font-bold hover:underline bg-transparent border-none cursor-pointer mt-2 mx-auto block font-heading">
+                    Clear Filters & Search
                   </button>
                 </div>
-                <div className="flex items-center gap-1.5 text-[10px] overflow-hidden whitespace-nowrap text-ellipsis">
-                  <span className="text-foreground-muted font-bold shrink-0">{noteDate}</span>
-                  <span className="text-foreground-muted opacity-60 truncate flex-1">{cleanSnippet || 'No additional text'}</span>
-                </div>
-              </div>
-            )
-          })}
-          {filtered.length === 0 && (
-            <div className="text-center py-12 text-xs text-foreground-muted opacity-50">No notes found</div>
-          )}
-        </div>
-      </div>
-
-      {/* COLUMN 3: Editor Panel */}
-      <div className={`flex-grow flex flex-col h-full bg-surface overflow-hidden rounded-r-2xl border border-border/20 ${mobileView === 'list' ? 'hidden lg:flex' : 'flex'}`}>
-        {selected ? (
-          <div className="h-full flex flex-col overflow-hidden relative">
-            
+              )}
+            </div>
+          </>
+        ) : (
+          /* NOTE DETAILS / CANVAS VIEW */
+          <Card
+            hoverable={false}
+            className="flex-1 flex flex-col overflow-hidden p-0 border border-[var(--border)] bg-[var(--surface)] shadow-2xl rounded-2xl"
+          >
             {/* Editor Edge Glow */}
             <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-500 z-10" />
 
             {/* Editor Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0 z-10 bg-background/20" style={{ borderColor: 'var(--border)' }}>
-              <button onClick={() => setMobileView('list')} className="lg:hidden flex items-center gap-1 text-xs text-foreground-muted hover:text-foreground mr-2 -ml-1 p-1">
-                <ChevronLeft size={16} />
-              </button>
+            <div className="flex flex-wrap items-center justify-between p-4 bg-[var(--glass)] border-b border-[var(--border)] gap-4 select-none">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <Button
+                  variant="ghost"
+                  onClick={() => { setSelected(null); setIsEditing(false); setMobileView('list') }}
+                  className="flex items-center justify-center p-1.5 text-foreground-muted hover:text-foreground font-bold"
+                >
+                  <ChevronLeft size={20} /> Back
+                </Button>
+                
+                <div className="flex-grow min-w-0 ml-2">
+                  <div className="flex items-center gap-3 select-none">
+                    <span className="text-[10px] font-bold px-2.5 py-1 border border-[var(--border)] rounded-lg bg-[var(--glass)] text-foreground-muted font-heading flex items-center gap-1.5">
+                      <Folder size={11} className="text-teal-500" />
+                      <input
+                        list="folder-list-datalist"
+                        value={draft.folder}
+                        onChange={e => handleDraftChange('folder', e.target.value)}
+                        className="bg-transparent border-none outline-none font-bold text-foreground-secondary w-24 focus:text-foreground text-[10px]"
+                        placeholder="Folder"
+                      />
+                      <datalist id="folder-list-datalist">
+                        {folders.filter(f => f !== 'All').map(f => <option key={f} value={f} />)}
+                      </datalist>
+                    </span>
 
-              {/* Folder selection */}
-              <div className="flex items-center gap-1 text-[11px]">
-                <Folder size={11} className="text-teal-500" />
-                <input
-                  list="folder-list-datalist"
-                  value={draft.folder}
-                  onChange={e => handleDraftChange('folder', e.target.value)}
-                  className="bg-transparent border-none outline-none font-semibold text-foreground-secondary w-24 focus:text-foreground text-[11px]"
-                  placeholder="Folder"
-                />
-                <datalist id="folder-list-datalist">
-                  {folders.filter(f => f !== 'All').map(f => <option key={f} value={f} />)}
-                </datalist>
+                    {/* Save status */}
+                    <span className={`text-[10px] font-semibold flex items-center gap-1.5 transition-all duration-200 px-2.5 py-1 rounded-lg border font-mono select-none
+                      ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/5' :
+                        saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/5 animate-pulse' :
+                        saveStatus === 'saved'   ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5' :
+                        'text-foreground-muted/40 border-transparent'}`}>
+                      {saveStatus === 'pending' && <><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Unsaved</>}
+                      {saveStatus === 'saving'  && <><Loader2 size={10} className="animate-spin" />Saving…</>}
+                      {saveStatus === 'saved'   && <><Check size={10} />Saved</>}
+                      {saveStatus === 'idle'    && <><Check size={10} />Saved</>}
+                    </span>
+                  </div>
+                </div>
               </div>
-
-              {/* Save status */}
-              <span className={`text-[9px] font-black uppercase tracking-wider flex items-center gap-1 transition-all duration-300 px-2 py-0.5 rounded border select-none
-                ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/8' :
-                  saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/8 animate-pulse' :
-                  saveStatus === 'saved'   ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/8' :
-                  'text-foreground-muted/40 border-transparent'}`}>
-                {saveStatus === 'pending' && <><span className="w-1 h-1 rounded-full bg-amber-400" />Unsaved</>}
-                {saveStatus === 'saving'  && <><Loader2 size={8} className="animate-spin" />Saving</>}
-                {saveStatus === 'saved'   && <><Check size={8} />Saved</>}
-                {saveStatus === 'idle'    && <><Check size={8} />Saved</>}
-              </span>
 
               {/* Header Action buttons */}
               <div className="flex items-center gap-1.5">
@@ -779,10 +897,10 @@ export default function NotesPage() {
                   <Button
                     variant={showTOC ? 'primary' : 'glass'}
                     onClick={() => setShowTOC(t => !t)}
-                    className="text-[10px] px-2 py-1 flex items-center gap-1"
+                    className="text-xs py-1.5 px-3 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary"
                     title="Table of Contents"
                   >
-                    <BookMarked size={11} /> TOC
+                    <BookMarked size={13} /> TOC
                   </Button>
                 )}
                 {!isEditing && (
@@ -790,69 +908,67 @@ export default function NotesPage() {
                     variant="glass"
                     onClick={() => handleAISummarize()}
                     disabled={isSummarizing}
-                    className="text-[10px] px-2.5 py-1"
+                    className="text-xs py-1.5 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary"
                     title="AI Summarize"
                   >
-                    {isSummarizing ? <Loader2 size={10} className="animate-spin mr-0.5" /> : <Sparkles size={10} className="text-amber-400 mr-0.5" />}
+                    {isSummarizing ? <Loader2 size={13} className="animate-spin text-amber-400" /> : <Sparkles size={13} className="text-amber-400" />}
                     {isSummarizing ? 'Summarizing...' : 'Summary'}
                   </Button>
                 )}
                 {isEditing ? (
-                  <Button onClick={() => setIsEditing(false)} className="text-[10px] px-3 py-1">
-                    Done
+                  <Button variant="primary" onClick={() => setIsEditing(false)} className="text-xs py-1.5 px-4 rounded-xl font-bold text-background flex items-center gap-1.5">
+                    <Check size={13} /> Done
                   </Button>
                 ) : (
-                  <Button variant="secondary" onClick={() => setIsEditing(true)} className="text-[10px] px-3 py-1 gap-1">
-                    <Edit3 size={11} /> Edit
+                  <Button variant="secondary" onClick={() => setIsEditing(true)} className="text-xs py-1.5 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary" title="Edit note">
+                    <Edit3 size={13} /> Edit Note
                   </Button>
                 )}
               </div>
             </div>
 
-            {/* Note Canvas */}
-            <div className="flex-1 overflow-hidden flex flex-col min-h-0">
+            {/* Note Canvas Container */}
+            <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
               
-              {/* AI Summary Panel */}
-              {aiSummary && !isEditing && (
-                <div className="flex-shrink-0 mx-4 mt-4 p-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 flex gap-3 relative scale-in">
-                  <Sparkles size={15} className="text-amber-400 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[9px] font-black uppercase tracking-wider text-amber-400 mb-1.5">AI Summary</p>
-                    <p className="text-xs text-foreground-muted leading-relaxed whitespace-pre-line font-medium">{aiSummary}</p>
-                  </div>
-                  <button onClick={() => setAiSummary(null)} className="text-foreground-muted hover:text-foreground flex-shrink-0 p-0.5 bg-transparent border-none cursor-pointer"><X size={13} /></button>
+              {/* Table of Contents Sidebar */}
+              {!isEditing && showTOC && tocItems.length > 0 && (
+                <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
+                  <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5 font-heading">
+                    <Hash size={9} /> Contents
+                  </p>
+                  {tocItems.map((item, i) => (
+                    <button
+                      key={i}
+                      onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="text-left text-xs text-foreground-muted hover:text-[var(--accent)] transition-colors rounded-lg py-1.5 px-2 hover:bg-white/5 truncate border-none bg-transparent font-medium font-sans"
+                      style={{ paddingLeft: `${(item.level - 1) * 8 + 8}px`, fontSize: item.level === 1 ? '11px' : '10px' }}
+                      title={item.text}
+                    >
+                      {item.level > 1 && <span className="opacity-30 mr-1">{'—'.repeat(item.level - 1)}</span>}
+                      {item.text}
+                    </button>
+                  ))}
                 </div>
               )}
 
-              {/* Main content grid */}
-              <div className="flex-1 overflow-hidden flex min-h-0">
-
-                {/* TOC Sidebar */}
-                {!isEditing && showTOC && tocItems.length > 0 && (
-                  <div className="w-48 shrink-0 border-r border-border/20 overflow-y-auto p-3.5 bg-background/5 scrollbar-hide flex flex-col gap-1.5">
-                    <p className="text-[9px] font-extrabold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1">
-                      <Hash size={10} /> Contents
-                    </p>
-                    {tocItems.map((item, i) => (
-                      <button
-                        key={i}
-                        onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                        className="text-left text-[11px] text-foreground-muted hover:text-accent transition-colors rounded-lg py-1 px-2 hover:bg-accent-light truncate font-semibold"
-                        style={{ paddingLeft: `${(item.level - 1) * 10 + 8}px`, fontSize: item.level === 1 ? '11px' : '10.5px', fontWeight: item.level <= 2 ? 700 : 500 }}
-                        title={item.text}
-                      >
-                        {item.level > 1 && <span className="opacity-30 mr-1">{'—'.repeat(item.level - 1)}</span>}
-                        {item.text}
-                      </button>
-                    ))}
+              {/* Main content area */}
+              <div className={`flex-1 p-6 min-h-0 select-text flex flex-col overflow-hidden`}>
+                
+                {/* AI Summary Panel */}
+                {aiSummary && !isEditing && (
+                  <div className="flex-shrink-0 mb-4 p-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 flex gap-3 relative scale-in select-none">
+                    <Sparkles size={15} className="text-amber-400 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-amber-400 mb-1.5">AI Summary</p>
+                      <p className="text-xs text-foreground-muted leading-relaxed whitespace-pre-line font-medium font-sans">{aiSummary}</p>
+                    </div>
+                    <button onClick={() => setAiSummary(null)} className="text-foreground-muted hover:text-foreground flex-shrink-0 p-0.5 bg-transparent border-none cursor-pointer"><X size={13} /></button>
                   </div>
                 )}
 
-                <div className={`flex-grow flex flex-col px-6 md:px-8 py-5 min-h-0 ${
-                  isEditing ? 'overflow-hidden' : 'overflow-y-auto scrollbar-hide'
-                }`}>
+                <div className={`flex-1 min-h-0 flex flex-col ${isEditing ? '' : 'overflow-y-auto scrollbar-hide'}`}>
                   {/* Document Title input */}
-                  <div className="flex items-center gap-2 mb-2">
+                  <div className="flex items-center gap-2 mb-2 select-none">
                     <input
                       type="text"
                       className="flex-1 bg-transparent border-none outline-none text-2xl font-bold tracking-tight text-foreground font-sans placeholder-opacity-35 p-0 focus:ring-0 focus:border-none focus:outline-none"
@@ -869,7 +985,7 @@ export default function NotesPage() {
                   </div>
 
                   {/* Document tags */}
-                  <div className="flex flex-wrap items-center gap-1.5 mb-4 pb-3.5 border-b border-border/10">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-4 pb-3.5 border-b border-border/10 select-none">
                     {(draft.tags || []).map(t => (
                       <Badge
                         key={t}
@@ -902,7 +1018,7 @@ export default function NotesPage() {
                   {isEditing ? (
                     <div className="flex-1 flex flex-col gap-3 min-h-0">
                       {/* Formatting Toolbar */}
-                      <div className="flex items-center gap-1 px-3 py-2 bg-[var(--glass)] border border-border/30 rounded-2xl overflow-x-auto scrollbar-hide flex-shrink-0 shadow-sm">
+                      <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
                         {SLASH_COMMANDS.map(cmd => {
                           const Icon = cmd.icon
                           return (
@@ -910,28 +1026,28 @@ export default function NotesPage() {
                               key={cmd.id}
                               type="button"
                               onMouseDown={e => { e.preventDefault(); applyToolbarCommand(cmd) }}
-                              className="p-2 text-foreground-muted hover:text-accent hover:bg-accent-light rounded-xl transition-all cursor-pointer border-none bg-transparent"
+                              className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
                               title={cmd.label}
                             >
-                              <Icon size={13} />
+                              <Icon size={14} />
                             </button>
                           )
                         })}
 
-                        <div className="w-px h-4 bg-border/20 shrink-0 mx-1" />
+                        <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0 mx-1" />
 
                         {/* Image Upload */}
                         <button
                           type="button"
                           onClick={triggerImageUpload}
                           disabled={uploadingImage}
-                          className="p-2 text-foreground-muted hover:text-accent hover:bg-accent-light rounded-xl transition-all cursor-pointer disabled:opacity-50 border-none bg-transparent"
+                          className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 border-none bg-transparent"
                           title="Upload Image"
                         >
-                          {uploadingImage ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}
+                          {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
                         </button>
 
-                        <div className="w-px h-4 bg-border/20 shrink-0 mx-1" />
+                        <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0 mx-1" />
 
                         {/* AI Write */}
                         <button
@@ -942,7 +1058,7 @@ export default function NotesPage() {
                           title="AI: Generate content from title"
                         >
                           {isAIWriting ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
-                          <span className="text-[9px] font-bold">Write</span>
+                          <span className="text-[9px] font-bold font-heading">Write</span>
                         </button>
 
                         {/* AI Enhance */}
@@ -954,12 +1070,12 @@ export default function NotesPage() {
                           title="AI: Improve writing clarity and structure"
                         >
                           {isAIEnhancing ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
-                          <span className="text-[9px] font-bold">Enhance</span>
+                          <span className="text-[9px] font-bold font-heading">Enhance</span>
                         </button>
                       </div>
 
                       {/* Monaco Editor Container */}
-                      <div className="flex-grow border border-border/40 rounded-2xl overflow-hidden shadow-inner bg-background/5 min-h-0">
+                      <div className="flex-grow border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0 shadow-inner">
                         <Editor
                           height="100%"
                           language="markdown"
@@ -1000,18 +1116,18 @@ export default function NotesPage() {
 
                       {/* Syntax hints */}
                       <div className="flex items-center justify-between gap-3 px-3.5 py-2 bg-[var(--glass)] border border-border/25 rounded-xl text-[9.5px] text-foreground-muted flex-shrink-0 select-none">
-                        <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide">
+                        <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide font-sans">
                           {[
                             { sym: '#', label: 'H1' }, { sym: '##', label: 'H2' }, { sym: '-', label: 'list' },
                             { sym: '**text**', label: 'bold' }, { sym: '`code`', label: 'code' }, { sym: '> text', label: 'quote' },
                           ].map(h => (
-                            <span key={h.sym} className="flex items-center gap-1 shrink-0">
+                            <span key={h.sym} className="flex items-center gap-1.5 shrink-0 font-sans">
                               <code className="font-mono bg-background/50 border border-border/30 px-1 py-0.2 rounded text-[8.5px] text-foreground/70 font-semibold">{h.sym}</code>
                               <span className="opacity-50">{h.label}</span>
                             </span>
                           ))}
                         </div>
-                        <div className="flex items-center gap-1 shrink-0 opacity-60">
+                        <div className="flex items-center gap-1 shrink-0 opacity-60 font-sans">
                           <span>Type / for commands</span>
                         </div>
                       </div>
@@ -1031,7 +1147,7 @@ export default function NotesPage() {
                           onMouseDown={e => e.preventDefault()}
                         >
                           <div className="px-3 py-1.5 border-b border-border/10 bg-background/10">
-                            <span className="text-[9px] font-black tracking-widest uppercase text-foreground-muted">
+                            <span className="text-[9px] font-black tracking-widest uppercase text-foreground-muted font-heading">
                               /commands {slashMenu.filter && `· "${slashMenu.filter}"`}
                             </span>
                           </div>
@@ -1059,7 +1175,7 @@ export default function NotesPage() {
                                   >
                                     <Icon size={12} />
                                   </span>
-                                  <span className="text-xs font-bold">{cmd.label}</span>
+                                  <span className="text-xs font-bold font-sans">{cmd.label}</span>
                                 </button>
                               )
                             })}
@@ -1072,7 +1188,7 @@ export default function NotesPage() {
                     <div
                       onClick={() => setIsEditing(true)}
                       title="Click to edit"
-                      className="notes-md-preview flex-grow cursor-text min-h-[380px] p-5 rounded-2xl border border-border/20 bg-background/5 hover:border-border/30 transition-all"
+                      className="notes-md-preview flex-grow cursor-text min-h-[380px] p-5 rounded-2xl border border-border/20 bg-background/5 hover:border-border/30 transition-all font-sans"
                     >
                       {draft.content ? (
                         <ReactMarkdown
@@ -1080,19 +1196,19 @@ export default function NotesPage() {
                           components={{
                             h1: ({ children }) => {
                               const text = String(children)
-                              return <h1 id={`note-hd-${slugify(text)}`}>{children}</h1>
+                              return <h1 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h1>
                             },
                             h2: ({ children }) => {
                               const text = String(children)
-                              return <h2 id={`note-hd-${slugify(text)}`}>{children}</h2>
+                              return <h2 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h2>
                             },
                             h3: ({ children }) => {
                               const text = String(children)
-                              return <h3 id={`note-hd-${slugify(text)}`}>{children}</h3>
+                              return <h3 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h3>
                             },
                             h4: ({ children }) => {
                               const text = String(children)
-                              return <h4 id={`note-hd-${slugify(text)}`}>{children}</h4>
+                              return <h4 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h4>
                             },
                             a({ href, children, ...props }) {
                               return <a href={href} className="text-accent hover:underline inline-flex items-center gap-0.5 font-bold" target="_blank" rel="noopener noreferrer" {...props}>{children} <ExternalLink size={10} /></a>
@@ -1108,9 +1224,9 @@ export default function NotesPage() {
                           {draft.content}
                         </ReactMarkdown>
                       ) : (
-                        <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center text-foreground-muted opacity-75 h-full">
+                        <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center text-foreground-muted opacity-75 h-full italic select-none font-sans">
                           <Edit3 size={32} className="opacity-40" />
-                          <p className="text-sm font-bold text-foreground-secondary">Nothing written yet</p>
+                          <p className="text-sm font-bold text-foreground-secondary font-heading">Nothing written yet</p>
                           <p className="text-[10px] max-w-xs leading-normal">Click here to start typing your thoughts, or trigger AI to write for you.</p>
                         </div>
                       )}
@@ -1127,19 +1243,9 @@ export default function NotesPage() {
                 <span className="font-semibold">Updated {new Date(selected.updated_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
               </div>
             )}
-          </div>
-        ) : (
-          <EmptyState 
-            icon={FileText}
-            iconColor="var(--hue-notes)"
-            title="No Note Selected"
-            description="Select an existing note from the list, or create one instantly."
-            actionLabel="New Note"
-            onAction={createNote}
-          />
+          </Card>
         )}
       </div>
-
-    </div>
+    </PageTransition>
   )
 }

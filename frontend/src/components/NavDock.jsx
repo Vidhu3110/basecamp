@@ -4,7 +4,7 @@ import {
   LayoutGrid, X, Search, LogOut, Code2, BookOpen, ClipboardList,
   BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock,
   Cat, Wallet, Tv2, MoonStar, CookingPot, Mail, Bookmark, NotebookText,
-  FolderOpen, UserCircle
+  FolderOpen, UserCircle, CalendarPlus
 } from 'lucide-react'
 
 const GROUPS = [
@@ -38,6 +38,7 @@ const GROUPS = [
       { id: 'journal',   label: 'Journal',        icon: NotebookPen },
       { id: 'timetable', label: 'Timetable',      icon: CalendarClock },
       { id: 'companion', label: 'Study Pet',      icon: Cat, badge: 'NEW' },
+      { id: 'ai-planner',label: 'AI Planner',     icon: CalendarPlus, badge: 'AI' },
     ],
   },
   {
@@ -185,12 +186,12 @@ export default function NavDock({ active, setActive, user, logout }) {
                           className={`launchpad-item-btn ${isItemActive ? 'active' : ''}`}
                         >
                           <div className="launchpad-item-icon-wrap">
-                            <ItemIcon size={18} />
+                            <ItemIcon size={22} />
+                            {item.badge && (
+                              <span className="launchpad-item-badge">{item.badge}</span>
+                            )}
                           </div>
                           <span className="launchpad-item-label">{item.label}</span>
-                          {item.badge && (
-                            <span className="launchpad-item-badge">{item.badge}</span>
-                          )}
                         </button>
                       )
                     })}

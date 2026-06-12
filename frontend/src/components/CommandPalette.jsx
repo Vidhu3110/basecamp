@@ -112,10 +112,25 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       .filter(a => fuzzyMatch(q, a.label))
       .map(a => ({ ...a, type: 'action' }))
 
+    const isHldNote = (n) => {
+      const f = (n.folder || '').toUpperCase()
+      return ['HLD', 'LLD', 'SYSTEM DESIGN'].includes(f) || (n.tags && n.tags.some(t => ['hld', 'lld', 'system design'].includes(t.toLowerCase())))
+    }
+
     const noteHits = (allData?.notes || [])
       .filter(n => n.title.toLowerCase().includes(q) || n.content?.toLowerCase().includes(q))
       .slice(0, 5)
-      .map(n => ({ type: 'note', id: `note-${n.id}`, label: n.title, sub: `📁 ${n.folder}`, icon: FileText, page: 'notes' }))
+      .map(n => {
+        const isHld = isHldNote(n)
+        return {
+          type: isHld ? 'hld' : 'note',
+          id: `${isHld ? 'hld' : 'note'}-${n.id}`,
+          label: n.title,
+          sub: `📁 ${n.folder}`,
+          icon: FileText,
+          page: isHld ? 'hld' : 'notes'
+        }
+      })
 
     const todoHits = (allData?.todos || [])
       .filter(t => t.title.toLowerCase().includes(q))
@@ -148,6 +163,10 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       runQuickEntry(query)
       return
     }
+    if (item.id && item.page) {
+      const cleanId = String(item.id).replace(/^[a-z]+-/, '')
+      localStorage.setItem('dashboard_pending_item_select', cleanId)
+    }
     onNavigate(item.page || item.id)
     onClose()
   }, [onNavigate, onClose, query, runQuickEntry])
@@ -161,7 +180,7 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
 
   if (!open) return null
 
-  const TYPE_LABELS = { page: 'Page', action: 'Action', ai: 'AI', note: 'Note', todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark' }
+  const TYPE_LABELS = { page: 'Page', action: 'Action', ai: 'AI', note: 'Note', hld: 'System Design', todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark' }
 
   return (
     <div

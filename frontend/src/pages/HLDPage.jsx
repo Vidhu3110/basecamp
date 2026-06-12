@@ -475,6 +475,7 @@ export default function HLDPage({ setActive }) {
       const pending = localStorage.getItem('dashboard_pending_item_select')
       if (pending) {
         const match = notes.find(n =>
+          String(n.id) === pending ||
           n.title.toLowerCase().includes(pending.toLowerCase()) ||
           n.tags?.some(t => t.toLowerCase() === pending.toLowerCase())
         )
