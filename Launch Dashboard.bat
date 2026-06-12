@@ -14,8 +14,12 @@ set "ROOT=%~dp0"
 set "BACKEND=%ROOT%backend"
 set "FRONTEND=%ROOT%frontend"
 
-:: ── Find Python 3.12 ──────────────────────────────────────────────────────────
+:: ── Find Python ──────────────────────────────────────────────────────────────
 set "PYTHON="
+if exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" (
+    set "PYTHON=%LOCALAPPDATA%\Programs\Python\Python313\python.exe"
+    goto :found_python
+)
 if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" (
     set "PYTHON=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
     goto :found_python
@@ -24,17 +28,33 @@ if exist "%LOCALAPPDATA%\Programs\Python\Python311\python.exe" (
     set "PYTHON=%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
     goto :found_python
 )
+if exist "%LOCALAPPDATA%\Programs\Python\Python310\python.exe" (
+    set "PYTHON=%LOCALAPPDATA%\Programs\Python\Python310\python.exe"
+    goto :found_python
+)
+if exist "C:\Python313\python.exe" (
+    set "PYTHON=C:\Python313\python.exe"
+    goto :found_python
+)
 if exist "C:\Python312\python.exe" (
     set "PYTHON=C:\Python312\python.exe"
     goto :found_python
 )
-:: Fallback: try PATH
-where python >nul 2>&1
+:: Fallback 1: try PATH (filtering out WindowsApps)
+for /f "delims=" %%i in ('where python 2^>nul') do (
+    echo %%i | findstr /i "WindowsApps" >nul
+    if errorlevel 1 (
+        set "PYTHON=%%i"
+        goto :found_python
+    )
+)
+:: Fallback 2: try py launcher
+where py >nul 2>&1
 if %errorlevel% == 0 (
-    set "PYTHON=python"
+    set "PYTHON=py"
     goto :found_python
 )
-echo  [ERROR] Python not found. Install Python 3.12 from python.org
+echo  [ERROR] Python not found. Install Python from python.org
 pause & exit /b 1
 
 :found_python
@@ -42,7 +62,6 @@ echo  [OK] Python : %PYTHON%
 
 :: ── Find Node.js ─────────────────────────────────────────────────────────────
 set "NODE="
-set "NPM_CLI="
 if exist "C:\Program Files\nodejs\node.exe" (
     set "NODE=C:\Program Files\nodejs\node.exe"
     set "NODE_DIR=C:\Program Files\nodejs"
@@ -66,14 +85,26 @@ pause & exit /b 1
 :: Add Node dir to PATH so node_modules/.bin tools work
 set "PATH=%NODE_DIR%;%PATH%"
 
-:: Locate npm-cli.js (works regardless of PowerShell execution policy)
+:: Locate npm (try npm-cli.js first, fallback to calling npm from PATH)
 set "NPM_CLI=%NODE_DIR%\node_modules\npm\bin\npm-cli.js"
+set "USE_NPM_CLI=1"
 if not exist "%NPM_CLI%" (
-    echo  [ERROR] npm not found at %NPM_CLI%
-    pause & exit /b 1
+    set "USE_NPM_CLI=0"
+    where npm >nul 2>&1
+    if %errorlevel% neq 0 (
+        echo  [ERROR] npm not found. Install Node.js from https://nodejs.org
+        pause & exit /b 1
+    )
 )
+
 echo  [OK] Node   : %NODE%
-echo  [OK] npm    : %NPM_CLI%
+if "%USE_NPM_CLI%" == "1" (
+    echo  [OK] npm    : %NPM_CLI%
+    set "NPM_EXEC="%NODE%" "%NPM_CLI%""
+) else (
+    echo  [OK] npm    : found in PATH
+    set "NPM_EXEC=call npm"
+)
 
 :: ── Install Python deps if needed ─────────────────────────────────────────────
 echo.
@@ -97,7 +128,7 @@ echo  Checking Node.js dependencies...
 if not exist "%FRONTEND%\node_modules" (
     echo  Installing Node packages (first time, may take a minute)...
     pushd "%FRONTEND%"
-    "%NODE%" "%NPM_CLI%" install --silent
+    %NPM_EXEC% install --silent
     if %errorlevel% neq 0 (
         echo  [ERROR] npm install failed.
         popd & pause & exit /b 1
@@ -118,7 +149,7 @@ taskkill /f /fi "WINDOWTITLE eq BaseCamp Frontend" >nul 2>&1
 echo.
 echo  Starting Backend  (http://127.0.0.1:8000) ...
 start "BaseCamp Backend" /D "%BACKEND%" cmd /k ^
-    "title BaseCamp Backend && color 0B && "%PYTHON%" -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload"
+    ""title BaseCamp Backend && color 0B && "%PYTHON%" -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload""
 
 :: Small delay so backend registers before frontend starts
 timeout /t 2 /nobreak >nul
@@ -126,7 +157,7 @@ timeout /t 2 /nobreak >nul
 :: ── Start Frontend ────────────────────────────────────────────────────────────
 echo  Starting Frontend (http://localhost:5174)  ...
 start "BaseCamp Frontend" /D "%FRONTEND%" cmd /k ^
-    "title BaseCamp Frontend && color 0D && set PATH=%NODE_DIR%;%PATH% && "%NODE%" "%NPM_CLI%" run dev"
+    ""title BaseCamp Frontend && color 0D && set PATH=%NODE_DIR%;%PATH% && %NPM_EXEC% run dev""
 
 :: ── Wait then open browser ────────────────────────────────────────────────────
 echo.

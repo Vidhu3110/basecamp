@@ -159,13 +159,15 @@ if ($aiProvider -eq 'ollama') {
 
 Stop-ExistingServers
 
+$noInstallVal = if ($NoInstall) { '$true' } else { '$false' }
+
 if ($py.Kind -eq 'launcher') {
-  $backendCmd = "Set-Location '$BackendDir'; if (-not $NoInstall) { & '$($py.Exe)' -3.12 -m pip install -r requirements.txt }; & '$($py.Exe)' -3.12 -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+  $backendCmd = "Set-Location '$BackendDir'; if (-not $noInstallVal) { & '$($py.Exe)' -3.12 -m pip install -r requirements.txt }; & '$($py.Exe)' -3.12 -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
 } else {
-  $backendCmd = "Set-Location '$BackendDir'; if (-not $NoInstall) { & '$($py.Exe)' -m pip install -r requirements.txt }; & '$($py.Exe)' -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+  $backendCmd = "Set-Location '$BackendDir'; if (-not $noInstallVal) { & '$($py.Exe)' -m pip install -r requirements.txt }; & '$($py.Exe)' -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
 }
 
-$frontendCmd = "Set-Location '$FrontendDir'; if (-not $NoInstall) { & '$npm' install }; & '$npm' run dev -- --host 0.0.0.0 --port 5174"
+$frontendCmd = "Set-Location '$FrontendDir'; if (-not $noInstallVal) { & '$npm' install }; & '$npm' run dev -- --host 0.0.0.0 --port 5174"
 
 Write-Step 'Starting backend in new terminal...'
 Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoExit','-ExecutionPolicy','Bypass','-Command', $backendCmd) | Out-Null
