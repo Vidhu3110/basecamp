@@ -7,34 +7,116 @@ function getSettings() {
   try { return JSON.parse(localStorage.getItem('jarvis_settings') || '{}') } catch { return {} }
 }
 
-/*
-  useJarvisVoice — two SpeechRecognition instances:
-    1. passive: always-on continuous, wake-word detection only
-    2. active:  one-shot command capture on hotkey / wake-word / orb click
-
-  Default hotkey: Alt+Space (macOS-safe — Ctrl+Space is intercepted by OS)
-  User can override in Jarvis settings.
-*/
 export default function useJarvisVoice() {
   const [listening, setListening]       = useState(false)
   const [banner, setBanner]             = useState(false)
   const [lastTranscript, setLastTranscript] = useState('')
+  const [micPermission, setMicPermission]   = useState('unknown') // 'unknown' | 'granted' | 'denied'
   const [wakeWordEnabled, setWakeWordEnabled] = useState(
     () => getSettings().wakeWordEnabled !== false
   )
 
-  const passiveRef   = useRef(null)
-  const activeRef    = useRef(null)
-  const listeningRef = useRef(false)
-  const restartTimer = useRef(null)
+  const passiveRef    = useRef(null)
+  const activeRef     = useRef(null)
+  const listeningRef  = useRef(false)
+  const restartTimer  = useRef(null)
+  const permGranted   = useRef(false)
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   const supported = !!SR
 
+  // ── Request mic permission (must be called from a user gesture) ───────
+  const requestMicPermission = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Stop the tracks immediately — we just needed the permission grant
+      stream.getTracks().forEach(t => t.stop())
+      permGranted.current = true
+      setMicPermission('granted')
+      return true
+    } catch {
+      setMicPermission('denied')
+      return false
+    }
+  }, [])
+
+  // ── Check permission status on mount (no gesture needed for query) ────
+  useEffect(() => {
+    if (!navigator.permissions) return
+    navigator.permissions.query({ name: 'microphone' }).then(status => {
+      if (status.state === 'granted') {
+        permGranted.current = true
+        setMicPermission('granted')
+      } else if (status.state === 'denied') {
+        setMicPermission('denied')
+      }
+      status.onchange = () => {
+        if (status.state === 'granted') {
+          permGranted.current = true
+          setMicPermission('granted')
+          resumePassive()
+        } else if (status.state === 'denied') {
+          setMicPermission('denied')
+        }
+      }
+    }).catch(() => {})
+  }, []) // eslint-disable-line
+
+  // ── Passive wake-word listener ────────────────────────────────────────
+  function resumePassive() {
+    if (!SR || listeningRef.current || !permGranted.current) return
+    const settings = getSettings()
+    if (settings.wakeWordEnabled === false) return
+
+    const rec = new SR()
+    rec.continuous     = true
+    rec.interimResults = true
+    rec.lang           = settings.lang || 'en-US'
+
+    rec.onresult = (e) => {
+      if (listeningRef.current) return
+      const text = Array.from(e.results).map(r => r[0].transcript).join(' ')
+      if (WAKE_WORD_RE.test(text)) activateMic()
+    }
+
+    rec.onerror = (ev) => {
+      if (ev.error === 'not-allowed') {
+        permGranted.current = false
+        setMicPermission('denied')
+      }
+    }
+
+    rec.onend = () => {
+      if (!permGranted.current) return
+      clearTimeout(restartTimer.current)
+      restartTimer.current = setTimeout(() => resumePassive(), 1000)
+    }
+
+    try { rec.start(); passiveRef.current = rec } catch (_) {}
+  }
+
+  // Start passive only once permission is confirmed
+  useEffect(() => {
+    if (micPermission === 'granted') {
+      resumePassive()
+    }
+    return () => {
+      clearTimeout(restartTimer.current)
+      try { passiveRef.current?.stop() } catch (_) {}
+      try { activeRef.current?.stop()  } catch (_) {}
+    }
+  }, [micPermission]) // eslint-disable-line
+
   // ── Activate full listening ───────────────────────────────────────────
-  const activateMic = useCallback(() => {
-    if (!SR || listeningRef.current) return
-    // Pause passive so it doesn't compete
+  const activateMic = useCallback(async () => {
+    if (!SR) return
+    // If permission not yet granted, request it now (this IS a user gesture path)
+    if (!permGranted.current) {
+      const ok = await requestMicPermission()
+      if (!ok) return
+    }
+    if (listeningRef.current) return
+
     try { passiveRef.current?.stop() } catch (_) {}
 
     listeningRef.current = true
@@ -59,10 +141,10 @@ export default function useJarvisVoice() {
     }
 
     rec.onerror = (ev) => {
-      // 'not-allowed' = mic permission denied; surface it
       if (ev.error === 'not-allowed') {
+        permGranted.current = false
+        setMicPermission('denied')
         window.__jarvisSetOrbState?.('idle')
-        alert('Microphone access denied. Please allow mic access in your browser settings.')
       }
       deactivate()
     }
@@ -70,7 +152,7 @@ export default function useJarvisVoice() {
 
     activeRef.current = rec
     try { rec.start() } catch (_) { deactivate() }
-  }, [SR]) // eslint-disable-line
+  }, [SR, requestMicPermission]) // eslint-disable-line
 
   const deactivate = useCallback(() => {
     if (!listeningRef.current) return
@@ -80,7 +162,6 @@ export default function useJarvisVoice() {
     window.__jarvisSetOrbState?.('idle')
     try { activeRef.current?.stop() } catch (_) {}
     activeRef.current = null
-    // Resume passive after short delay
     clearTimeout(restartTimer.current)
     restartTimer.current = setTimeout(() => resumePassive(), 800)
   }, []) // eslint-disable-line
@@ -96,46 +177,11 @@ export default function useJarvisVoice() {
     return () => { delete window.__jarvisToggleMic }
   }, [toggleMic])
 
-  // ── Passive wake-word listener ────────────────────────────────────────
-  function resumePassive() {
-    if (!SR || listeningRef.current) return
-    const settings = getSettings()
-    if (settings.wakeWordEnabled === false) return
-
-    const rec = new SR()
-    rec.continuous     = true
-    rec.interimResults = true
-    rec.lang           = settings.lang || 'en-US'
-
-    rec.onresult = (e) => {
-      if (listeningRef.current) return
-      const text = Array.from(e.results).map(r => r[0].transcript).join(' ')
-      if (WAKE_WORD_RE.test(text)) activateMic()
-    }
-
-    rec.onend = () => {
-      clearTimeout(restartTimer.current)
-      restartTimer.current = setTimeout(() => resumePassive(), 1000)
-    }
-
-    try { rec.start(); passiveRef.current = rec } catch (_) {}
-  }
-
-  useEffect(() => {
-    resumePassive()
-    return () => {
-      clearTimeout(restartTimer.current)
-      try { passiveRef.current?.stop() } catch (_) {}
-      try { activeRef.current?.stop()  } catch (_) {}
-    }
-  }, []) // eslint-disable-line
-
   // Respond to wakeWordEnabled toggle from settings
   useEffect(() => {
-    const settings = getSettings()
     if (!wakeWordEnabled) {
       try { passiveRef.current?.stop() } catch (_) {}
-    } else if (!listeningRef.current) {
+    } else if (!listeningRef.current && permGranted.current) {
       resumePassive()
     }
   }, [wakeWordEnabled]) // eslint-disable-line
@@ -143,13 +189,11 @@ export default function useJarvisVoice() {
   // ── Global hotkey ─────────────────────────────────────────────────────
   useEffect(() => {
     const handler = (e) => {
-      const settings  = getSettings()
-      // Default: Alt+Space  (Option+Space on Mac — not intercepted by OS)
-      // User can set hotkey to: 'alt+space' | 'ctrl+shift+space' | 'ctrl+j'
-      const hotkey = settings.hotkey || 'alt+space'
+      const settings = getSettings()
+      const hotkey   = settings.hotkey || 'alt+space'
 
       const matches = {
-        'alt+space':        e.altKey  && e.code  === 'Space' && !e.ctrlKey && !e.metaKey,
+        'alt+space':        e.altKey  && e.code === 'Space' && !e.ctrlKey && !e.metaKey,
         'ctrl+shift+space': (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Space',
         'ctrl+j':           (e.ctrlKey || e.metaKey) && e.key === 'j' && !e.shiftKey,
         'ctrl+space':       (e.ctrlKey || e.metaKey) && e.code === 'Space' && !e.shiftKey,
@@ -161,7 +205,6 @@ export default function useJarvisVoice() {
         return
       }
 
-      // Ctrl/Cmd+Shift+J — instant code review (always active)
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'J') {
         e.preventDefault()
         if (!listeningRef.current) {
@@ -186,6 +229,7 @@ export default function useJarvisVoice() {
 
   return {
     supported, listening, banner, lastTranscript,
+    micPermission, requestMicPermission,
     wakeWordEnabled, setWakeWordEnabled,
     activateMic, deactivate, toggleMic,
   }

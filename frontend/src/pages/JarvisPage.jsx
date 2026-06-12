@@ -93,6 +93,18 @@ export default function JarvisPage() {
   const toast         = useToast()
   const jarvisCtx     = useJarvisContext()
   const [tab, setTab] = useState('chat')
+  const [micPermission, setMicPermission] = useState(
+    () => window.__jarvisMicPermission || 'unknown'
+  )
+
+  // Sync mic permission state from global (set by App.jsx / useJarvisVoice)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const p = window.__jarvisMicPermission
+      if (p && p !== micPermission) setMicPermission(p)
+    }, 500)
+    return () => clearInterval(interval)
+  }, [micPermission])
 
   // ── Chat state ──────────────────────────────────────────────────────────
   const [messages, setMessages] = useState([
@@ -303,8 +315,15 @@ export default function JarvisPage() {
                     boxShadow: '0 8px 32px rgba(99,102,241,.28), inset 0 1px 0 rgba(255,255,255,.28)',
                     transition: 'box-shadow .3s',
                   }}
-                  onClick={() => window.__jarvisToggleMic?.()}
-                  title="Click to toggle mic"
+                  onClick={async () => {
+                    if (micPermission === 'unknown') {
+                      const ok = await window.__jarvisRequestMicPermission?.()
+                      if (ok) setMicPermission('granted')
+                    } else {
+                      window.__jarvisToggleMic?.()
+                    }
+                  }}
+                  title={micPermission === 'denied' ? 'Mic blocked — enable in browser settings' : micPermission === 'unknown' ? 'Click to allow mic access' : 'Click to toggle mic'}
                 >
                   <div className="absolute inset-0 rounded-full"
                        style={{ background: 'radial-gradient(circle at 30% 26%,rgba(255,255,255,.32),transparent 52%)' }} />
@@ -327,6 +346,28 @@ export default function JarvisPage() {
                   {cfg.hotkey?.replace('+', ' + ') || 'Alt + Space'} to activate
                 </span>
               </div>
+
+              {/* Mic permission banner */}
+              {micPermission === 'denied' && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-[12px]"
+                     style={{ background: 'rgba(239,68,68,.12)', border: '1px solid rgba(239,68,68,.3)', color: 'rgba(239,68,68,.9)' }}>
+                  <MicOff size={13} />
+                  Mic blocked. Go to browser Settings → Site permissions → Microphone and allow this site.
+                </div>
+              )}
+              {micPermission === 'unknown' && (
+                <button
+                  onClick={async () => {
+                    const ok = await window.__jarvisRequestMicPermission?.()
+                    if (ok) setMicPermission('granted')
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-[12px] transition-opacity hover:opacity-80"
+                  style={{ background: 'rgba(99,102,241,.15)', border: '1px solid rgba(99,102,241,.35)', color: 'rgba(139,92,246,.95)' }}
+                >
+                  <Mic size={13} />
+                  Click to allow microphone access
+                </button>
+              )}
 
               {/* Controls row */}
               <div className="flex items-center gap-2">

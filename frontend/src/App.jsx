@@ -122,7 +122,13 @@ const TopbarClock = memo(() => {
 export default function App() {
   const { user, logout, loading } = useAuth()
   const toast = useToast()
-  const { banner } = useJarvisVoice()
+  const { banner, micPermission, requestMicPermission } = useJarvisVoice()
+
+  // Expose mic permission state/request globally so JarvisPage can read it
+  useEffect(() => {
+    window.__jarvisMicPermission = micPermission
+    window.__jarvisRequestMicPermission = requestMicPermission
+  }, [micPermission, requestMicPermission])
 
   // Sync active module name into Jarvis context on every navigation
   const [active, setActive] = useState(() => {
