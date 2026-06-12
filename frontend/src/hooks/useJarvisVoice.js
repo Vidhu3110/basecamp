@@ -12,8 +12,10 @@ export default function useJarvisVoice() {
   const [banner, setBanner]             = useState(false)
   const [lastTranscript, setLastTranscript] = useState('')
   const [micPermission, setMicPermission]   = useState('unknown') // 'unknown' | 'granted' | 'denied'
+  // Default wake word to OFF — passive listener constantly restarts on silence
+  // which causes audible mic clicks. User can enable it in Settings.
   const [wakeWordEnabled, setWakeWordEnabled] = useState(
-    () => getSettings().wakeWordEnabled !== false
+    () => getSettings().wakeWordEnabled === true
   )
 
   const passiveRef    = useRef(null)
