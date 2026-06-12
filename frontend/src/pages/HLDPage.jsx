@@ -958,7 +958,9 @@ export default function HLDPage({ setActive }) {
       <div className="flex flex-col lg:flex-row gap-4 h-[calc(100vh-120px)] min-h-0">
         
         {/* LEFT PANEL */}
-        <div className={`flex flex-col gap-3.5 w-full lg:w-[320px] lg:shrink-0 ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`flex flex-col gap-3.5 w-full lg:w-[320px] lg:shrink-0 ${
+          editing ? 'hidden' : (mobileView === 'detail' ? 'hidden lg:flex' : 'flex')
+        }`}>
           
           {/* Search and Compose */}
           <div className="flex gap-2">
@@ -1260,9 +1262,11 @@ export default function HLDPage({ setActive }) {
                   </div>
                 )}
 
-                <div className="flex-1 overflow-y-auto p-6 scrollbar-hide min-h-0 select-text">
+                <div className={`flex-1 p-6 min-h-0 select-text ${
+                  editing ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-hide'
+                }`}>
                   {editing ? (
-                    <div className="h-full flex flex-col gap-3 relative">
+                    <div className="h-full flex flex-col gap-3 relative min-h-0">
                       
                       {/* Markdown Formatting Toolbar */}
                       <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
@@ -1306,7 +1310,7 @@ export default function HLDPage({ setActive }) {
                         </button>
                       </div>
                       
-                      <div className="flex-1 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40">
+                      <div className="flex-1 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0">
                         <Editor
                           height="100%"
                           language="markdown"

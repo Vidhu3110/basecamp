@@ -596,7 +596,9 @@ export default function NotesPage() {
 
       {/* COLUMN 1: Folders Sidebar */}
       <div
-        className="shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full hidden lg:flex w-48"
+        className={`shrink-0 flex flex-col justify-between py-1.5 pr-2 overflow-y-auto scrollbar-hide h-full w-48 ${
+          isEditing ? 'hidden' : 'hidden lg:flex'
+        }`}
         style={{ borderRight: '1px solid var(--border)' }}
       >
         <div className="flex-grow space-y-4">
@@ -679,7 +681,9 @@ export default function NotesPage() {
 
       {/* COLUMN 2: Notes List */}
       <div
-        className={`flex flex-col h-full ${mobileView === 'detail' ? 'hidden lg:flex' : 'flex'} w-full lg:w-60 lg:shrink-0`}
+        className={`flex flex-col h-full w-full lg:w-60 lg:shrink-0 ${
+          isEditing ? 'hidden' : (mobileView === 'detail' ? 'hidden lg:flex' : 'flex')
+        }`}
         style={{ borderRight: '1px solid var(--border)' }}
       >
         <div className="flex items-center gap-2 p-2 pb-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
@@ -844,7 +848,9 @@ export default function NotesPage() {
                   </div>
                 )}
 
-                <div className="flex-grow overflow-y-auto flex flex-col px-6 md:px-8 py-5 scrollbar-hide min-h-0">
+                <div className={`flex-grow flex flex-col px-6 md:px-8 py-5 min-h-0 ${
+                  isEditing ? 'overflow-hidden' : 'overflow-y-auto scrollbar-hide'
+                }`}>
                   {/* Document Title input */}
                   <div className="flex items-center gap-2 mb-2">
                     <input
@@ -894,7 +900,7 @@ export default function NotesPage() {
 
                   {/* Editor view / Markdown Preview */}
                   {isEditing ? (
-                    <div className="flex-1 flex flex-col gap-3 min-h-0" style={{ height: 'calc(100% - 140px)' }}>
+                    <div className="flex-1 flex flex-col gap-3 min-h-0">
                       {/* Formatting Toolbar */}
                       <div className="flex items-center gap-1 px-3 py-2 bg-[var(--glass)] border border-border/30 rounded-2xl overflow-x-auto scrollbar-hide flex-shrink-0 shadow-sm">
                         {SLASH_COMMANDS.map(cmd => {
@@ -953,7 +959,7 @@ export default function NotesPage() {
                       </div>
 
                       {/* Monaco Editor Container */}
-                      <div className="flex-grow border border-border/40 rounded-2xl overflow-hidden shadow-inner bg-background/5" style={{ minHeight: '260px' }}>
+                      <div className="flex-grow border border-border/40 rounded-2xl overflow-hidden shadow-inner bg-background/5 min-h-0">
                         <Editor
                           height="100%"
                           language="markdown"
