@@ -22,7 +22,7 @@ const STATUS_MAP = {
   done:        { label: 'Done',        icon: CheckCircle, color: 'var(--accent-3)' }
 }
 
-export default function LeetCodePage() {
+export default function LeetCodePage({ setActive }) {
   const toast = useToast()
   const [problems, setProblems] = useState([])
   const [showForm, setShowForm] = useState(false)
@@ -302,6 +302,46 @@ export default function LeetCodePage() {
                     <ExternalLink size={12} /> Open in LeetCode
                   </a>
                 )}
+                <Button
+                  onClick={async () => {
+                    const filename = `${selected.title}.cpp`
+                    setFetching(true)
+                    try {
+                      // 1. Fetch files to see if it exists
+                      const r = await api.get('/code/files')
+                      const filesList = await r.json()
+                      const exists = Array.isArray(filesList) && filesList.find(f => f.name.toLowerCase() === filename.toLowerCase())
+                      
+                      if (!exists) {
+                        // 2. Create C++ file with template
+                        const template = `// Solution for ${selected.title}\n// Link: ${selected.url || ''}\n\n#include <bits/stdc++.h>\nusing namespace std;\n\nclass Solution {\npublic:\n    \n};\n`
+                        await api.post('/code/files', {
+                          name: filename,
+                          language: 'cpp',
+                          content: template,
+                          category: 'LeetCode'
+                        })
+                      }
+                      
+                      // 3. Set pending file name
+                      localStorage.setItem('code_editor_pending_file_name', filename)
+                      
+                      // 4. Navigate to editor
+                      if (typeof setActive === 'function') {
+                        setActive('editor')
+                      }
+                    } catch (err) {
+                      toast.error("Failed to navigate to editor workspace")
+                    } finally {
+                      setFetching(false)
+                    }
+                  }}
+                  disabled={fetching}
+                  className="py-1 px-2.5 text-[10px] rounded-lg flex items-center gap-1 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white font-bold border-none shadow-[0_2px_8px_rgba(245,158,11,0.15)] cursor-pointer"
+                >
+                  {fetching ? <Loader size={11} className="animate-spin" /> : <Code2 size={11} />}
+                  <span>Code Solution (.cpp)</span>
+                </Button>
               </div>
               <Button 
                 variant="secondary"

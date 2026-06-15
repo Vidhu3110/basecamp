@@ -720,7 +720,27 @@ export default function CodeEditorPage() {
   useEffect(() => {
     api.get('/code/files')
       .then(r => r.json())
-      .then(data => { setFiles(Array.isArray(data) ? data : []); setLoading(false) })
+      .then(data => {
+        const filesList = Array.isArray(data) ? data : []
+        setFiles(filesList)
+        setLoading(false)
+        
+        // Handle pending file open from LeetCode page
+        const pendingName = localStorage.getItem('code_editor_pending_file_name')
+        if (pendingName) {
+          localStorage.removeItem('code_editor_pending_file_name')
+          const found = filesList.find(f => f.name.toLowerCase() === pendingName.toLowerCase())
+          if (found) {
+            api.get(`/code/files/${found.id}`)
+              .then(res => res.json())
+              .then(fileData => {
+                setFileContents(prev => ({ ...prev, [found.id]: fileData.content || '' }))
+                setOpenTabs(prev => prev.includes(found.id) ? prev : [...prev, found.id])
+                setActiveId(found.id)
+              })
+          }
+        }
+      })
       .catch(() => setLoading(false))
   }, [])
 
@@ -794,6 +814,19 @@ export default function CodeEditorPage() {
     const r = await api.put(`/code/files/${id}`, { name: newName })
     const u = await r.json()
     setFiles(prev => prev.map(f => f.id === id ? { ...f, name: u.name } : f))
+  }
+
+  async function createFile(name, language) {
+    try {
+      const r = await api.post('/code/files', { name, language, content: '', category: 'General' })
+      const data = await r.json()
+      setFiles(prev => [data, ...prev])
+      setShowNewModal(false)
+      openFile(data.id)
+      toast.success(`File "${name}" created!`)
+    } catch (err) {
+      toast.error('Failed to create file')
+    }
   }
 
   async function changeLanguage(lang) {
