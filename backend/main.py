@@ -1632,6 +1632,40 @@ class CodeFileUpdate(BaseModel):
     content: Optional[str] = None
     category: Optional[str] = None
 
+def _enrich_files_with_leetcode(files_list: list, uid: int, conn):
+    # Fetch all leetcode problems for the user
+    probs = conn.execute(
+        "SELECT id, title, difficulty, status, tags FROM leetcode WHERE user_id=?",
+        (uid,)
+    ).fetchall()
+    
+    lc_map = {}
+    for p in probs:
+        lc_map[p["title"].strip().lower()] = {
+            "leetcode_id": p["id"],
+            "difficulty": p["difficulty"],
+            "status": p["status"],
+            "tags": json.loads(p["tags"] or "[]")
+        }
+        
+    for f in files_list:
+        name_no_ext = f["name"]
+        if "." in name_no_ext:
+            name_no_ext = name_no_ext.rsplit(".", 1)[0]
+        norm_name = name_no_ext.strip().lower()
+        
+        if norm_name in lc_map:
+            f["leetcode"] = lc_map[norm_name]
+        elif f["category"] and f["category"].lower() == "leetcode":
+            f["leetcode"] = {
+                "difficulty": "Medium",
+                "status": "todo",
+                "tags": []
+            }
+        else:
+            f["leetcode"] = None
+    return files_list
+
 @app.get("/api/code/files")
 def list_code_files(uid: int = Depends(verify_token)):
     conn = get_db()
@@ -1639,8 +1673,10 @@ def list_code_files(uid: int = Depends(verify_token)):
         "SELECT id, name, language, category, updated_at, created_at FROM code_files WHERE user_id=? ORDER BY updated_at DESC",
         (uid,)
     ).fetchall()
+    files_list = [dict(r) for r in rows]
+    _enrich_files_with_leetcode(files_list, uid, conn)
     conn.close()
-    return [dict(r) for r in rows]
+    return files_list
 
 @app.post("/api/code/files", status_code=201)
 def create_code_file(body: CodeFileCreate, uid: int = Depends(verify_token)):
@@ -1651,17 +1687,22 @@ def create_code_file(body: CodeFileCreate, uid: int = Depends(verify_token)):
     )
     conn.commit()
     row = conn.execute("SELECT * FROM code_files WHERE id=?", (cur.lastrowid,)).fetchone()
+    f_dict = dict(row)
+    _enrich_files_with_leetcode([f_dict], uid, conn)
     conn.close()
-    return dict(row)
+    return f_dict
 
 @app.get("/api/code/files/{file_id}")
 def get_code_file(file_id: int, uid: int = Depends(verify_token)):
     conn = get_db()
     row = conn.execute("SELECT * FROM code_files WHERE id=? AND user_id=?", (file_id, uid)).fetchone()
-    conn.close()
     if not row:
+        conn.close()
         raise HTTPException(404, "File not found")
-    return dict(row)
+    f_dict = dict(row)
+    _enrich_files_with_leetcode([f_dict], uid, conn)
+    conn.close()
+    return f_dict
 
 @app.put("/api/code/files/{file_id}")
 def update_code_file(file_id: int, body: CodeFileUpdate, uid: int = Depends(verify_token)):
@@ -1680,8 +1721,10 @@ def update_code_file(file_id: int, body: CodeFileUpdate, uid: int = Depends(veri
     )
     conn.commit()
     row = conn.execute("SELECT * FROM code_files WHERE id=?", (file_id,)).fetchone()
+    f_dict = dict(row)
+    _enrich_files_with_leetcode([f_dict], uid, conn)
     conn.close()
-    return dict(row)
+    return f_dict
 
 @app.delete("/api/code/files/{file_id}", status_code=204)
 def delete_code_file(file_id: int, uid: int = Depends(verify_token)):
@@ -1689,6 +1732,105 @@ def delete_code_file(file_id: int, uid: int = Depends(verify_token)):
     conn.execute("DELETE FROM code_files WHERE id=? AND user_id=?", (file_id, uid))
     conn.commit()
     conn.close()
+
+class CodeSyncLeetcodeRequest(BaseModel):
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+@app.post("/api/code/sync-leetcode")
+async def sync_leetcode_files(body: CodeSyncLeetcodeRequest, uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        # 1. Fetch all leetcode problems for the user
+        probs = conn.execute(
+            "SELECT id, title, url, difficulty, status, tags, notes, description FROM leetcode WHERE user_id=?",
+            (uid,)
+        ).fetchall()
+        
+        # 2. Fetch existing code files to avoid duplicates
+        existing = conn.execute(
+            "SELECT name FROM code_files WHERE user_id=?",
+            (uid,)
+        ).fetchall()
+        existing_names = {f["name"].lower() for f in existing}
+        
+        # 3. For each problem, sync it to code_files if not exists
+        for p in probs:
+            title = p["title"].strip()
+            url = p["url"] or ""
+            notes = p["notes"] or ""
+            
+            # Detect language and extract code from notes if present
+            # We look for a code block like ```cpp or ```python or ```
+            language = "cpp"
+            ext = ".cpp"
+            content = ""
+            
+            code_match = re.search(r"```(cpp|c\+\+|python|py|java|javascript|js|typescript|ts|go|rust|rs|sql|bash|sh|html|css|json|markdown|md)?\n([\s\S]*?)```", notes)
+            if code_match:
+                lang_tag = code_match.group(1)
+                code_text = code_match.group(2)
+                if lang_tag:
+                    lang_tag = lang_tag.lower()
+                    if lang_tag in ["py", "python"]:
+                        language = "python"
+                        ext = ".py"
+                    elif lang_tag in ["cpp", "c++"]:
+                        language = "cpp"
+                        ext = ".cpp"
+                    elif lang_tag in ["java"]:
+                        language = "java"
+                        ext = ".java"
+                    elif lang_tag in ["js", "javascript"]:
+                        language = "javascript"
+                        ext = ".js"
+                    elif lang_tag in ["ts", "typescript"]:
+                        language = "typescript"
+                        ext = ".ts"
+                    elif lang_tag in ["go"]:
+                        language = "go"
+                        ext = ".go"
+                    elif lang_tag in ["rs", "rust"]:
+                        language = "rust"
+                        ext = ".rs"
+                    elif lang_tag in ["sql"]:
+                        language = "sql"
+                        ext = ".sql"
+                    elif lang_tag in ["sh", "bash"]:
+                        language = "bash"
+                        ext = ".sh"
+                content = code_text.strip()
+            
+            if not content:
+                # generate standard boilerplate template based on detected language
+                if language == "cpp":
+                    content = f"// Solution for {title}\n// Link: {url}\n\n#include <bits/stdc++.h>\nusing namespace std;\n\nclass Solution {{\npublic:\n    \n}};\n"
+                elif language == "python":
+                    content = f"# Solution for {title}\n# Link: {url}\n\nclass Solution:\n    def solve(self):\n        pass\n"
+                else:
+                    content = f"// Solution for {title}\n// Link: {url}\n"
+                    
+            filename = f"{title}{ext}"
+            
+            if filename.lower() not in existing_names:
+                conn.execute(
+                    "INSERT INTO code_files (user_id, name, language, content, category) VALUES (?,?,?,?,?)",
+                    (uid, filename, language, content, "LeetCode")
+                )
+                existing_names.add(filename.lower())
+                
+        conn.commit()
+        
+        # 4. Return the full list of files enriched with LeetCode metadata
+        rows = conn.execute(
+            "SELECT id, name, language, category, updated_at, created_at FROM code_files WHERE user_id=? ORDER BY updated_at DESC",
+            (uid,)
+        ).fetchall()
+        files_list = [dict(r) for r in rows]
+        _enrich_files_with_leetcode(files_list, uid, conn)
+        return files_list
+    finally:
+        conn.close()
 
 class CodeOrganizeRequest(BaseModel):
     provider: Optional[str] = None
@@ -1714,8 +1856,10 @@ async def auto_organize_code_files(body: CodeOrganizeRequest, uid: int = Depends
         rows = [dict(r) for r in conn2.execute(
             "SELECT id, name, language, category, updated_at, created_at FROM code_files WHERE user_id=? ORDER BY updated_at DESC", (uid,)
         ).fetchall()]
+        _enrich_files_with_leetcode(rows, uid, conn2)
         conn2.close()
         return rows
+
 
     entries = []
     for f in files:
@@ -1776,6 +1920,7 @@ async def auto_organize_code_files(body: CodeOrganizeRequest, uid: int = Depends
         rows = [dict(r) for r in conn.execute(
             "SELECT id, name, language, category, updated_at, created_at FROM code_files WHERE user_id=? ORDER BY updated_at DESC", (uid,)
         ).fetchall()]
+        _enrich_files_with_leetcode(rows, uid, conn)
     finally:
         conn.close()
 

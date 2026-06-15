@@ -9,7 +9,8 @@ import {
   Plus, Trash2, Save, FileCode2, Loader2, Check, Pencil,
   X, Play, Copy, WrapText, ChevronDown, ChevronRight,
   Terminal, Minus, Map, Type, Wand2, Sparkles,
-  Trophy, Code2, Layers, Database, Layout, Search, Clock, Settings
+  Trophy, Code2, Layers, Database, Layout, Search, Clock, Settings,
+  Circle, CheckCircle
 } from 'lucide-react'
 import Card from '../components/shared/Card'
 import Button from '../components/shared/Button'
@@ -48,6 +49,18 @@ const LANG_COLORS = {
   go: '#06b6d4', rust: '#f97316', sql: '#a855f7',
   html: '#ef4444', css: '#6366f1', markdown: '#10b981',
   json: '#f59e0b', bash: '#84cc16', plaintext: '#6b7280',
+}
+
+const DIFF_STYLE = {
+  Easy: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+  Medium: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
+  Hard: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+}
+
+const STATUS_MAP = {
+  todo:        { label: 'To Do',       icon: Circle,      color: 'var(--text-muted)' },
+  in_progress: { label: 'In Progress', icon: Clock,       color: 'var(--accent)' },
+  done:        { label: 'Done',        icon: CheckCircle, color: 'var(--accent-3)' }
 }
 
 const RUNNABLE = new Set(['python', 'javascript', 'cpp', 'c', 'java', 'bash'])
@@ -1296,95 +1309,126 @@ export default function CodeEditorPage() {
                         </div>
                       )}
 
-                      <div className="flex flex-col gap-4.5 pb-8">
-                        {Object.entries(
-                          files.reduce((groups, file) => {
-                            const cat = file.category || 'General'
-                            if (!groups[cat]) groups[cat] = []
-                            groups[cat].push(file)
-                            return groups
-                          }, {})
-                        ).map(([categoryName, catFiles]) => {
-                          const filteredFiles = catFiles.filter(f => 
+                      <div className="flex flex-col gap-3 pb-8">
+                        {files
+                          .filter(f => 
                             f.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
-                            categoryName.toLowerCase().includes(catalogSearch.toLowerCase())
+                            (f.category || 'General').toLowerCase().includes(catalogSearch.toLowerCase())
                           )
-                          if (filteredFiles.length === 0) return null
-                          
-                          const meta = getCategoryMeta(categoryName)
-                          const CatIcon = meta.icon
-                          
-                          return (
-                            <Card 
-                              key={categoryName} 
-                              moduleHue={meta.color}
-                              className="p-4.5 flex flex-col gap-3.5 border border-[var(--glass-border-subtle)] group/cat"
-                            >
-                              {/* Category Header */}
-                              <div className="flex justify-between items-center border-b border-[var(--border)] pb-2.5 select-none">
-                                <div className="flex items-center gap-2">
-                                  <div 
-                                    className="w-8 h-8 rounded-lg flex items-center justify-center"
-                                    style={{ backgroundColor: meta.bg, color: meta.color }}
-                                  >
-                                    <CatIcon size={16} />
-                                  </div>
-                                  <span className="text-xs font-bold text-foreground font-heading">{categoryName}</span>
-                                </div>
-                                <span className="text-[10px] font-bold text-foreground-muted bg-[var(--glass)] px-2 py-0.5 rounded-full border border-[var(--glass-border)] font-mono">
-                                  {filteredFiles.length}
-                                </span>
-                              </div>
+                          .map(file => {
+                            const noteDate = formatRelativeTime(file.updated_at)
+                            const catName = file.category || 'General'
+                            const meta = getCategoryMeta(catName)
+                            const langColorVal = langColor(file.language)
+                            
+                            const isLc = !!file.leetcode
+                            const lc = file.leetcode
 
-                              {/* Files List */}
-                              <div className="flex flex-col gap-1.5 overflow-y-auto max-h-52 pr-0.5 scrollbar-thin">
-                                {filteredFiles.map(file => {
-                                  const noteDate = formatRelativeTime(file.updated_at)
-                                  return (
+                            return (
+                              <div 
+                                key={file.id} 
+                                onClick={() => openFile(file.id)}
+                                className="group relative flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl cursor-pointer border border-[var(--border)]/60 bg-[var(--card)] hover:border-[var(--accent)]/40 hover:bg-[var(--glass-hover)] shadow-sm hover:shadow-md transition-all duration-200 gap-4"
+                              >
+                                <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                                  {isLc && lc ? (
+                                    <div className="p-2 rounded-xl bg-[var(--bg-2)]/60 border border-[var(--border)]/30 shrink-0">
+                                      {(() => {
+                                        const S = STATUS_MAP[lc.status] || STATUS_MAP.todo
+                                        const StatusIcon = S.icon
+                                        return <StatusIcon size={16} style={{ color: S.color }} />
+                                      })()}
+                                    </div>
+                                  ) : (
                                     <div 
-                                      key={file.id}
-                                      onClick={() => openFile(file.id)}
-                                      className="hover:bg-[var(--glass-hover)] group/file border border-transparent hover:border-[var(--glass-border)] flex justify-between items-center px-2.5 py-2 rounded-xl cursor-pointer transition-colors"
+                                      className="p-2.5 rounded-xl shrink-0"
+                                      style={{ backgroundColor: `${meta.color}15`, color: meta.color, border: `1px solid ${meta.color}30` }}
                                     >
-                                      <span className="text-xs text-foreground font-medium truncate max-w-[50%] group-hover/file:text-[var(--accent)] font-sans">
-                                        {file.name}
-                                      </span>
-                                      <div className="flex items-center gap-2 shrink-0">
-                                        {/* Hover Action buttons */}
-                                        <div className="hidden group-hover/file:flex items-center gap-1 mr-1" onClick={e => e.stopPropagation()}>
-                                          <button onClick={() => setRenameFile(file)} title="Rename"
-                                            className="p-1 rounded hover:bg-white/5 text-foreground-muted hover:text-foreground transition-colors bg-transparent border-0 cursor-pointer flex items-center justify-center">
-                                            <Pencil size={11} />
-                                          </button>
-                                          <button onClick={() => deleteFile(file.id)} title="Delete"
-                                            className="p-1 rounded hover:bg-white/5 text-rose-400 hover:text-rose-300 transition-colors bg-transparent border-0 cursor-pointer flex items-center justify-center">
-                                            <Trash2 size={11} />
-                                          </button>
-                                        </div>
+                                      {(() => {
+                                        const CatIcon = meta.icon
+                                        return <CatIcon size={16} />
+                                      })()}
+                                    </div>
+                                  )}
+                                  
+                                  <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                                    <h3 className="text-sm font-bold text-[var(--text)] truncate sm:max-w-md">
+                                      {file.name}
+                                    </h3>
+                                    {/* Category / Tags */}
+                                    <div className="flex flex-wrap gap-1.5 overflow-hidden">
+                                      {isLc && lc ? (
+                                        lc.tags && lc.tags.length > 0 ? (
+                                          lc.tags.slice(0, 4).map(t => (
+                                            <span key={t} className="text-[9px] font-semibold text-[var(--accent)] bg-[var(--accent-light)] px-2.5 py-0.5 rounded-md border border-[var(--accent)]/10">
+                                              #{t}
+                                            </span>
+                                          ))
+                                        ) : (
+                                          <span className="text-[9px] font-semibold px-2.5 py-0.5 rounded-md border"
+                                                style={{ color: meta.color, backgroundColor: `${meta.color}15`, borderColor: `${meta.color}30` }}>
+                                            #LeetCode
+                                          </span>
+                                        )
+                                      ) : (
                                         <span 
-                                          className="text-[8px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider"
+                                          className="text-[9px] font-semibold px-2.5 py-0.5 rounded-md border"
                                           style={{
-                                            backgroundColor: `${langColor(file.language)}15`,
-                                            color: langColor(file.language),
-                                            border: `1px solid ${langColor(file.language)}30`,
+                                            color: meta.color,
+                                            backgroundColor: `${meta.color}15`,
+                                            borderColor: `${meta.color}30`
                                           }}
                                         >
-                                          {langLabel(file.language)}
+                                          #{catName}
                                         </span>
-                                        <span className="text-[10px] text-foreground-muted font-mono">
-                                          {noteDate}
-                                        </span>
-                                      </div>
+                                      )}
                                     </div>
-                                  )
-                                })}
+                                  </div>
+                                </div>
+                                
+                                <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
+                                  {isLc && lc && (
+                                    <span className={`text-[9px] font-bold py-1 px-2.5 rounded-full shrink-0 ${DIFF_STYLE[lc.difficulty || 'Medium']}`}>
+                                      {lc.difficulty || 'Medium'}
+                                    </span>
+                                  )}
+
+                                  <span 
+                                    className="text-[9px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                                    style={{
+                                      backgroundColor: `${langColorVal}15`,
+                                      color: langColorVal,
+                                      border: `1px solid ${langColorVal}30`,
+                                    }}
+                                  >
+                                    {langLabel(file.language)}
+                                  </span>
+                                  
+                                  <span className="text-[10px] text-foreground-muted font-mono shrink-0">
+                                    {noteDate}
+                                  </span>
+
+                                  <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+                                    <button onClick={() => setRenameFile(file)} title="Rename"
+                                      className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-foreground-muted hover:text-foreground transition-opacity flex items-center justify-center rounded-lg hover:bg-white/5">
+                                      <Pencil size={13} />
+                                    </button>
+                                    <button onClick={() => deleteFile(file.id)} title="Delete"
+                                      className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-rose-500 hover:text-rose-600 transition-opacity flex items-center justify-center rounded-lg hover:bg-red-500/5">
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
-                            </Card>
-                          )
-                        })}
+                            )
+                          })
+                        }
                         
-                        {files.filter(f => f.name.toLowerCase().includes(catalogSearch.toLowerCase())).length === 0 && (
-                          <div className="text-center py-12 text-xs text-foreground-muted col-span-full">
+                        {files.filter(f => 
+                          f.name.toLowerCase().includes(catalogSearch.toLowerCase()) ||
+                          (f.category || 'General').toLowerCase().includes(catalogSearch.toLowerCase())
+                        ).length === 0 && (
+                          <div className="text-center py-12 text-xs text-foreground-muted col-span-full border border-dashed border-[var(--border)] rounded-2xl bg-[var(--glass)]">
                             No files match your search filter.
                           </div>
                         )}

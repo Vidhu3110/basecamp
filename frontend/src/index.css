@@ -2854,9 +2854,35 @@
   padding-bottom: 32px;
 }
 
+.overview-left-section {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.overview-left-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.overview-right-column {
+  grid-column: span 1;
+}
+
 @media (max-width: 1024px) {
   .overview-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .overview-left-section {
+    grid-column: span 2;
+  }
+  .overview-left-columns {
+    grid-template-columns: 1fr 1fr;
+  }
+  .overview-right-column {
+    grid-column: span 2;
   }
 }
 
@@ -2864,5 +2890,15 @@
   .overview-grid {
     grid-template-columns: 1fr;
   }
+  .overview-left-section {
+    grid-column: span 1;
+  }
+  .overview-left-columns {
+    grid-template-columns: 1fr;
+  }
+  .overview-right-column {
+    grid-column: span 1;
+  }
 }
+
 

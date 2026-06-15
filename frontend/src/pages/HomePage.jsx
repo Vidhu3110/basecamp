@@ -583,8 +583,11 @@ export default function HomePage({ setActive }) {
   return (
 
     <div className="overview-grid">
-      {/* ── COLUMN 1 ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* LEFT SECTION (Column 1 + Column 2) */}
+      <div className="overview-left-section">
+        <div className="overview-left-columns">
+          {/* ── COLUMN 1 ── */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         {/* Card 1: Title Card */}
         <div 
           onClick={showRandomQuote}
@@ -895,8 +898,104 @@ export default function HomePage({ setActive }) {
         </div>
       </div>
 
+      {/* Code Heatmap Widget */}
+      <div style={{
+        background: 'var(--card)', border: '1.5px solid var(--glass-border)',
+        borderRadius: 24, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16,
+        boxShadow: 'var(--glass-shadow)', marginTop: 8
+      }}>
+        {/* Header */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <SquareTerminal size={18} color="var(--accent)" />
+            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>
+              Activity & Code Heatmap
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            {/* Tooltip display */}
+            <div style={{ minHeight: 24, display: 'flex', alignItems: 'center' }}>
+              {hoveredCell ? (
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text)', background: 'var(--accent-light)', padding: '4px 10px', borderRadius: 8, border: '1px solid rgba(var(--accent-rgb), 0.15)', animation: 'scaleIn 0.15s ease both' }}>
+                  {hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} activities`} on {new Date(hoveredCell.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
+              ) : (
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  Hover over a square to inspect activity. Click to jump calendar.
+                </span>
+              )}
+            </div>
+            {/* Legend */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Less</span>
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', border: '1px solid var(--glass-border)' }} />
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.2)' }} />
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.45)' }} />
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.7)' }} />
+              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--accent)' }} />
+              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>More</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Grid Container */}
+        <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'thin' }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateRows: 'repeat(7, 10px)', 
+            gridAutoFlow: 'column', 
+            gap: 3.5, 
+            width: 'max-content',
+            padding: '4px 0'
+          }}>
+            {cells.map((dateObj, idx) => {
+              const dateString = dateObj.toISOString().split('T')[0];
+              const count = heatmapData[dateString] || 0;
+              
+              // Color level determination
+              let cellColor = document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
+              let glow = 'none';
+              if (count > 0 && count <= 2) cellColor = 'rgba(107, 92, 231, 0.2)';
+              else if (count > 2 && count <= 4) cellColor = 'rgba(107, 92, 231, 0.45)';
+              else if (count > 4 && count <= 6) cellColor = 'rgba(107, 92, 231, 0.7)';
+              else if (count > 6) {
+                cellColor = 'var(--accent)';
+                glow = '0 0 6px rgba(107, 92, 231, 0.4)';
+              }
+
+              // Check if this date is today or selected
+              const isSelected = selectedDay === dateObj.getDate() && curDate.getMonth() === dateObj.getMonth() && curDate.getFullYear() === dateObj.getFullYear();
+
+              return (
+                <div
+                  key={idx}
+                  onMouseEnter={() => setHoveredCell({ date: dateString, count })}
+                  onMouseLeave={() => setHoveredCell(null)}
+                  onClick={() => {
+                    setCurDate(dateObj);
+                    setSelectedDay(dateObj.getDate());
+                  }}
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 2,
+                    background: cellColor,
+                    boxShadow: glow,
+                    cursor: 'pointer',
+                    transition: 'transform 0.1s ease',
+                    border: isSelected ? '1px solid var(--text)' : 'none',
+                    transform: isSelected ? 'scale(1.2)' : 'none'
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      </div>
+
       {/* ── COLUMN 3 ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24, position: 'sticky', top: 96 }}>
+      <div className="overview-right-column" style={{ display: 'flex', flexDirection: 'column', gap: 24, position: 'sticky', top: 96 }}>
         {/* Calendar */}
 
         <MiniCalendar 
@@ -1103,103 +1202,8 @@ export default function HomePage({ setActive }) {
           )}
         </div>
       </div>
-
-      {/* Code Heatmap Widget */}
-      <div style={{
-        gridColumn: '1 / -1',
-        background: 'var(--card)', border: '1.5px solid var(--glass-border)',
-        borderRadius: 24, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16,
-        boxShadow: 'var(--glass-shadow)', marginTop: 8
-      }}>
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <SquareTerminal size={18} color="var(--accent)" />
-            <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>
-              Activity & Code Heatmap
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            {/* Tooltip display */}
-            <div style={{ minHeight: 24, display: 'flex', alignItems: 'center' }}>
-              {hoveredCell ? (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text)', background: 'var(--accent-light)', padding: '4px 10px', borderRadius: 8, border: '1px solid rgba(var(--accent-rgb), 0.15)', animation: 'scaleIn 0.15s ease both' }}>
-                  {hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} activities`} on {new Date(hoveredCell.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                </span>
-              ) : (
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                  Hover over a square to inspect activity. Click to jump calendar.
-                </span>
-              )}
-            </div>
-            {/* Legend */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Less</span>
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', border: '1px solid var(--glass-border)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.2)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.45)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.7)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--accent)' }} />
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>More</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Grid Container */}
-        <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'thin' }}>
-          <div style={{ 
-            display: 'grid', 
-            gridTemplateRows: 'repeat(7, 10px)', 
-            gridAutoFlow: 'column', 
-            gap: 3.5, 
-            width: 'max-content',
-            padding: '4px 0'
-          }}>
-            {cells.map((dateObj, idx) => {
-              const dateString = dateObj.toISOString().split('T')[0];
-              const count = heatmapData[dateString] || 0;
-              
-              // Color level determination
-              let cellColor = document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)';
-              let glow = 'none';
-              if (count > 0 && count <= 2) cellColor = 'rgba(107, 92, 231, 0.2)';
-              else if (count > 2 && count <= 4) cellColor = 'rgba(107, 92, 231, 0.45)';
-              else if (count > 4 && count <= 6) cellColor = 'rgba(107, 92, 231, 0.7)';
-              else if (count > 6) {
-                cellColor = 'var(--accent)';
-                glow = '0 0 6px rgba(107, 92, 231, 0.4)';
-              }
-
-              // Check if this date is today or selected
-              const isSelected = selectedDay === dateObj.getDate() && curDate.getMonth() === dateObj.getMonth() && curDate.getFullYear() === dateObj.getFullYear();
-
-              return (
-                <div
-                  key={idx}
-                  onMouseEnter={() => setHoveredCell({ date: dateString, count })}
-                  onMouseLeave={() => setHoveredCell(null)}
-                  onClick={() => {
-                    setCurDate(dateObj);
-                    setSelectedDay(dateObj.getDate());
-                  }}
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 2,
-                    background: cellColor,
-                    boxShadow: glow,
-                    cursor: 'pointer',
-                    transition: 'transform 0.1s ease',
-                    border: isSelected ? '1px solid var(--text)' : 'none',
-                    transform: isSelected ? 'scale(1.2)' : 'none'
-                  }}
-                />
-              );
-            })}
-          </div>
-        </div>
-      </div>
+    </div>
     </div>
   )
-
 }
+
