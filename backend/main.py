@@ -18,21 +18,19 @@ import random
 import rag
 
 # ─── AI Provider config ────────────────────────────────────────────────────────
-# Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects by platform:
-#   Windows  → ollama → gemini → groq → cerebras → openrouter
-#   macOS    → cerebras → gemini → groq → openrouter
-#   Linux    → gemini → groq → cerebras → openrouter
+# Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects with strong
+# preference for Ollama on local "PC" / dev machines (no cloud keys required).
+#   All platforms (local-first) → ollama → gemini → groq → cerebras → openrouter
+#   (Falls back only if Ollama not available and a cloud key is present.)
 # Options: groq | gemini | cerebras | openrouter | ollama | deepseek | deepseek-native
 
 def _auto_provider() -> str:
-    """Pick best available provider based on OS + which API keys are set."""
+    """Pick best available provider. Prioritizes Ollama for local/PC use."""
     _sys_platform = platform.system()
-    if _sys_platform == "Windows":
-        ordered = ["ollama", "gemini", "groq", "cerebras", "openrouter"]
-    elif _sys_platform == "Darwin":
-        ordered = ["cerebras", "gemini", "groq", "openrouter"]
-    else:  # Linux / other
-        ordered = ["gemini", "groq", "cerebras", "openrouter"]
+
+    # Local/PC friendly order: Ollama first (no key), then capable cloud fallbacks.
+    # This makes it "just work" when running on a personal machine without paid API keys.
+    ordered = ["ollama", "gemini", "groq", "cerebras", "openrouter"]
 
     key_map = {
         "gemini":    "GEMINI_API_KEY",
@@ -46,10 +44,10 @@ def _auto_provider() -> str:
     for p in ordered:
         required_key = key_map.get(p)
         if required_key is None:
-            return p          # ollama — no key required
+            return p          # ollama — no key required. Preferred for local PC.
         if os.getenv(required_key, "").strip():
             return p          # first provider with a key set
-    return "gemini"           # last-resort
+    return "ollama"           # last-resort now also ollama (will error nicely if not running)
 
 _PROVIDER = os.getenv("AI_PROVIDER", "").lower().strip() or _auto_provider()
 

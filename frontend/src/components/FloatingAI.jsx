@@ -85,12 +85,17 @@ Page name → page_id mapping (use EXACTLY these IDs):
 - timetable / schedule → "timetable"
 - profile / settings → "profile"
 
-## Other Rules:
-1. ALWAYS call the relevant get_* tool before answering data questions.
-2. For write operations, call the tool then confirm what was done.
-3. For daily briefings or "how am I doing" questions, call get_full_context.
-4. When creating flashcards for a topic, use create_flashcards_bulk with 5-10 quality cards.
-5. Be concise, direct, technical. Use bullets. Skip filler.`
+## Core Rules (IMPORTANT for all models, especially local Ollama):
+1. ALWAYS call the relevant get_* tool BEFORE answering any question about current data. Never guess from memory.
+2. For any write (create/update), call the tool, then give a short confirmation with what happened.
+3. Daily briefings / "how am I doing" / status questions → call get_full_context first.
+4. Flashcards: always use create_flashcards_bulk (aim for high-quality 5-10 cards).
+5. Be concise, direct, technical. Use short bullets or numbered lists. No fluff, no "Sure!", no apologies.
+6. When using tools, output the function call in the exact required format. Do not explain before calling.
+7. If a tool fails or data is missing, say so briefly and suggest next step.
+8. For Ollama/local models: keep reasoning internal; output clean, actionable responses only.
+
+Today is ${new Date().toDateString()}.`
 
 const MD_COMPONENTS = {
   p: ({ children }) => <p className="floating-ai-md-p">{children}</p>,
@@ -171,6 +176,7 @@ function FloatingAI({ active, onNavigate }) {
   const [input, setInput]       = useState('')
   const [loading, setLoading]   = useState(false)
   const [screenData, setScreenData] = useState(null)
+  const [aiInfo, setAiInfo] = useState(null)  // current provider + model for display
   const msgsRef                 = useRef(null)
   const abortRef                = useRef(null)
   const inputRef                = useRef(null)
@@ -201,6 +207,18 @@ function FloatingAI({ active, onNavigate }) {
       .then(data => setScreenData(data))
       .catch(() => setScreenData(null))
   }, [open, active])
+
+  // Load current AI provider + model info (visible to user, especially important for Ollama on PC)
+  useEffect(() => {
+    if (!open) return
+    const token = localStorage.getItem('dashboard_token')
+    fetch('/api/ai/models', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (data) setAiInfo({ provider: data.current_provider, model: data.current_model })
+      })
+      .catch(() => {})
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -434,6 +452,11 @@ function FloatingAI({ active, onNavigate }) {
                 {pageLabel}
                 <span className="floating-ai-header-sep">·</span>
                 tools active
+                {aiInfo && (
+                  <span className="ai-model-badge" style={{ marginLeft: 6, fontSize: '9px', opacity: 0.7 }}>
+                    {aiInfo.provider} / {aiInfo.model?.split(':')[0] || aiInfo.model}
+                  </span>
+                )}
               </div>
             </div>
             <div className="floating-ai-header-actions">
