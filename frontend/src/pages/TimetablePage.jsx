@@ -46,6 +46,12 @@ const formatDuration = (min) => {
 
 const BLANK = { title: '', category: 'Study', start_time: '09:00', end_time: '10:00', notes: '', is_recurring: true, specific_date: '' }
 
+// Helper to expand multi-day selections for bulk add
+const expandDays = (base, selectedDays) => {
+  if (!selectedDays || selectedDays.length === 0) return [base]
+  return selectedDays.map(d => ({ ...base, day_of_week: d }))
+}
+
 export default function TimetablePage() {
   const [events, setEvents]   = useState([])
   const [activeDow, setActiveDow] = useState(new Date().getDay() === 0 ? 6 : new Date().getDay() - 1)
@@ -54,6 +60,11 @@ export default function TimetablePage() {
   const [now, setNow]         = useState(new Date())
   const [aiInput, setAiInput] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
+
+  // JSON Timetable Import + Sync state (for bulk multi-day JSON submit)
+  const [jsonInput, setJsonInput] = useState('')
+  const [parsedBlocks, setParsedBlocks] = useState([])
+  const [importing, setImporting] = useState(false)
   
   const toast = useToast()
 
@@ -154,38 +165,57 @@ export default function TimetablePage() {
     }
   }
 
-  const openAdd = () => setModal({ ...BLANK, day_of_week: activeDow })
+  const openAdd = () => setModal({ ...BLANK, day_of_week: activeDow, selectedDays: [activeDow] })
 
   const openEdit = (ev) => setModal({
     title: ev.title, category: ev.category, start_time: ev.start_time,
     end_time: ev.end_time, notes: ev.notes, is_recurring: ev.is_recurring,
     specific_date: ev.specific_date || '', day_of_week: ev.day_of_week,
-    editing_id: ev.id
+    editing_id: ev.id, selectedDays: [ev.day_of_week]
   })
+
+  const toggleDay = (dow) => {
+    setModal(m => {
+      if (m.editing_id) return m // edits are single day
+      const cur = m.selectedDays || [m.day_of_week]
+      const next = cur.includes(dow) ? cur.filter(d => d !== dow) : [...cur, dow].sort()
+      return { ...m, selectedDays: next.length ? next : [dow], day_of_week: next[0] || dow }
+    })
+  }
 
   const saveEvent = async () => {
     if (!modal.title.trim()) return
     setSaving(true)
     try {
       const categoryColor = CATEGORIES.find(c => c.label === modal.category)?.color || '#8b5cf6'
-      const payload = {
+      const base = {
         title: modal.title, category: modal.category,
         color: categoryColor,
-        day_of_week: modal.day_of_week, start_time: modal.start_time,
+        start_time: modal.start_time,
         end_time: modal.end_time, notes: modal.notes,
         is_recurring: modal.is_recurring, specific_date: modal.specific_date
       }
+
       if (modal.editing_id) {
-        await api.updateTimetableBlock(modal.editing_id, payload)
+        await api.updateTimetableBlock(modal.editing_id, { ...base, day_of_week: modal.day_of_week })
         toast.success(`Block "${modal.title}" updated`)
       } else {
-        await api.addTimetableBlock(payload)
-        toast.success(`Block "${modal.title}" scheduled`)
+        const daysToUse = (modal.selectedDays && modal.selectedDays.length > 0) ? modal.selectedDays : [modal.day_of_week]
+        const payloads = daysToUse.map(d => ({ ...base, day_of_week: d }))
+
+        if (payloads.length === 1) {
+          await api.addTimetableBlock(payloads[0])
+          toast.success(`Block "${modal.title}" scheduled for ${DAYS[daysToUse[0]]}`)
+        } else {
+          // Use bulk for multiple days at once
+          const res = await api.bulkAddTimetable(payloads)
+          toast.success(`${res.added || payloads.length} blocks added across ${daysToUse.length} days`)
+        }
       }
       await load()
       setModal(null)
     } catch (err) {
-      toast.error(err.message || 'Failed to save schedule block')
+      toast.error(err.message || 'Failed to save schedule block(s)')
     }
     setSaving(false)
   }
@@ -229,6 +259,118 @@ export default function TimetablePage() {
       toast.error(err.message || "AI scheduling failed.")
     } finally {
       setAiLoading(false)
+    }
+  }
+
+  // Parse user-submitted JSON timetable (supports single day_of_week or "days": [0,1..] for multi)
+  const parseJsonInput = () => {
+    if (!jsonInput.trim()) {
+      setParsedBlocks([])
+      return
+    }
+    try {
+      const raw = JSON.parse(jsonInput)
+      if (!Array.isArray(raw)) throw new Error('JSON must be an array of timetable blocks')
+
+      const expanded = []
+      for (const item of raw) {
+        if (!item.title || !item.start_time || !item.end_time) continue
+        const base = {
+          title: String(item.title).trim(),
+          category: item.category || 'Study',
+          color: item.color || (CATEGORIES.find(c => c.label === (item.category||'Study'))?.color || '#8b5cf6'),
+          start_time: item.start_time,
+          end_time: item.end_time,
+          notes: item.notes || '',
+          is_recurring: item.is_recurring !== false,
+          specific_date: item.specific_date || ''
+        }
+        if (Array.isArray(item.days) && item.days.length) {
+          item.days.forEach(d => expanded.push({ ...base, day_of_week: Number(d) }))
+        } else if (typeof item.day_of_week === 'number') {
+          expanded.push({ ...base, day_of_week: item.day_of_week })
+        } else {
+          // default to current active day if omitted
+          expanded.push({ ...base, day_of_week: activeDow })
+        }
+      }
+      setParsedBlocks(expanded)
+      toast.success(`${expanded.length} block(s) parsed from JSON`)
+    } catch (e) {
+      setParsedBlocks([])
+      toast.error('Invalid JSON: ' + (e.message || 'Check format'))
+    }
+  }
+
+  const syncTimetableFromJson = async () => {
+    if (parsedBlocks.length === 0) return
+    setImporting(true)
+    try {
+      const res = await api.bulkAddTimetable(parsedBlocks)
+      const added = res?.added || parsedBlocks.length
+      toast.success(`Synced & added ${added} timetable blocks!`)
+      setJsonInput('')
+      setParsedBlocks([])
+      await load()
+    } catch (err) {
+      toast.error(err.message || 'Failed to sync timetable from JSON')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  // Support file upload for JSON timetable
+  const handleJsonFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const text = String(ev.target.result || '')
+      setJsonInput(text)
+      // auto parse after load
+      setTimeout(() => {
+        try {
+          const raw = JSON.parse(text)
+          // reuse parse logic by temporarily setting and calling
+          setJsonInput(text)
+          // trigger parse
+          const evt = { target: { value: text } }
+          // simple re-parse
+          parseJsonInputFromText(text)
+        } catch {}
+      }, 10)
+    }
+    reader.readAsText(file)
+    e.target.value = '' // reset input
+  }
+
+  const parseJsonInputFromText = (text) => {
+    if (!text.trim()) { setParsedBlocks([]); return }
+    try {
+      const raw = JSON.parse(text)
+      if (!Array.isArray(raw)) throw new Error('Must be array')
+      const expanded = []
+      for (const item of raw) {
+        if (!item.title || !item.start_time || !item.end_time) continue
+        const base = {
+          title: String(item.title).trim(), category: item.category || 'Study',
+          color: item.color || (CATEGORIES.find(c => c.label === (item.category||'Study'))?.color || '#8b5cf6'),
+          start_time: item.start_time, end_time: item.end_time,
+          notes: item.notes || '', is_recurring: item.is_recurring !== false, specific_date: item.specific_date || ''
+        }
+        if (Array.isArray(item.days) && item.days.length) {
+          item.days.forEach(d => expanded.push({ ...base, day_of_week: Number(d) }))
+        } else if (typeof item.day_of_week === 'number') {
+          expanded.push({ ...base, day_of_week: item.day_of_week })
+        } else {
+          expanded.push({ ...base, day_of_week: activeDow })
+        }
+      }
+      setParsedBlocks(expanded)
+      toast.success(`${expanded.length} block(s) parsed`)
+    } catch (e) {
+      setParsedBlocks([])
+      toast.error('Bad JSON file: ' + e.message)
     }
   }
 
@@ -302,6 +444,21 @@ export default function TimetablePage() {
             <Button onClick={openAdd} variant="primary" className="flex items-center gap-2 py-2 text-xs font-bold px-4 ml-2">
               <Plus size={14} /> Add Block
             </Button>
+            {dayEvents.length > 0 && (
+              <Button 
+                onClick={async () => {
+                  if (!confirm(`Clear all ${dayEvents.length} blocks for ${DAYS[activeDow]}?`)) return
+                  for (const ev of dayEvents) {
+                    try { await api.deleteTimetableBlock(ev.id) } catch {}
+                  }
+                  await load()
+                  toast.success(`Cleared ${DAYS[activeDow]}`)
+                }} 
+                variant="glass" className="text-xs py-1.5 px-3 text-rose-400 hover:text-rose-500"
+              >
+                Clear Day
+              </Button>
+            )}
           </div>
         </div>
 
@@ -341,17 +498,19 @@ export default function TimetablePage() {
         {/* Split Page Workspace Layout */}
         <div className="flex flex-col lg:flex-row gap-6 items-start">
           
-          {/* Main Hourly Timeline Grid */}
-          <div className="flex-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-[32px] p-6 shadow-xl relative min-h-[500px]">
-            <div className="flex items-center justify-between border-b border-[var(--border)]/40 pb-4 mb-4 select-none">
+          {/* Main Hourly Timeline Grid — beautified glass + refined spacing */}
+          <div className="flex-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-[32px] p-6 shadow-xl relative min-h-[500px] backdrop-blur-sm">
+            <div className="flex items-center justify-between border-b border-[var(--border)]/30 pb-4 mb-4 select-none">
               <div className="flex items-center gap-2">
-                <Calendar size={14} className="text-teal-400" />
+                <div className="w-5 h-5 rounded-lg bg-teal-400/10 flex items-center justify-center">
+                  <Calendar size={13} className="text-teal-400" />
+                </div>
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] font-heading">
                   Schedule Timeline
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                Hours: {startHour === 12 ? '12 PM' : startHour === 0 ? '12 AM' : startHour > 12 ? `${startHour-12} PM` : `${startHour} AM`} – {endHour === 12 ? '12 PM' : endHour === 24 ? '12 AM' : endHour > 12 ? `${endHour-12} PM` : `${endHour} AM`}
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-lg bg-[var(--glass)] border border-[var(--border)]/40 text-[var(--text-muted)]">
+                {startHour === 12 ? '12 PM' : startHour === 0 ? '12 AM' : startHour > 12 ? `${startHour-12} PM` : `${startHour} AM`} – {endHour === 12 ? '12 PM' : endHour === 24 ? '12 AM' : endHour > 12 ? `${endHour-12} PM` : `${endHour} AM`}
               </span>
             </div>
 
@@ -485,18 +644,59 @@ export default function TimetablePage() {
                     />
                   </div>
 
-                  {/* Day Select */}
+                  {/* Day Select - Multi-day support for new blocks (beautified chips) */}
                   <div>
-                    <label className="text-[var(--text-secondary)] text-[10px] uppercase tracking-wider block mb-1 font-bold">Schedule Day</label>
-                    <select 
-                      value={modal.day_of_week}
-                      onChange={e => setModal(m => ({ ...m, day_of_week: Number(e.target.value) }))}
-                      className="w-full cursor-pointer bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl py-2 px-3 text-xs font-semibold focus:outline-none focus:border-[var(--accent)]"
-                    >
-                      {DAYS.map((d, i) => (
-                        <option key={d} value={i} className="bg-[var(--bg-2)] text-[var(--text)]">{d}</option>
-                      ))}
-                    </select>
+                    <label className="text-[var(--text-secondary)] text-[10px] uppercase tracking-wider block mb-1 font-bold">
+                      {modal.editing_id ? 'Schedule Day' : 'Schedule Days (select multiple for bulk add)'}
+                    </label>
+                    {modal.editing_id ? (
+                      <select 
+                        value={modal.day_of_week}
+                        onChange={e => setModal(m => ({ ...m, day_of_week: Number(e.target.value), selectedDays: [Number(e.target.value)] }))}
+                        className="w-full cursor-pointer bg-[var(--surface)] text-[var(--text)] border border-[var(--border)] rounded-xl py-2 px-3 text-xs font-semibold focus:outline-none focus:border-[var(--accent)]"
+                      >
+                        {DAYS.map((d, i) => (
+                          <option key={d} value={i} className="bg-[var(--bg-2)] text-[var(--text)]">{d}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {DAYS.map((d, i) => {
+                          const selected = (modal.selectedDays || []).includes(i)
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => toggleDay(i)}
+                              className={`px-3 py-1 text-[10px] font-bold rounded-xl border transition-all cursor-pointer ${selected 
+                                ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm' 
+                                : 'bg-[var(--glass)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--text)]'}`}
+                            >
+                              {SHORT_DAYS[i]}
+                            </button>
+                          )
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => setModal(m => ({ ...m, selectedDays: [0,1,2,3,4] }))}
+                          className="ml-1 px-2 py-1 text-[9px] rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)]/40 transition"
+                          title="Weekdays only"
+                        >
+                          Weekdays
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModal(m => ({ ...m, selectedDays: [5,6] }))}
+                          className="px-2 py-1 text-[9px] rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)]/40 transition"
+                          title="Weekend only"
+                        >
+                          Weekend
+                        </button>
+                      </div>
+                    )}
+                    {!modal.editing_id && (modal.selectedDays || []).length > 1 && (
+                      <p className="text-[9px] text-teal-400 mt-1 font-medium">Will create the block on { (modal.selectedDays || []).length } days at once</p>
+                    )}
                   </div>
 
                   {/* Time Range Select */}
@@ -704,6 +904,69 @@ export default function TimetablePage() {
                       </div>
                     </div>
                   </form>
+                </Card>
+
+                {/* JSON Timetable Import + Sync (beautified, supports multi-day via "days" array) */}
+                <Card hoverable={false} className="bg-[var(--surface)] border border-[var(--border)] p-5 rounded-[32px] shadow-xl space-y-4">
+                  <div className="border-b border-[var(--border)]/40 pb-2.5 flex items-center justify-between">
+                    <h3 className="text-[var(--text)] text-sm font-heading font-bold flex items-center gap-1.5">
+                      <Calendar size={15} className="text-violet-400" />
+                      <span>Import Timetable (JSON)</span>
+                    </h3>
+                    {parsedBlocks.length > 0 && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-400 font-mono">{parsedBlocks.length} ready</span>
+                    )}
+                  </div>
+
+                  <p className="text-[10px] text-[var(--text-secondary)] leading-snug">
+                    Paste a JSON array. Supports <code>day_of_week</code> or <code>"days": [0,1,2,3,4]</code> for multiple days at once.
+                  </p>
+
+                  <div className="relative">
+                    <textarea
+                      value={jsonInput}
+                      onChange={e => setJsonInput(e.target.value)}
+                      onBlur={parseJsonInput}
+                      placeholder={`[\n  {"title": "Deep Work", "days": [0,1,2,3,4], "start_time": "09:00", "end_time": "11:00", "category": "Code"},\n  {"title": "Gym", "day_of_week": 5, "start_time": "18:00", "end_time": "19:00", "category": "Exercise"}\n]`}
+                      rows={4}
+                      className="w-full text-[10px] font-mono py-2 px-3 bg-[var(--glass)] border border-[var(--border)] rounded-2xl outline-none focus:border-[var(--accent)] transition-all placeholder:text-foreground-muted resize-y pr-20"
+                    />
+                    <label className="absolute top-2 right-2 text-[9px] px-2.5 py-0.5 rounded-lg bg-[var(--accent)]/90 text-white cursor-pointer font-bold flex items-center gap-1 hover:brightness-110">
+                      <input type="file" accept="application/json,.json" onChange={handleJsonFile} className="hidden" />
+                      Upload
+                    </label>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Button onClick={parseJsonInput} variant="glass" className="flex-1 py-1.5 text-xs font-bold" disabled={!jsonInput.trim()}>
+                      Parse / Preview
+                    </Button>
+                    <button
+                      onClick={syncTimetableFromJson}
+                      disabled={importing || parsedBlocks.length === 0}
+                      className="flex-1 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-50 border-none flex items-center justify-center gap-1.5"
+                      style={{ backgroundColor: parsedBlocks.length ? '#7c3aed' : undefined, color: '#fff' }}
+                    >
+                      {importing ? <Loader2 size={12} className="animate-spin" /> : null}
+                      {importing ? 'Syncing…' : 'Sync Timetable'}
+                    </button>
+                  </div>
+
+                  {parsedBlocks.length > 0 && (
+                    <div className="pt-1 border-t border-[var(--border)]/30">
+                      <div className="text-[9px] uppercase tracking-wider text-[var(--text-muted)] mb-1 font-bold">Preview (will be added on Sync)</div>
+                      <div className="max-h-28 overflow-auto text-[10px] space-y-0.5 font-mono bg-[var(--glass)]/60 p-2 rounded-xl border border-[var(--border)]/30">
+                        {parsedBlocks.slice(0, 6).map((b, idx) => (
+                          <div key={idx} className="flex justify-between">
+                            <span className="truncate">{SHORT_DAYS[b.day_of_week]} {b.start_time}–{b.end_time} {b.title}</span>
+                            <span className="text-[var(--text-muted)]">{b.category}</span>
+                          </div>
+                        ))}
+                        {parsedBlocks.length > 6 && <div className="text-[var(--text-muted)]">+{parsedBlocks.length-6} more…</div>}
+                      </div>
+                      <button onClick={() => { setParsedBlocks([]); setJsonInput('') }} className="mt-2 text-[9px] text-rose-400 hover:text-rose-500">Clear import</button>
+                    </div>
+                  )}
                 </Card>
               </div>
             )}

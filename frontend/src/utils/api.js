@@ -514,6 +514,7 @@ export const api = {
   addTimetableBlock:    (data)     => mutate('/timetable',       { method: 'POST', body: JSON.stringify(data) }, '/timetable'),
   updateTimetableBlock: (id, data) => mutate(`/timetable/${id}`, { method: 'PUT',  body: JSON.stringify(data) }, '/timetable'),
   deleteTimetableBlock: (id)       => mutate(`/timetable/${id}`, { method: 'DELETE' }, '/timetable'),
+  bulkAddTimetable:     (events)   => mutate('/timetable/bulk',   { method: 'POST', body: JSON.stringify({ events }) }, '/timetable'),
 
   // Backup
   triggerBackup: () => request('/backup/trigger', { method: 'POST' }),

@@ -3699,6 +3699,29 @@ def delete_timetable_event(event_id: int, uid: int = Depends(verify_token)):
     conn.execute("DELETE FROM timetable_events WHERE id=? AND user_id=?", (event_id, uid))
     conn.commit(); conn.close()
 
+class TimetableBulkBody(BaseModel):
+    events: List[TimetableBody]
+
+@app.post("/api/timetable/bulk")
+def add_timetable_bulk(body: TimetableBulkBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    inserted = []
+    for ev in body.events:
+        cur = conn.execute(
+            """INSERT INTO timetable_events
+               (user_id,title,category,color,day_of_week,start_time,end_time,notes,is_recurring,specific_date)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (uid, ev.title, ev.category, ev.color, ev.day_of_week,
+             ev.start_time, ev.end_time, ev.notes,
+             int(ev.is_recurring), ev.specific_date)
+        )
+        row = dict(conn.execute("SELECT * FROM timetable_events WHERE rowid=?", (cur.lastrowid,)).fetchone())
+        row["is_recurring"] = bool(row["is_recurring"])
+        inserted.append(row)
+    conn.commit()
+    conn.close()
+    return {"added": len(inserted), "items": inserted}
+
 
 # ─── BACKUP MANAGEMENT ────────────────────────────────────────────────────────
 
