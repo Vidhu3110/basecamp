@@ -1844,7 +1844,7 @@
   max-width: 90vw;
 }
 
-/* Dock Wrapper — Liquid Glass */
+/* Dock Wrapper — Liquid Glass (theme-aware) */
 .nav-dock-wrapper {
   pointer-events: auto;
   display: flex;
@@ -1853,26 +1853,20 @@
   padding: 8px 12px;
   position: relative;
   overflow: hidden;
-  /* Liquid glass background driven by --lg-* variables */
-  background: rgba(
-    calc(255 * (1 - var(--lg-tint))),
-    calc(255 * (1 - var(--lg-tint) * 0.6)),
-    255,
-    var(--lg-opacity)
-  );
-  backdrop-filter: blur(var(--lg-blur)) saturate(180%) brightness(1.05);
-  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(180%) brightness(1.05);
-  border: 1px solid rgba(255, 255, 255, var(--lg-border));
+  /* Use theme CSS variables so dark modes render correctly */
+  background: var(--surface);
+  backdrop-filter: blur(var(--lg-blur)) saturate(180%) brightness(1.02);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(180%) brightness(1.02);
+  border: 1px solid var(--glass-border);
   box-shadow:
-    0 2px 0 rgba(255, 255, 255, 0.4) inset,
-    0 -1px 0 rgba(0, 0, 0, 0.08) inset,
+    0 1px 0 var(--glass-border) inset,
     0 4px 32px rgba(var(--accent-rgb), var(--lg-glow)),
     0 8px 48px rgba(0, 0, 0, 0.18);
   border-radius: 28px;
   transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Shimmer / refraction highlight */
+/* Shimmer / refraction highlight — toned down for dark themes */
 .nav-dock-wrapper::before {
   content: '';
   position: absolute;
@@ -1880,10 +1874,9 @@
   border-radius: inherit;
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.04) 40%,
-    transparent 60%,
-    rgba(255, 255, 255, 0.06) 100%
+    var(--glass-hover) 0%,
+    transparent 50%,
+    var(--glass) 100%
   );
   pointer-events: none;
   animation: lgShimmer 6s ease-in-out infinite alternate;
@@ -1901,7 +1894,7 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 255, 255, 0.6),
+    var(--border-strong),
     transparent
   );
   pointer-events: none;
@@ -1914,10 +1907,9 @@
 }
 
 .nav-dock-wrapper:hover {
-  border-color: rgba(255, 255, 255, calc(var(--lg-border) * 1.6));
+  border-color: var(--border-strong);
   box-shadow:
-    0 2px 0 rgba(255, 255, 255, 0.5) inset,
-    0 -1px 0 rgba(0, 0, 0, 0.1) inset,
+    0 1px 0 var(--border-strong) inset,
     0 4px 40px rgba(var(--accent-rgb), calc(var(--lg-glow) * 1.5)),
     0 12px 60px rgba(0, 0, 0, 0.22);
 }

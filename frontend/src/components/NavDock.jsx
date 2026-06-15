@@ -101,15 +101,15 @@ export default function NavDock({ active, setActive, user, logout }) {
     setLaunchpadOpen(false)
   }
 
+  // Minimal dock — only core items; everything else lives in Launchpad
   const dockItems = [
-    { id: 'home', label: 'Overview', icon: LayoutDashboard },
-    { id: 'todos', label: 'Kanban', icon: CheckSquare },
-    { id: 'notes', label: 'Notes', icon: FileText },
-    { id: 'ai', label: 'AI Assistant', icon: Sparkles },
-    { id: 'jarvis', label: 'Jarvis', icon: Zap },
-    { id: 'launchpad', label: 'Launchpad', icon: LayoutGrid, isSpecial: true, onClick: () => setLaunchpadOpen(true) },
-    { id: 'themes', label: 'Themes', icon: Palette },
-    { id: 'profile', label: 'Profile', icon: UserCircle, isAvatar: true },
+    { id: 'home',      label: 'Overview',   icon: LayoutDashboard },
+    { id: 'todos',     label: 'Kanban',     icon: CheckSquare },
+    { id: 'notes',     label: 'Notes',      icon: FileText },
+    { id: 'ai',        label: 'AI',         icon: Sparkles },
+    { id: 'jarvis',    label: 'Jarvis',     icon: Zap },
+    { id: 'launchpad', label: 'Launchpad',  icon: LayoutGrid, isSpecial: true, onClick: () => setLaunchpadOpen(true) },
+    { id: 'profile',   label: 'Profile',    icon: UserCircle, isAvatar: true },
   ]
 
   return (
