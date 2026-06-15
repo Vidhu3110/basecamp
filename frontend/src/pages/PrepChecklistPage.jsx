@@ -20,6 +20,11 @@ export default function PrepChecklistPage() {
   const [showEdit, setShowEdit] = useState(false)
 
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    const onUpdate = () => load()
+    window.addEventListener('prep-checklist-updated', onUpdate)
+    return () => window.removeEventListener('prep-checklist-updated', onUpdate)
+  }, [])
   const load = async () => {
     const data = await api.getPrep()
     setItems(data) // no longer auto-seeding defaults (cleared manually)

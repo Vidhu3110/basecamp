@@ -89,6 +89,7 @@ const BASE_SUGGESTED = [
   { icon: Mail,          text: "Any interview emails?",                     color: '#007AFF', topic: 'gmail' },
   { icon: Plus,          text: 'Add todo: Review system design notes',      color: '#FF3B30', topic: 'todos' },
   { icon: ClipboardList, text: "What's left on my prep checklist?",         color: '#10b981', topic: 'prep' },
+  { icon: ClipboardList, text: 'Add "Consistent Hashing" to prep checklist', color: '#10b981', topic: 'prep' },
 ]
 
 function buildSuggestions(topTopics = []) {
@@ -109,7 +110,7 @@ You have FULL access to ALL dashboard data and can read AND write:
 - ✅ Habits (daily tracking, streaks, logging)
 - ✅ Journal entries (write, read, mood tracking)
 - ✅ Flashcards (create single or bulk, filter by tag)
-- ✅ Interview Prep Checklist (view, mark items done)
+- ✅ Interview Prep Checklist (view, add topics, mark items done)
 
 Rules:
 1. When asked about data — ALWAYS call the relevant get_* tool first, then answer with real data.
@@ -127,7 +128,8 @@ const TOOL_ICONS = {
   get_habits: FlameIcon, log_habit_today: FlameIcon, create_habit: FlameIcon,
   get_journal: NotebookPen, write_journal: NotebookPen,
   get_flashcards: Layers, create_flashcard: Layers, create_flashcards_bulk: Layers,
-  get_prep: ClipboardList, toggle_prep_item: ClipboardList,
+  get_prep: ClipboardList, create_prep_item: ClipboardList, create_prep_items_bulk: ClipboardList,
+  toggle_prep_item: ClipboardList,
   create_todo: Plus, update_todo: CheckSquare, delete_todo: CheckSquare,
   create_note: Plus, update_note: FileText, delete_note: FileText,
   create_leetcode: Plus, update_leetcode: Code2, delete_leetcode: Code2,
@@ -142,7 +144,8 @@ const TOOL_LABELS = {
   get_habits: "Fetching habits", log_habit_today: "Logging habit", create_habit: "Creating habit",
   get_journal: "Reading journal", write_journal: "Writing journal",
   get_flashcards: "Fetching flashcards", create_flashcard: "Creating flashcard", create_flashcards_bulk: "Creating flashcards",
-  get_prep: "Fetching prep", toggle_prep_item: "Updating prep",
+  get_prep: "Fetching prep", create_prep_item: "Adding prep topic",
+  create_prep_items_bulk: "Adding prep topics", toggle_prep_item: "Updating prep",
   create_todo: "Creating task", update_todo: "Updating task", delete_todo: "Deleting task",
   create_note: "Creating note", update_note: "Updating note", delete_note: "Deleting note",
   create_leetcode: "Adding LC", update_leetcode: "Updating LC", delete_leetcode: "Deleting LC",

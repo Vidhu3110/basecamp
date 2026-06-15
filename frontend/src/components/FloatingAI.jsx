@@ -20,7 +20,9 @@ const TOOL_LABELS = {
   get_leetcode: 'Fetching LeetCode', get_bookmarks: 'Fetching bookmarks',
   get_emails: 'Reading emails', get_full_context: 'Loading context',
   get_habits: 'Fetching habits', get_journal: 'Reading journal', get_flashcards: 'Fetching cards',
-  get_prep: 'Fetching checklist', open_dashboard_page: 'Opening page',
+  get_prep: 'Fetching checklist', create_prep_item: 'Adding prep topic',
+  create_prep_items_bulk: 'Adding prep topics', toggle_prep_item: 'Updating checklist',
+  open_dashboard_page: 'Opening page',
   create_todo: 'Creating task', update_todo: 'Updating task', create_note: 'Creating note',
   update_note: 'Updating note', write_journal: 'Writing journal',
   create_flashcards_bulk: 'Creating flashcards', log_habit_today: 'Logging habit',
@@ -32,7 +34,7 @@ const PAGE_CONTEXT = {
   goals:      "The user is on the Goals page. They may want to update goal progress, create goals, or check deadlines.",
   journal:    "The user is on the Journal page. Help them write entries, reflect on mood, or review past entries.",
   flashcards: "The user is on the Flashcards page. They likely want to create cards, study, or generate topic-specific flashcards.",
-  prep:       "The user is on the Interview Prep Checklist. Help them track completion and mark topics done.",
+  prep:       "The user is on the Interview Prep Checklist. Help them add topics, track completion, and mark items done.",
   pomodoro:   "The user is on the Pomodoro Timer. Help with focus strategies and time management.",
   todos:      "The user is on the Kanban/Tasks page. Help manage, prioritize, or create tasks.",
   leetcode:   "The user is on the LeetCode tracker. Help with problem tracking, progress, and study strategies.",
@@ -49,7 +51,7 @@ const PAGE_SUGGESTIONS = {
   goals:      ["How am I progressing on my goals?", "Update my LeetCode goal by 5", "Create a goal: 50 LC problems by July"],
   journal:    ["Write a journal entry about today", "How has my mood been this week?", "What did I write yesterday?"],
   flashcards: ["Create 5 BGP flashcards", "Show cards I haven't mastered", "Generate TCP/IP flashcards"],
-  prep:       ["What topics haven't I completed?", "How ready am I for my interviews?", "Mark OSPF as done"],
+  prep:       ["What topics haven't I completed?", "Add BGP and OSPF to my checklist", "Mark OSPF as done"],
   pomodoro:   ["What should I focus on next session?", "Create a todo for my next task", "How many sessions should I do today?"],
   todos:      ["What are my high priority tasks?", "Add todo: Review system design", "Mark all in-progress as done"],
   leetcode:   ["How many problems have I solved?", "Add Two Sum to my list", "What should I practice next?"],
@@ -396,6 +398,17 @@ function FloatingAI({ active, onNavigate }) {
             })
           } else if (evt.type === 'tool_result') {
             upsertTool(evt.id, { status: 'done', summary: evt.summary })
+            if (evt.name?.startsWith('create_prep') || evt.name === 'toggle_prep_item') {
+              window.dispatchEvent(new CustomEvent('prep-checklist-updated'))
+              const endpoint = PAGE_DATA_ENDPOINT[active]
+              if (endpoint) {
+                const token = localStorage.getItem('dashboard_token')
+                fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } })
+                  .then(r => r.ok ? r.json() : null)
+                  .then(data => { if (data) setScreenData(data) })
+                  .catch(() => {})
+              }
+            }
           } else if (evt.type === 'error') {
             toast.error(evt.message || 'AI error'); setLoading(false); return
           }

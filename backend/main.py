@@ -2228,6 +2228,8 @@ AGENT_TOOLS = [
     {"type":"function","function":{"name":"create_flashcards_bulk","description":"Create multiple flashcards at once. ALWAYS use this when generating study cards for a topic — do not call create_flashcard in a loop.","parameters":{"type":"object","properties":{"cards":{"type":"array","items":{"type":"object","properties":{"front":{"type":"string"},"back":{"type":"string"},"tags":{"type":"string"}},"required":["front","back"]},"description":"Array of flashcard objects"}},"required":["cards"]}}},
     # ── PREP CHECKLIST ────────────────────────────────────────────────────────
     {"type":"function","function":{"name":"get_prep","description":"Get the full interview prep checklist with categories, items, and done status. Shows overall completion %.","parameters":{"type":"object","properties":{},"required":[]}}},
+    {"type":"function","function":{"name":"create_prep_item","description":"Add a new topic to the interview prep checklist. Use category to group topics (e.g. 'Networking', 'System Design', 'Algorithms'). Defaults to 'General' if omitted.","parameters":{"type":"object","properties":{"text":{"type":"string","description":"The prep topic name, e.g. 'Consistent Hashing'"},"category":{"type":"string","description":"Section/category name. Defaults to General."},"done":{"type":"boolean","description":"Whether already completed. Default false."}},"required":["text"]}}},
+    {"type":"function","function":{"name":"create_prep_items_bulk","description":"Add multiple topics to the interview prep checklist at once. Use when suggesting a list of study topics — do not call create_prep_item in a loop.","parameters":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},"category":{"type":"string"},"done":{"type":"boolean"}},"required":["text"]},"description":"Array of prep topic objects"}},"required":["items"]}}},
     {"type":"function","function":{"name":"toggle_prep_item","description":"Mark a prep checklist item as done or not done. Call get_prep first to find the item ID.","parameters":{"type":"object","properties":{"id":{"type":"integer"},"done":{"type":"boolean"}},"required":["id","done"]}}},
     # ── FULL CONTEXT ──────────────────────────────────────────────────────────
     {"type":"function","function":{"name":"get_full_context","description":"Get a complete snapshot of ALL dashboard data: todos, habits, goals, LeetCode, prep checklist %, recent journal mood, flashcard counts. Use this for daily briefings, 'how am I doing', or 'what should I focus on' questions.","parameters":{"type":"object","properties":{},"required":[]}}},
@@ -2498,6 +2500,38 @@ async def execute_tool(name: str, args: dict, uid: int) -> str:
             return json.dumps({"items": rows, "grouped": grouped, "total": total, "done": done,
                                "pct": round(done/total*100,1) if total else 0})
 
+        elif name == "create_prep_item":
+            text = (args.get("text") or "").strip()
+            if not text:
+                return json.dumps({"error": "text is required"})
+            category = (args.get("category") or "General").strip() or "General"
+            cur = conn.execute(
+                "INSERT INTO prep_checklist (user_id,category,text,done) VALUES (?,?,?,?)",
+                (uid, category, text, int(args.get("done", False))))
+            conn.commit()
+            row = conn.execute("SELECT * FROM prep_checklist WHERE id=?", (cur.lastrowid,)).fetchone()
+            item = dict(row)
+            item["done"] = bool(item["done"])
+            return json.dumps({"ok": True, "item": item})
+
+        elif name == "create_prep_items_bulk":
+            items = args.get("items", [])
+            created = []
+            for it in items:
+                text = (it.get("text") or "").strip()
+                if not text:
+                    continue
+                category = (it.get("category") or "General").strip() or "General"
+                cur = conn.execute(
+                    "INSERT INTO prep_checklist (user_id,category,text,done) VALUES (?,?,?,?)",
+                    (uid, category, text, int(it.get("done", False))))
+                row = conn.execute("SELECT * FROM prep_checklist WHERE id=?", (cur.lastrowid,)).fetchone()
+                d = dict(row)
+                d["done"] = bool(d["done"])
+                created.append(d)
+            conn.commit()
+            return json.dumps({"ok": True, "created": len(created), "items": created})
+
         elif name == "toggle_prep_item":
             conn.execute("UPDATE prep_checklist SET done=? WHERE id=? AND user_id=?", (int(args["done"]), args["id"], uid))
             conn.commit()
@@ -2689,8 +2723,12 @@ async def ai_agent(req: ChatRequest, uid: int = Depends(verify_token)):
                             else:
                                 summary = f"{len(parsed)} item{'s' if len(parsed)!=1 else ''}"
                         elif parsed.get("ok"):
-                            item = parsed.get("item", {})
-                            summary = item.get("title") or item.get("url") or "done"
+                            if parsed.get("created"):
+                                n = parsed["created"]
+                                summary = f"{n} item{'s' if n != 1 else ''} created"
+                            else:
+                                item = parsed.get("item", {})
+                                summary = item.get("title") or item.get("text") or item.get("url") or "done"
                         elif parsed.get("error"):
                             summary = f"⚠ {parsed['error']}"
                         elif parsed.get("message"):
