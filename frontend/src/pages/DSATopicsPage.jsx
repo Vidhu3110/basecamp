@@ -4,7 +4,7 @@ import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
   Shuffle, CheckCircle2, RotateCcw, Sparkles, Code2, BookOpen,
-  ChevronRight, Trophy, Target, Layers, Search, X, Plus, Trash2
+  ChevronRight, Trophy, Target, Layers, Search, X, Plus, Trash2, FileText
 } from 'lucide-react'
 import { Card, Button, Input, PageTransition, Badge } from '../components/shared'
 
@@ -52,11 +52,6 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
             >
               {meta.label}
             </Badge>
-            {topic.custom && (
-              <Badge className="text-[10px]" style={{ background: 'rgba(232,121,249,0.12)', color: '#e879f9' }}>
-                Custom
-              </Badge>
-            )}
           </div>
           {!compact && (
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-2">{topic.description}</p>
@@ -95,11 +90,11 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
               Reset
             </button>
           )}
-          {topic.custom && onDelete && (
+          {onDelete && (
             <button
               onClick={() => onDelete(topic)}
               className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] border-none cursor-pointer bg-transparent text-[var(--text-muted)] hover:text-red-400 opacity-60 group-hover:opacity-100 transition-opacity"
-              title="Delete custom topic"
+              title="Delete topic"
             >
               <Trash2 size={12} />
             </button>
@@ -121,6 +116,11 @@ export default function DSATopicsPage({ setActive }) {
   const [search, setSearch] = useState('')
   const [collapsedCats, setCollapsedCats] = useState(new Set())
   const [showAdd, setShowAdd] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importReplace, setImportReplace] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importHelp, setImportHelp] = useState('')
   const [newTopic, setNewTopic] = useState({ name: '', description: '', category: '' })
   const [adding, setAdding] = useState(false)
 
@@ -136,6 +136,10 @@ export default function DSATopicsPage({ setActive }) {
   }, [toast])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    api.getDSAImportHelp().then(r => setImportHelp(r.format || '')).catch(() => {})
+  }, [])
 
   const getStatus = (key) => data?.progress?.[key]?.status || 'pending'
 
@@ -187,6 +191,36 @@ export default function DSATopicsPage({ setActive }) {
       toast.error('Failed to add topic')
     } finally {
       setAdding(false)
+    }
+  }
+
+  const handleImport = async (e) => {
+    e.preventDefault()
+    if (!importText.trim()) return
+    setImporting(true)
+    try {
+      const res = await api.importDSATopics(importText, importReplace)
+      setImportText('')
+      setShowImport(false)
+      setImportReplace(false)
+      await load()
+      toast.success(`Imported ${res.created} topic${res.created !== 1 ? 's' : ''}${res.skipped ? ` (${res.skipped} duplicates skipped)` : ''}`)
+    } catch (err) {
+      toast.error(err?.detail || 'Import failed')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const handleClearAll = async () => {
+    if (!window.confirm('Delete ALL topics and progress? You can re-import your list after.')) return
+    try {
+      await api.clearDSATopics()
+      setCurrent(null)
+      await load()
+      toast.success('All topics cleared')
+    } catch {
+      toast.error('Failed to clear topics')
     }
   }
 
@@ -263,28 +297,63 @@ export default function DSATopicsPage({ setActive }) {
               DSA Topic Selector
             </h1>
             <p className="text-sm text-[var(--text-secondary)] mt-2 max-w-lg">
-              Pick a random topic to study. Mark it done when finished — it moves to your Revise queue for spaced repetition.
+              Paste your DSA topic list as text — no hardcoded syllabus. Pick random topics, mark done, then revise.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge style={{ background: 'rgba(99,102,241,0.15)', color: '#6366f1' }}>
-              {stats.total} topics
-            </Badge>
-            <Badge style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-              {stats.pct}% studied
-            </Badge>
+            {stats.total > 0 && (
+              <>
+                <Badge style={{ background: 'rgba(99,102,241,0.15)', color: '#6366f1' }}>
+                  {stats.total} topics
+                </Badge>
+                <Badge style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
+                  {stats.pct}% studied
+                </Badge>
+              </>
+            )}
             <Button
-              onClick={() => setShowAdd(true)}
+              onClick={() => setShowImport(true)}
               variant="primary"
               className="flex items-center gap-2 py-2 px-4 text-sm"
             >
-              <Plus size={16} /> Add Topic
+              <FileText size={16} /> Import List
             </Button>
+            <Button
+              onClick={() => setShowAdd(true)}
+              variant="glass"
+              className="flex items-center gap-2 py-2 px-4 text-sm"
+            >
+              <Plus size={16} /> Add One
+            </Button>
+            {stats.total > 0 && (
+              <Button onClick={handleClearAll} variant="danger" className="flex items-center gap-2 py-2 px-3 text-sm">
+                <Trash2 size={14} /> Clear
+              </Button>
+            )}
           </div>
         </div>
 
+        {/* Empty state — prompt to import */}
+        {stats.total === 0 && (
+          <Card
+            hoverable={false}
+            className="p-8 sm:p-12 border border-dashed border-[var(--accent)]/30 text-center"
+            style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.06), transparent)' }}
+          >
+            <FileText size={40} className="mx-auto mb-4 text-[var(--accent)] opacity-80" />
+            <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-2">Paste your DSA topic list</h2>
+            <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto mb-6 leading-relaxed">
+              One topic per line. Use <code className="text-[var(--accent)]">## Category</code> for sections,
+              or <code className="text-[var(--accent)]">Graphs: BFS</code> per line. Your list is saved — nothing is hardcoded.
+            </p>
+            <Button onClick={() => setShowImport(true)} variant="primary" className="gap-2">
+              <FileText size={16} /> Import Topic List
+            </Button>
+          </Card>
+        )}
+
         {/* Stats row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {stats.total > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { label: 'To Study', val: stats.pending, icon: Target, color: '#6366f1' },
             { label: 'Revise', val: stats.revise, icon: RotateCcw, color: '#f59e0b' },
@@ -306,10 +375,10 @@ export default function DSATopicsPage({ setActive }) {
               </div>
             </Card>
           ))}
-        </div>
+        </div>}
 
         {/* Random picker hero */}
-        <Card
+        {stats.total > 0 && <Card
           hoverable={false}
           className="relative overflow-hidden p-0 border border-[var(--border)]"
           style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(167,139,250,0.06) 50%, transparent 100%)' }}
@@ -353,11 +422,13 @@ export default function DSATopicsPage({ setActive }) {
                       className="space-y-2"
                     >
                       <h2 className="font-heading text-2xl font-bold text-[var(--text-muted)]">
-                        {stats.pending > 0 ? 'Ready to study?' : 'All topics covered!'}
+                        {stats.pending > 0 ? 'Ready to study?' : stats.total === 0 ? 'Import your list first' : 'All topics covered!'}
                       </h2>
                       <p className="text-sm text-[var(--text-secondary)]">
-                        {stats.pending > 0
-                          ? 'Hit the button to get a random DSA topic from your study pool.'
+                        {stats.total === 0
+                          ? 'Paste your DSA topics as text to get started.'
+                          : stats.pending > 0
+                          ? 'Hit the button to get a random topic from your list.'
                           : 'Review topics in your Revise queue below.'}
                       </p>
                     </motion.div>
@@ -418,10 +489,10 @@ export default function DSATopicsPage({ setActive }) {
               </div>
             </div>
           </div>
-        </Card>
+        </Card>}
 
         {/* Revise section */}
-        <section>
+        {stats.total > 0 && <section>
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
               <RotateCcw size={20} className="text-amber-500" />
@@ -455,10 +526,10 @@ export default function DSATopicsPage({ setActive }) {
               ))}
             </div>
           )}
-        </section>
+        </section>}
 
         {/* All topics */}
-        <section>
+        {stats.total > 0 && <section>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
               <Layers size={20} className="text-[var(--accent)]" />
@@ -577,8 +648,59 @@ export default function DSATopicsPage({ setActive }) {
               </Card>
             )}
           </div>
-        </section>
+        </section>}
       </div>
+
+      {showImport && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-[1100]">
+          <div className="glass-l2 w-full max-w-2xl p-6 relative rounded-3xl max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setShowImport(false)}
+              className="absolute top-4 right-4 text-[var(--text-muted)] hover:text-[var(--text)] border-none bg-transparent cursor-pointer"
+            >
+              <X size={20} />
+            </button>
+            <h3 className="font-heading text-xl font-bold text-[var(--text)] mb-1 flex items-center gap-2">
+              <FileText size={20} className="text-[var(--accent)]" /> Import DSA Topic List
+            </h3>
+            <p className="text-xs text-[var(--text-muted)] mb-4">
+              Paste plain text — one topic per line. Categories group automatically.
+            </p>
+            <form onSubmit={handleImport} className="space-y-4">
+              <textarea
+                value={importText}
+                onChange={e => setImportText(e.target.value)}
+                placeholder={`## Arrays\nTwo Pointers\nSliding Window\n\n## Graphs\nGraphs: BFS\nGraphs: DFS\nTopological Sort`}
+                rows={14}
+                autoFocus
+                className="w-full rounded-2xl border border-[var(--border)] bg-[var(--bg-2)] text-[var(--text)] text-sm font-mono p-4 resize-y focus:outline-none focus:border-[var(--accent)]/50"
+              />
+              {importHelp && (
+                <pre className="text-[10px] text-[var(--text-muted)] whitespace-pre-wrap bg-[var(--bg-2)] rounded-xl p-3 border border-[var(--border)]/50">
+                  {importHelp}
+                </pre>
+              )}
+              <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={importReplace}
+                  onChange={e => setImportReplace(e.target.checked)}
+                  className="rounded accent-[var(--accent)]"
+                />
+                Replace existing list (clears all topics and progress)
+              </label>
+              <div className="flex gap-3 pt-1">
+                <Button type="button" onClick={() => setShowImport(false)} variant="secondary" className="flex-1">
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" className="flex-1" disabled={importing || !importText.trim()}>
+                  {importing ? 'Importing…' : 'Import Topics'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showAdd && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center p-4 z-[1100]">

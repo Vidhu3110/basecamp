@@ -469,11 +469,14 @@ export const api = {
   deleteFlashcard: (id)       => mutate(`/flashcards/${id}`, { method: 'DELETE' }, '/flashcards'),
 
   // DSA Topic Selector
-  getDSATopics:      ()              => cachedGet('/dsa-topics'),
-  getRandomDSATopic: ()              => request('/dsa-topics/random'),
-  addDSATopic:       (data)          => mutate('/dsa-topics/custom', { method: 'POST', body: JSON.stringify(data) }, '/dsa-topics'),
-  deleteDSATopic:    (id)            => mutate(`/dsa-topics/custom/${id}`, { method: 'DELETE' }, '/dsa-topics'),
-  updateDSATopic:    (key, action)   => mutate(`/dsa-topics/${key}`, { method: 'PUT', body: JSON.stringify({ action }) }, '/dsa-topics'),
+  getDSATopics:      ()                    => cachedGet('/dsa-topics'),
+  getRandomDSATopic: ()                    => request('/dsa-topics/random'),
+  getDSAImportHelp:  ()                    => request('/dsa-topics/import-help'),
+  importDSATopics:   (text, replace=false) => mutate('/dsa-topics/import', { method: 'POST', body: JSON.stringify({ text, replace }) }, '/dsa-topics'),
+  clearDSATopics:    ()                    => mutate('/dsa-topics/all', { method: 'DELETE' }, '/dsa-topics'),
+  addDSATopic:       (data)                => mutate('/dsa-topics/custom', { method: 'POST', body: JSON.stringify(data) }, '/dsa-topics'),
+  deleteDSATopic:    (id)                  => mutate(`/dsa-topics/custom/${id}`, { method: 'DELETE' }, '/dsa-topics'),
+  updateDSATopic:    (key, action)         => mutate(`/dsa-topics/${key}`, { method: 'PUT', body: JSON.stringify({ action }) }, '/dsa-topics'),
 
   // Prep Checklist
   getPrep:    ()         => cachedGet('/prep'),

@@ -16,7 +16,7 @@ from datetime import datetime
 import platform, subprocess
 import random
 import rag
-from dsa_topics import DSA_CATEGORIES, all_topic_keys, find_topic, merge_custom_topics
+from dsa_topics import all_topic_keys, find_topic, parse_topics_text, rows_to_categories, IMPORT_FORMAT_HELP
 
 # ─── AI Provider config ────────────────────────────────────────────────────────
 # Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects with strong
@@ -3196,7 +3196,11 @@ class DSAActionBody(BaseModel):
 class DSACustomBody(BaseModel):
     name: str
     description: str = ""
-    category: str = "Custom"
+    category: str = "General"
+
+class DSAImportBody(BaseModel):
+    text: str
+    replace: bool = False
 
 def _dsa_custom_rows(conn, uid: int) -> list:
     return [dict(r) for r in conn.execute(
@@ -3205,7 +3209,7 @@ def _dsa_custom_rows(conn, uid: int) -> list:
     ).fetchall()]
 
 def _dsa_build_catalog(conn, uid: int) -> list:
-    return merge_custom_topics(DSA_CATEGORIES, _dsa_custom_rows(conn, uid))
+    return rows_to_categories(_dsa_custom_rows(conn, uid))
 
 def _dsa_progress_map(conn, uid: int) -> dict:
     rows = conn.execute(
@@ -3248,6 +3252,51 @@ def get_dsa_topics(uid: int = Depends(verify_token)):
         "stats": _dsa_stats(categories, progress),
     }
 
+@app.get("/api/dsa-topics/import-help")
+def dsa_import_help():
+    return {"format": IMPORT_FORMAT_HELP}
+
+@app.post("/api/dsa-topics/import")
+def import_dsa_topics(body: DSAImportBody, uid: int = Depends(verify_token)):
+    parsed = parse_topics_text(body.text)
+    if not parsed:
+        raise HTTPException(status_code=400, detail="No topics found. Check format — use one topic per line.")
+
+    conn = get_db()
+    if body.replace:
+        conn.execute("DELETE FROM dsa_topic_progress WHERE user_id=?", (uid,))
+        conn.execute("DELETE FROM dsa_custom_topics WHERE user_id=?", (uid,))
+
+    existing = {
+        (r["category"].lower(), r["name"].lower())
+        for r in conn.execute(
+            "SELECT name, category FROM dsa_custom_topics WHERE user_id=?", (uid,),
+        ).fetchall()
+    }
+    created = 0
+    for item in parsed:
+        key = (item["category"].lower(), item["name"].lower())
+        if key in existing:
+            continue
+        conn.execute(
+            "INSERT INTO dsa_custom_topics (user_id, name, description, category) VALUES (?,?,?,?)",
+            (uid, item["name"], item.get("description", ""), item["category"]),
+        )
+        existing.add(key)
+        created += 1
+    conn.commit()
+    categories = _dsa_build_catalog(conn, uid)
+    conn.close()
+    return {"ok": True, "created": created, "skipped": len(parsed) - created, "total": len(all_topic_keys(categories))}
+
+@app.delete("/api/dsa-topics/all", status_code=204)
+def clear_dsa_topics(uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM dsa_topic_progress WHERE user_id=?", (uid,))
+    conn.execute("DELETE FROM dsa_custom_topics WHERE user_id=?", (uid,))
+    conn.commit()
+    conn.close()
+
 @app.post("/api/dsa-topics/custom")
 def add_dsa_custom_topic(body: DSACustomBody, uid: int = Depends(verify_token)):
     name = body.name.strip()
@@ -3256,7 +3305,7 @@ def add_dsa_custom_topic(body: DSACustomBody, uid: int = Depends(verify_token)):
     conn = get_db()
     cur = conn.execute(
         "INSERT INTO dsa_custom_topics (user_id, name, description, category) VALUES (?,?,?,?)",
-        (uid, name, body.description.strip(), (body.category.strip() or "Custom")),
+        (uid, name, body.description.strip(), (body.category.strip() or "General")),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM dsa_custom_topics WHERE id=?", (cur.lastrowid,)).fetchone()
