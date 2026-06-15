@@ -905,7 +905,7 @@ export default function HomePage({ setActive }) {
         borderRadius: 24, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16,
         boxShadow: 'var(--glass-shadow)'
       }}>
-        {/* Header */}
+        {/* Header — stable (no height changes on hover) */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <SquareTerminal size={18} color="var(--accent)" />
@@ -913,33 +913,19 @@ export default function HomePage({ setActive }) {
               Activity & Code Heatmap
             </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            {/* Tooltip display */}
-            <div style={{ minHeight: 24, display: 'flex', alignItems: 'center' }}>
-              {hoveredCell ? (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text)', background: 'var(--accent-light)', padding: '4px 10px', borderRadius: 8, border: '1px solid rgba(var(--accent-rgb), 0.15)', animation: 'scaleIn 0.15s ease both' }}>
-                  {hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} activities`} on {new Date(hoveredCell.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                </span>
-              ) : (
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                  Hover over a square to inspect activity. Click to jump calendar.
-                </span>
-              )}
-            </div>
-            {/* Legend */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Less</span>
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', border: '1px solid var(--glass-border)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.2)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.45)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.7)' }} />
-              <div style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--accent)' }} />
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>More</span>
-            </div>
+          {/* Legend only (fixed size, never moves the grid) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Less</span>
+            <div style={{ width: 10, height: 10, borderRadius: 2, background: document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)', border: '1px solid var(--glass-border)' }} />
+            <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.2)' }} />
+            <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.45)' }} />
+            <div style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(107, 92, 231, 0.7)' }} />
+            <div style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--accent)' }} />
+            <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>More</span>
           </div>
         </div>
 
-        {/* Grid Container */}
+        {/* Grid Container — positions never shift on hover */}
         <div style={{ overflowX: 'auto', width: '100%', scrollbarWidth: 'thin' }}>
           <div style={{ 
             display: 'grid', 
@@ -966,6 +952,7 @@ export default function HomePage({ setActive }) {
 
               // Check if this date is today or selected
               const isSelected = selectedDay === dateObj.getDate() && curDate.getMonth() === dateObj.getMonth() && curDate.getFullYear() === dateObj.getFullYear();
+              const isCellHovered = hoveredCell && hoveredCell.date === dateString;
 
               return (
                 <div
@@ -981,16 +968,30 @@ export default function HomePage({ setActive }) {
                     height: 10,
                     borderRadius: 2,
                     background: cellColor,
-                    boxShadow: glow,
+                    boxShadow: isCellHovered 
+                      ? `0 0 0 1.5px var(--accent), ${glow}` 
+                      : isSelected 
+                        ? `0 0 0 2px var(--text), ${glow}` 
+                        : glow,
                     cursor: 'pointer',
-                    transition: 'transform 0.1s ease',
-                    border: isSelected ? '1px solid var(--text)' : 'none',
-                    transform: isSelected ? 'scale(1.2)' : 'none'
+                    transition: 'transform 0.08s cubic-bezier(0.2, 1, 0.2, 1), box-shadow 0.1s ease',
+                    transform: isSelected ? 'scale(1.22)' : isCellHovered ? 'scale(1.18)' : 'none'
                   }}
                 />
               );
             })}
           </div>
+        </div>
+
+        {/* Hover status — BELOW the grid so it can never push/vibrate the squares */}
+        <div style={{ minHeight: 20, marginTop: 2, fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center' }}>
+          {hoveredCell ? (
+            <span style={{ color: 'var(--text)', fontWeight: 600 }}>
+              {hoveredCell.count === 0 ? 'No activity' : `${hoveredCell.count} activities`} on {new Date(hoveredCell.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
+          ) : (
+            <span>Hover over a square to inspect activity. Click to jump calendar.</span>
+          )}
         </div>
       </div>
       </div>
