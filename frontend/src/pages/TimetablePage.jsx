@@ -447,8 +447,24 @@ export default function TimetablePage() {
             {dayEvents.length > 0 && (
               <Button 
                 onClick={async () => {
-                  if (!confirm(`Clear all ${dayEvents.length} blocks for ${DAYS[activeDow]}?`)) return
-                  for (const ev of dayEvents) {
+                  // Always fetch fresh data for this day to avoid any stale closure after previous clears
+                  let currentDayEvents = []
+                  try {
+                    const all = await api.getTimetable()
+                    currentDayEvents = all.filter(e => e.day_of_week === activeDow)
+                  } catch {
+                    currentDayEvents = dayEvents // fallback to what was rendered
+                  }
+
+                  if (currentDayEvents.length === 0) {
+                    toast.info('No blocks to clear')
+                    await load()
+                    return
+                  }
+
+                  if (!confirm(`Clear all ${currentDayEvents.length} blocks for ${DAYS[activeDow]}?`)) return
+
+                  for (const ev of currentDayEvents) {
                     try { await api.deleteTimetableBlock(ev.id) } catch {}
                   }
                   await load()
