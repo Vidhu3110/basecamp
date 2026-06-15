@@ -43,6 +43,7 @@ export default function TodosPage() {
   const active   = todos.filter(t => t.status !== 'done')
   const done     = todos.filter(t => t.status === 'done')
   const reminders = active.filter(t => t.due_date).sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
+  const todoReminders = active.filter(t => !t.due_date)
 
   const filtered = active.filter(t => {
     const matchSearch = !search || t.title.toLowerCase().includes(search.toLowerCase())
@@ -63,10 +64,11 @@ export default function TodosPage() {
 
   const complete = async (id) => {
     try {
-      const t = await api.updateTodo(id, { status: 'done' })
-      setTodos(prev => prev.map(x => x.id === id ? t : x))
-      toast.success('Task completed! 🎉')
-    } catch { toast.error('Failed') }
+      const todo = todos.find(x => x.id === id)
+      await api.deleteTodo(id)
+      setTodos(prev => prev.filter(x => x.id !== id))
+      toast.success(`"${todo?.title || 'Task'}" completed and removed! 🎉`)
+    } catch { toast.error('Failed to complete') }
   }
 
   const uncomplete = async (id) => {
@@ -393,6 +395,51 @@ export default function TodosPage() {
                       <div style={{ fontSize: '0.72rem', color: overdue ? '#ef4444' : soon ? '#f59e0b' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                         {overdue ? <AlertTriangle size={10} /> : <Calendar size={10} />}
                         {fmtDate(todo.due_date)} · <strong>{relTime(todo.due_date)}</strong>
+                      </div>
+                    </div>
+                    <button onClick={e => { e.stopPropagation(); complete(todo.id) }} style={{
+                      width: 26, height: 26, borderRadius: 8, border: 'none',
+                      background: 'rgba(16,185,129,0.12)', color: '#10b981',
+                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }} title="Mark done">
+                      <Check size={13} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* To-Do Reminders list */}
+        <div style={{ ...S.card, padding: '16px' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>To-Do Reminders</div>
+          {todoReminders.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '28px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+              <Clock size={28} style={{ opacity: 0.2, margin: '0 auto 8px' }} />
+              No to-do reminders set.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {todoReminders.map(todo => {
+                const pri = PRIORITY[todo.priority] || PRIORITY.medium
+                return (
+                  <div key={todo.id} style={{
+                    borderRadius: 16, padding: '12px 14px',
+                    background: 'var(--bg)',
+                    border: '1.5px solid var(--glass-border)',
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    cursor: 'pointer', transition: 'all 0.15s',
+                  }}
+                    onClick={() => openEdit(todo)}
+                  >
+                    <div style={{
+                      width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
+                      background: pri.color,
+                    }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {todo.title}
                       </div>
                     </div>
                     <button onClick={e => { e.stopPropagation(); complete(todo.id) }} style={{
