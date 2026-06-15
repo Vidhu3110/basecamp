@@ -396,7 +396,38 @@ export default function LeetCodePage() {
                 <div className="h-full flex flex-col justify-center items-center gap-2 text-[var(--text-muted)] opacity-70 text-center py-12">
                   <BookOpen size={22} className="opacity-45" />
                   <p className="text-xs font-bold text-[var(--text-secondary)]">No description available</p>
-                  <p className="text-[10px] max-w-xs leading-normal">This problem was added manually without fetching LeetCode metadata.</p>
+                  {selected.url ? (
+                    <>
+                      <p className="text-[10px] max-w-xs leading-normal mb-2">Metadata was not fetched during creation. You can sync it now.</p>
+                      <Button 
+                        onClick={async () => {
+                          setFetching(true)
+                          try {
+                            const meta = await api.fetchLCMeta(selected.url)
+                            const updated = await api.updateLeetcode(selected.id, {
+                              description: meta.description,
+                              difficulty: meta.difficulty,
+                              tags: meta.tags,
+                            })
+                            setProblems(prev => prev.map(x => x.id === selected.id ? updated : x))
+                            setSelected(updated)
+                            toast.success("Successfully synced metadata!")
+                          } catch {
+                            toast.error("Failed to sync metadata from LeetCode")
+                          } finally {
+                            setFetching(false)
+                          }
+                        }}
+                        disabled={fetching}
+                        className="text-xs py-1.5 px-3 flex items-center gap-1.5"
+                      >
+                        {fetching ? <Loader size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                        Sync Problem Metadata
+                      </Button>
+                    </>
+                  ) : (
+                    <p className="text-[10px] max-w-xs leading-normal">This problem has no LeetCode URL, so metadata cannot be synced.</p>
+                  )}
                 </div>
               )}
             </div>
