@@ -475,6 +475,37 @@ export default function TimetablePage() {
                 Clear Day
               </Button>
             )}
+
+            {events.length > 0 && (
+              <Button 
+                onClick={async () => {
+                  // Fresh fetch for reliability (same pattern as Clear Day)
+                  let allEvents = []
+                  try {
+                    allEvents = await api.getTimetable()
+                  } catch {
+                    allEvents = events
+                  }
+
+                  if (allEvents.length === 0) {
+                    toast.info('No blocks to clear')
+                    await load()
+                    return
+                  }
+
+                  if (!confirm(`Clear ALL ${allEvents.length} timetable blocks across EVERY day? This cannot be undone.`)) return
+
+                  for (const ev of allEvents) {
+                    try { await api.deleteTimetableBlock(ev.id) } catch {}
+                  }
+                  await load()
+                  toast.success('All timetable blocks cleared')
+                }} 
+                variant="glass" className="text-xs py-1.5 px-3 text-rose-500 hover:text-rose-600 font-bold"
+              >
+                Clear Everything
+              </Button>
+            )}
           </div>
         </div>
 
