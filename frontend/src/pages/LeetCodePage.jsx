@@ -122,10 +122,22 @@ export default function LeetCodePage() {
     if (!query.trim()) return
     
     let url = query
+    let slug = query
     if (!query.startsWith('http')) {
-      const slug = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      slug = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       url = `https://leetcode.com/problems/${slug}`
+    } else {
+      const match = query.match(/leetcode\.com\/problems\/([^/?]+)/)
+      if (match) slug = match[1]
     }
+    
+    // Autofill local guessed title and URL immediately
+    const formattedTitle = slug.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+    setForm(f => ({
+      ...f,
+      url: url,
+      title: formattedTitle,
+    }))
     
     setFetching(true)
     try {
@@ -133,13 +145,13 @@ export default function LeetCodePage() {
       setForm(f => ({
         ...f,
         url: url,
-        title: meta.title,
-        difficulty: meta.difficulty,
-        tags: meta.tags?.slice(0, 5) || f.tags,
+        title: meta.title || formattedTitle,
+        difficulty: meta.difficulty || 'Medium',
+        tags: meta.tags?.slice(0, 5) || [],
       }))
       toast.success(`Found: ${meta.title} (${meta.difficulty})`)
     } catch {
-      toast.error("Could not fetch details. Please check spelling or fill manually.")
+      toast.warning("Could not auto-fetch metadata from LeetCode. Default fields populated.")
     } finally {
       setFetching(false)
     }

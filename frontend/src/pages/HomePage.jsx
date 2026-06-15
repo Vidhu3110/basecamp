@@ -77,19 +77,19 @@ function ActivityCard({ label, sublabel, color, icon: Icon, iconBg, rating, page
       {rating && (
         <div style={{ position: 'absolute', top: 14, right: 14, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(255,255,255,0.7)', borderRadius: 20, padding: '3px 8px' }}>
           <Star size={11} fill="#f59e0b" color="#f59e0b" />
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#111' }}>{rating}</span>
+          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--pastel-text, #111)' }}>{rating}</span>
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
         <div style={{ width: 36, height: 36, borderRadius: 12, background: iconBg || 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon size={17} color="#333" />
+          <Icon size={17} color="var(--pastel-text, #333)" />
         </div>
       </div>
-      <div style={{ fontSize: '0.75rem', color: 'rgba(0,0,0,0.45)', fontWeight: 600, marginBottom: 4 }}>{sublabel}</div>
-      <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted, rgba(0,0,0,0.45))', fontWeight: 600, marginBottom: 4 }}>{sublabel}</div>
+      <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--pastel-text, #111)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         {label}
         <div style={{ width: 30, height: 30, borderRadius: 12, background: 'rgba(255,255,255,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <ArrowUpRight size={14} color="#333" />
+          <ArrowUpRight size={14} color="var(--pastel-text, #333)" />
         </div>
       </div>
     </button>
@@ -107,11 +107,11 @@ function StatTile({ label, value, color, page, setActive }) {
       onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
       onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
     >
-      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'rgba(0,0,0,0.5)', marginBottom: 8 }}>{label}</div>
+      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted, rgba(0,0,0,0.5))', marginBottom: 8 }}>{label}</div>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: '2rem', fontWeight: 800, color: '#111', lineHeight: 1 }}>{value}</span>
+        <span style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--pastel-text, #111)', lineHeight: 1 }}>{value}</span>
         <div style={{ width: 26, height: 26, borderRadius: 9, background: 'rgba(255,255,255,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <ArrowUpRight size={13} color="#333" />
+          <ArrowUpRight size={13} color="var(--pastel-text, #333)" />
         </div>
       </div>
     </button>
@@ -281,19 +281,19 @@ export default function HomePage({ setActive }) {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ClipboardList size={15} color="#555" />
-                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#555' }}>Kanban</span>
+                  <ClipboardList size={15} color="var(--pastel-text, #555)" />
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--pastel-text, #555)' }}>Kanban</span>
                 </div>
-                <ArrowUpRight size={14} color="#555" />
+                <ArrowUpRight size={14} color="var(--pastel-text, #555)" />
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#777', marginBottom: 6 }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 6 }}>
                 {todoDone}/{todoTotal} tasks
               </div>
-              <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111', marginBottom: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--pastel-text, #111)', marginBottom: 10 }}>
                 {todos[0]?.title || 'All tasks complete'}
               </div>
               <div style={{ height: 5, background: 'rgba(0,0,0,0.1)', borderRadius: 99, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${todoTotal > 0 ? (todoDone / todoTotal) * 100 : 0}%`, background: '#555', borderRadius: 99, transition: 'width 1s ease' }} />
+                <div style={{ height: '100%', width: `${todoTotal > 0 ? (todoDone / todoTotal) * 100 : 0}%`, background: 'var(--pastel-text, #555)', borderRadius: 99, transition: 'width 1s ease' }} />
               </div>
             </button>
           )}
@@ -309,12 +309,12 @@ export default function HomePage({ setActive }) {
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <BookOpen size={15} color="#555" />
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#555' }}>System Design</span>
+                <BookOpen size={15} color="var(--pastel-text, #555)" />
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--pastel-text, #555)' }}>System Design</span>
               </div>
-              <ArrowUpRight size={14} color="#555" />
+              <ArrowUpRight size={14} color="var(--pastel-text, #555)" />
             </div>
-            <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111' }}>HLD & Architecture</div>
+            <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--pastel-text, #111)' }}>HLD & Architecture</div>
           </button>
         </div>
 
