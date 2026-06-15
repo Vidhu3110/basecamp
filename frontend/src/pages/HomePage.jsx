@@ -5,89 +5,147 @@ import {
   ArrowRight, Sparkles, BookOpen,
   NotebookText, SquareTerminal, Timer,
   BookMarked, FlameIcon, ClipboardList, Clock, ArrowUpRight,
+  ChevronLeft, ChevronRight as ChevronRightIcon, CalendarDays, Star
 } from 'lucide-react'
 import { useAuth } from '../hooks/AuthContext'
 import { AnimatedNumber } from '../components/shared'
 
-function BentoStat({ label, value, max, icon: Icon, color, page, setActive }) {
-  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0
-  return (
-    <button onClick={() => setActive(page)} className="group relative overflow-hidden rounded-2xl p-5 text-left transition-all duration-200 hover:-translate-y-0.5"
-      style={{ background: 'var(--card)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)', borderLeft: `2px solid ${color}` }}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${color} 10%, transparent)`, color }}>
-          <Icon size={17} />
-        </div>
-        <ArrowUpRight size={13} className="text-foreground-muted opacity-0 group-hover:opacity-100 transition-opacity" style={{ color }} />
-      </div>
-      <div className="mt-4">
-        <div className="flex items-baseline gap-1">
-          <AnimatedNumber value={value} className="text-2xl font-semibold tracking-tight text-foreground" />
-          {max !== null && max > 0 && <span className="text-xs font-medium text-foreground-muted">/{max}</span>}
-        </div>
-        <p className="text-[0.68rem] font-semibold text-foreground-muted mt-1 uppercase tracking-[0.1em]">{label}</p>
-      </div>
-      {max !== null && max > 0 && (
-        <div className="h-0.5 w-full rounded-full mt-4 overflow-hidden" style={{ background: 'var(--border)' }}>
-          <div className="h-full rounded-full transition-all duration-1000 ease-out" style={{ width: `${pct}%`, backgroundColor: color }} />
-        </div>
-      )}
-    </button>
-  )
-}
-
-function ProgressRing({ value, max, color, size = 80, stroke = 6 }) {
-  const pct = max > 0 ? Math.min(value / max, 1) : 0
-  const r = (size - stroke) / 2
-  const circ = 2 * Math.PI * r
-  return (
-    <svg width={size} height={size} className="transform -rotate-90 shrink-0">
-      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="currentColor" className="text-border" strokeWidth={stroke} />
-      <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke}
-        strokeDasharray={`${circ * pct} ${circ}`} strokeLinecap="round"
-        className="transition-all duration-1000 ease-out" />
-    </svg>
-  )
-}
-
-function LiveClock() {
-  const [now, setNow] = useState(new Date())
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(id)
-  }, [])
-
-  const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const sec = now.toLocaleTimeString([], { second: '2-digit' })
-  const date = now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+// ── Mini calendar ──────────────────────────────────────────────────────────────
+function MiniCalendar() {
+  const [cur, setCur] = useState(new Date())
+  const today = new Date()
+  const y = cur.getFullYear()
+  const m = cur.getMonth()
+  const firstDay = new Date(y, m, 1).getDay()
+  const daysInMonth = new Date(y, m + 1, 0).getDate()
+  const offset = firstDay === 0 ? 6 : firstDay - 1 // Mon start
+  const days = Array.from({ length: 42 }, (_, i) => {
+    const d = i - offset + 1
+    return d >= 1 && d <= daysInMonth ? d : null
+  })
+  const monthName = cur.toLocaleString('default', { month: 'long', year: 'numeric' })
+  const isToday = (d) => d === today.getDate() && m === today.getMonth() && y === today.getFullYear()
 
   return (
-    <div className="rounded-2xl p-6 flex flex-col justify-between" style={{ background: 'var(--card)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
-      <div className="flex items-center justify-between gap-3 mb-auto">
-        <div className="flex items-center gap-2 text-[0.62rem] font-bold uppercase tracking-[0.15em] text-foreground-muted">
-          <Clock size={12} style={{ color: 'var(--accent)' }} />
-          Local
+    <div style={{ background: 'var(--card)', borderRadius: 24, padding: '20px', border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text)' }}>{monthName}</span>
+        <div style={{ display: 'flex', gap: 4 }}>
+          {[ChevronLeft, ChevronRightIcon].map((Icon, i) => (
+            <button key={i} onClick={() => setCur(new Date(y, m + (i === 0 ? -1 : 1), 1))} style={{
+              width: 28, height: 28, borderRadius: 8, border: '1px solid var(--glass-border)',
+              background: 'var(--bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)'
+            }}><Icon size={13} /></button>
+          ))}
         </div>
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
       </div>
-      <div className="mt-6">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-5xl md:text-6xl font-semibold leading-none tracking-tight text-foreground">
-            {time}
-          </span>
-          <span className="font-mono text-lg text-foreground-muted">{sec}s</span>
-        </div>
-        <div className="mt-3 text-sm text-foreground-muted font-medium">{date}</div>
+      {/* Day labels */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, marginBottom: 6 }}>
+        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(d => (
+          <div key={d} style={{ textAlign: 'center', fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-muted)', padding: '4px 0', textTransform: 'uppercase' }}>{d}</div>
+        ))}
+      </div>
+      {/* Day cells */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
+        {days.map((d, i) => (
+          <div key={i} style={{
+            textAlign: 'center', fontSize: '0.8rem', fontWeight: d ? 500 : 400,
+            padding: '7px 0', borderRadius: 10, cursor: d ? 'pointer' : 'default',
+            background: isToday(d) ? 'var(--text)' : 'transparent',
+            color: isToday(d) ? (document.documentElement.classList.contains('dark') ? '#000' : '#fff') : d ? 'var(--text-secondary)' : 'transparent',
+            fontWeight: isToday(d) ? 700 : 500,
+          }}>{d}</div>
+        ))}
       </div>
     </div>
   )
 }
 
+// ── Pastel activity card ───────────────────────────────────────────────────────
+function ActivityCard({ label, sublabel, color, icon: Icon, iconBg, rating, page, setActive }) {
+  return (
+    <button onClick={() => setActive(page)} style={{
+      background: color, borderRadius: 24, padding: '20px',
+      border: 'none', cursor: 'pointer', textAlign: 'left',
+      flex: '1 1 0', minWidth: 0,
+      transition: 'all 0.2s ease', position: 'relative', overflow: 'hidden',
+    }}
+      onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-3px)'}
+      onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+    >
+      {rating && (
+        <div style={{ position: 'absolute', top: 14, right: 14, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(255,255,255,0.7)', borderRadius: 20, padding: '3px 8px' }}>
+          <Star size={11} fill="#f59e0b" color="#f59e0b" />
+          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#111' }}>{rating}</span>
+        </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
+        <div style={{ width: 36, height: 36, borderRadius: 12, background: iconBg || 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon size={17} color="#333" />
+        </div>
+      </div>
+      <div style={{ fontSize: '0.75rem', color: 'rgba(0,0,0,0.45)', fontWeight: 600, marginBottom: 4 }}>{sublabel}</div>
+      <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {label}
+        <div style={{ width: 30, height: 30, borderRadius: 12, background: 'rgba(255,255,255,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <ArrowUpRight size={14} color="#333" />
+        </div>
+      </div>
+    </button>
+  )
+}
+
+// ── Progress stat tile ─────────────────────────────────────────────────────────
+function StatTile({ label, value, color, page, setActive }) {
+  return (
+    <button onClick={() => setActive(page)} style={{
+      background: color, borderRadius: 20, padding: '18px 16px',
+      border: 'none', cursor: 'pointer', textAlign: 'left', flex: '1 1 0',
+      transition: 'all 0.2s ease',
+    }}
+      onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
+      onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+    >
+      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'rgba(0,0,0,0.5)', marginBottom: 8 }}>{label}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: '2rem', fontWeight: 800, color: '#111', lineHeight: 1 }}>{value}</span>
+        <div style={{ width: 26, height: 26, borderRadius: 9, background: 'rgba(255,255,255,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <ArrowUpRight size={13} color="#333" />
+        </div>
+      </div>
+    </button>
+  )
+}
+
+// ── Schedule item ─────────────────────────────────────────────────────────────
+function ScheduleItem({ icon: Icon, title, subtitle, onClick }) {
+  return (
+    <button onClick={onClick} style={{
+      display: 'flex', alignItems: 'center', gap: 12,
+      background: 'var(--bg)', border: '1.5px solid var(--glass-border)',
+      borderRadius: 16, padding: '12px 14px', cursor: 'pointer', width: '100%',
+      transition: 'all 0.15s',
+    }}
+      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(107,92,231,0.06)'; e.currentTarget.style.borderColor = 'rgba(107,92,231,0.2)' }}
+      onMouseLeave={e => { e.currentTarget.style.background = 'var(--bg)'; e.currentTarget.style.borderColor = 'var(--glass-border)' }}
+    >
+      <div style={{ width: 36, height: 36, borderRadius: 12, background: 'rgba(107,92,231,0.10)', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Icon size={15} color="var(--accent)" />
+      </div>
+      <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+        <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+        {subtitle && <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>{subtitle}</div>}
+      </div>
+      <ChevronRightIcon size={14} color="var(--text-muted)" />
+    </button>
+  )
+}
+
 export default function HomePage({ setActive }) {
   const { user } = useAuth()
-  const [stats, setStats]         = useState(null)
-  const [todos, setTodos]         = useState([])
+  const [stats, setStats]             = useState(null)
+  const [todos, setTodos]             = useState([])
   const [todayBlocks, setTodayBlocks] = useState([])
   const [habitsData, setHabitsData]   = useState({ habits: [], logs: {} })
 
@@ -101,265 +159,247 @@ export default function HomePage({ setActive }) {
     ]).then(([s, t, tt, h]) => {
       setStats(s)
       setTodos(Array.isArray(t) ? t.filter(x => x.status !== 'done').slice(0, 5) : [])
-      setTodayBlocks(Array.isArray(tt) ? tt.filter(b => b.day_of_week === dow).sort((a,b) => a.start_time.localeCompare(b.start_time)).slice(0, 5) : [])
+      setTodayBlocks(Array.isArray(tt) ? tt.filter(b => b.day_of_week === dow).sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 5) : [])
       setHabitsData(h && h.habits ? h : { habits: [], logs: {} })
     }).catch(() => {})
   }, [])
 
   const hour = new Date().getHours()
   const greeting = hour < 5 ? 'Still grinding' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night'
+  const greetEmoji = hour < 5 ? '🌙' : hour < 12 ? '☀️' : hour < 17 ? '👋' : hour < 21 ? '🌆' : '✨'
 
   const lcSolved = stats?.leetcode?.done || 0
   const lcTotal = Object.values(stats?.leetcode || {}).reduce((a, b) => a + b, 0)
   const todoDone = stats?.todos?.done || 0
   const todoTotal = Object.values(stats?.todos || {}).reduce((a, b) => a + b, 0)
-  const overallPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
-
-const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
-
-  const QUICK_LINKS = [
-    { label: 'LeetCode',      icon: Code2,          page: 'leetcode',  color: '#f59e0b' },
-    { label: 'System Design', icon: BookOpen,        page: 'hld',       color: '#8b5cf6' },
-    { label: 'Kanban',        icon: CheckSquare,     page: 'todos',     color: '#10b981' },
-    { label: 'Notes',         icon: FileText,        page: 'notes',     color: '#3b82f6' },
-    { label: 'Emails',        icon: Mail,            page: 'gmail',     color: '#ec4899' },
-    { label: 'Notion',        icon: NotebookText,    page: 'notion',    color: '#64748b' },
-    { label: 'Code Editor',   icon: SquareTerminal,  page: 'editor',    color: '#06b6d4' },
-    { label: 'Bookmarks',     icon: Bookmark,        page: 'bookmarks', color: '#f97316' },
-    { label: 'Pomodoro',      icon: Timer,           page: 'pomodoro',  color: '#ef4444' },
-    { label: 'Habits',        icon: FlameIcon,       page: 'habits',    color: '#f59e0b' },
-    { label: 'Prep Checklist',icon: ClipboardList,   page: 'prep',      color: '#10b981' },
-    { label: 'Flashcards',    icon: BookMarked,      page: 'flashcards',color: '#8b5cf6' },
-  ]
-
   const todayKey = new Date().toISOString().split('T')[0]
   const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
-  const nextTask = todos[0]
-  const nextBlock = todayBlocks[0]
+  const lcPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
+
+  const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
+
+  const QUICK_LINKS = [
+    { label: 'LeetCode',       icon: Code2,         page: 'leetcode',   color: '#f59e0b' },
+    { label: 'System Design',  icon: BookOpen,       page: 'hld',        color: '#8b5cf6' },
+    { label: 'Kanban',         icon: CheckSquare,    page: 'todos',      color: '#10b981' },
+    { label: 'Notes',          icon: FileText,       page: 'notes',      color: '#3b82f6' },
+    { label: 'Emails',         icon: Mail,           page: 'gmail',      color: '#ec4899' },
+    { label: 'Notion',         icon: NotebookText,   page: 'notion',     color: '#64748b' },
+    { label: 'Code Editor',    icon: SquareTerminal, page: 'editor',     color: '#06b6d4' },
+    { label: 'Bookmarks',      icon: Bookmark,       page: 'bookmarks',  color: '#f97316' },
+    { label: 'Pomodoro',       icon: Timer,          page: 'pomodoro',   color: '#ef4444' },
+    { label: 'Habits',         icon: FlameIcon,      page: 'habits',     color: '#f59e0b' },
+    { label: 'Prep Checklist', icon: ClipboardList,  page: 'prep',       color: '#10b981' },
+    { label: 'Flashcards',     icon: BookMarked,     page: 'flashcards', color: '#8b5cf6' },
+  ]
 
   return (
-    <div className="flex flex-col gap-5 pb-6">
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 24, alignItems: 'start', paddingBottom: 32 }}>
 
-      {/* ── Hero + Clock Bento ── */}
-      <section className="grid grid-cols-1 xl:grid-cols-[1.4fr_0.6fr] gap-5">
-        <div className="relative overflow-hidden rounded-2xl p-7 md:p-9"
-          style={{ background: 'var(--card)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow-lg)' }}>
-          <div className="absolute top-0 left-[15%] right-[15%] h-px" style={{ background: 'linear-gradient(90deg, transparent, var(--accent), transparent)', opacity: 0.2 }} />
-          <div className="absolute -right-32 -top-32 h-80 w-80 rounded-full opacity-[0.03]" style={{ background: 'var(--accent)' }} />
+      {/* ── LEFT COLUMN ───────────────────────────────────────────────── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
 
-          <div className="relative z-10 flex min-h-[240px] flex-col justify-between gap-8">
-            <div>
-              <div className="mb-5 flex items-center gap-2.5 text-[0.62rem] font-bold uppercase tracking-[0.15em] text-foreground-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Base Camp
-              </div>
-              <h1 className="font-heading max-w-3xl text-4xl font-semibold leading-[1.1] tracking-tight text-foreground md:text-[3.4rem]">
-                {greeting},<br />
-                <span style={{ color: 'var(--accent)' }}>{user?.username}</span>
-              </h1>
-              <p className="mt-4 max-w-xl text-sm font-medium leading-relaxed text-foreground-muted">
-                Your workspace is ready. Here's what needs attention today.
-              </p>
-            </div>
-
-            {/* Quick status cards */}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              <button onClick={() => setActive('todos')} className="rounded-xl p-4 text-left transition-all hover:-translate-y-0.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                <div className="mb-2 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Next Task</div>
-                <div className="truncate text-sm font-semibold text-foreground">{nextTask?.title || 'No active tasks'}</div>
-                <div className="mt-1 text-xs text-foreground-muted">{nextTask ? nextTask.priority : 'Kanban is clear'}</div>
+        {/* Welcome header */}
+        <div style={{ background: 'var(--card)', borderRadius: 28, padding: '32px 36px', border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow-lg)', position: 'relative', overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: 0, right: 0, width: 200, height: 200, borderRadius: '50%', background: 'radial-gradient(circle, rgba(107,92,231,0.08), transparent)', transform: 'translate(40%, -40%)', pointerEvents: 'none' }} />
+          <div style={{ position: 'absolute', bottom: 0, left: '30%', width: 180, height: 180, borderRadius: '50%', background: 'radial-gradient(circle, rgba(0,194,168,0.06), transparent)', transform: 'translateY(40%)', pointerEvents: 'none' }} />
+          <div style={{ fontSize: '0.65rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.14em', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+            <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+            Base Camp
+          </div>
+          <h1 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)', fontWeight: 800, color: 'var(--text)', letterSpacing: '-0.03em', lineHeight: 1.1, marginBottom: 8 }}>
+            {greeting}, {greetEmoji}<br />
+            <span style={{ color: 'var(--accent)' }}>{user?.username}</span>
+          </h1>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: 24, maxWidth: 420, lineHeight: 1.6 }}>
+            Your workspace is ready — here's what needs attention today.
+          </p>
+          {/* Quick status row */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            {[
+              { label: 'Next Task', val: todos[0]?.title || 'No active tasks', sub: todos[0]?.priority || 'Clear!', page: 'todos' },
+              { label: 'LeetCode', val: `${lcSolved}/${lcTotal}`, sub: `${lcPct}% solved`, page: 'leetcode' },
+              { label: 'Habits Today', val: `${habitsLogged}/${habitsData.habits.length}`, sub: habitsLogged === habitsData.habits.length && habitsData.habits.length > 0 ? '🔥 Complete!' : 'done', page: 'habits' },
+            ].map(({ label, val, sub, page }) => (
+              <button key={page} onClick={() => setActive(page)} style={{
+                background: 'var(--bg)', border: '1.5px solid var(--glass-border)',
+                borderRadius: 18, padding: '14px 16px', cursor: 'pointer', textAlign: 'left',
+                transition: 'all 0.15s',
+              }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(107,92,231,0.3)'; e.currentTarget.style.background = 'rgba(107,92,231,0.04)' }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--glass-border)'; e.currentTarget.style.background = 'var(--bg)' }}
+              >
+                <div style={{ fontSize: '0.62rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 6 }}>{label}</div>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{val}</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>{sub}</div>
               </button>
-              <button onClick={() => setActive('timetable')} className="rounded-xl p-4 text-left transition-all hover:-translate-y-0.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                <div className="mb-2 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Next Block</div>
-                <div className="truncate text-sm font-semibold text-foreground">{nextBlock?.title || 'Open schedule'}</div>
-                <div className="mt-1 text-xs text-foreground-muted">{nextBlock ? `${nextBlock.start_time} – ${nextBlock.end_time}` : 'No blocks today'}</div>
-              </button>
-              <button onClick={() => setActive('habits')} className="rounded-xl p-4 text-left transition-all hover:-translate-y-0.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                <div className="mb-2 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Habits</div>
-                <div className="text-sm font-semibold text-foreground">{habitsLogged}/{habitsData.habits.length} done</div>
-                <div className="mt-2 h-1 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-                  <div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${habitsData.habits.length ? (habitsLogged / habitsData.habits.length) * 100 : 0}%` }} />
-                </div>
-              </button>
-            </div>
+            ))}
           </div>
         </div>
 
-        <LiveClock />
-      </section>
+        {/* ── Your Activities section ── */}
+        <div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 14 }}>
+            <h2 style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text)' }}>Your activities today</h2>
+            <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-muted)' }}>({todos.length + todayBlocks.length})</span>
+          </div>
+          <div style={{ display: 'flex', gap: 14 }}>
+            <ActivityCard
+              label="Kanban Board" sublabel="Active tasks" color="var(--pastel-mint)"
+              icon={CheckSquare} rating="4.9" page="todos" setActive={setActive}
+            />
+            <ActivityCard
+              label="LeetCode" sublabel="DSA practice" color="var(--pastel-pink)"
+              icon={Code2} rating="4.8" page="leetcode" setActive={setActive}
+            />
+            <ActivityCard
+              label="Flashcards" sublabel="Spaced review" color="var(--pastel-lavender)"
+              icon={BookMarked} page="flashcards" setActive={setActive}
+            />
+          </div>
+        </div>
 
-      {/* ── Stats row ── */}
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <BentoStat label="Emails" value={stats?.interview_emails || 0} max={null} icon={Mail} color="#ec4899" page="gmail" setActive={setActive} />
-        <BentoStat label="LC Solved" value={lcSolved} max={lcTotal} icon={Code2} color="#8b5cf6" page="leetcode" setActive={setActive} />
-        <BentoStat label="Tasks Done" value={todoDone} max={todoTotal} icon={CheckSquare} color="#10b981" page="todos" setActive={setActive} />
-        <BentoStat label="Notes" value={stats?.notes || 0} max={null} icon={FileText} color="#3b82f6" page="notes" setActive={setActive} />
-        <BentoStat label="Bookmarks" value={stats?.bookmarks || 0} max={null} icon={Bookmark} color="#f97316" page="bookmarks" setActive={setActive} />
-      </section>
-
-      {/* ── Quick-nav row (replaces companion bento) ── */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: 'AI Assistant', icon: Sparkles, page: 'ai',       color: 'var(--accent)' },
-          { label: 'Pomodoro',     icon: Timer,    page: 'pomodoro',  color: '#ef4444' },
-          { label: 'Habits',       icon: FlameIcon,page: 'habits',    color: '#f59e0b' },
-          { label: 'Flashcards',   icon: BookMarked,page:'flashcards',color: '#8b5cf6' },
-        ].map(({ label, icon: Icon, page, color }) => (
-          <button key={page} onClick={() => setActive(page)}
-            className="group flex items-center gap-3 rounded-2xl p-4 text-left transition-all duration-200 hover:-translate-y-0.5"
-            style={{ background: 'var(--card)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `color-mix(in srgb, ${color} 12%, transparent)`, color }}>
-              <Icon size={17} />
-            </div>
-            <span className="text-sm font-semibold text-foreground">{label}</span>
-          </button>
-        ))}
-      </section>
-
-      {/* ── Priority + Progress bento ── */}
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[0.95fr_1.05fr]">
-        <div className="card flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-heading text-lg font-semibold text-foreground tracking-tight">Priority Stack</h2>
-              <p className="text-xs text-foreground-muted mt-0.5">Today's tasks</p>
-            </div>
-            <button onClick={() => setActive('todos')} className="btn btn-glass text-xs gap-1.5">Kanban <ArrowRight size={12} /></button>
+        {/* ── Learning Progress ── */}
+        <div>
+          <h2 style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text)', marginBottom: 14 }}>Learning progress</h2>
+          <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
+            <StatTile label="Tasks done" value={todoDone} color="var(--pastel-mint)" page="todos" setActive={setActive} />
+            <StatTile label="LC solved" value={lcSolved} color="var(--pastel-yellow)" page="leetcode" setActive={setActive} />
+            <StatTile label="Habits" value={habitsLogged} color="var(--pastel-lavender)" page="habits" setActive={setActive} />
+            <StatTile label="Notes" value={stats?.notes || 0} color="var(--pastel-sky)" page="notes" setActive={setActive} />
           </div>
 
-          {todos.length === 0 ? (
-            <div className="rounded-xl p-8 text-center text-sm font-medium text-foreground-muted" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-              All clear. No active tasks.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {todos.map((t, i) => (
-                <div key={t.id} className="flex items-center gap-3 rounded-xl p-3.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[0.7rem] font-semibold text-foreground-muted" style={{ background: 'var(--glass)' }}>{i + 1}</div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-foreground">{t.title}</div>
-                    <div className="mt-0.5 text-xs text-foreground-muted">{t.status}</div>
-                  </div>
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: priorityColor[t.priority] || '#64748b' }} />
+          {/* Active task progress bar */}
+          {todos.length > 0 && (
+            <button onClick={() => setActive('todos')} style={{
+              width: '100%', background: 'var(--pastel-yellow)', borderRadius: 20,
+              padding: '18px 20px', border: 'none', cursor: 'pointer', textAlign: 'left',
+              marginBottom: 10, transition: 'all 0.2s',
+            }}
+              onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
+              onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ClipboardList size={15} color="#555" />
+                  <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#555' }}>Kanban</span>
                 </div>
-              ))}
-            </div>
+                <ArrowUpRight size={14} color="#555" />
+              </div>
+              <div style={{ fontSize: '0.72rem', color: '#777', marginBottom: 6 }}>
+                {todoDone}/{todoTotal} tasks
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111', marginBottom: 10 }}>
+                {todos[0]?.title || 'All tasks complete'}
+              </div>
+              <div style={{ height: 5, background: 'rgba(0,0,0,0.1)', borderRadius: 99, overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${todoTotal > 0 ? (todoDone / todoTotal) * 100 : 0}%`, background: '#555', borderRadius: 99, transition: 'width 1s ease' }} />
+              </div>
+            </button>
           )}
-        </div>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* LeetCode */}
-          <div className="card flex flex-col">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                  <h2 className="font-heading text-lg font-semibold text-foreground tracking-tight">LeetCode</h2>
-                <p className="text-xs text-foreground-muted mt-0.5">Progress</p>
+          {/* Prep checklist mini row */}
+          <button onClick={() => setActive('hld')} style={{
+            width: '100%', background: 'var(--pastel-peach)', borderRadius: 20,
+            padding: '18px 20px', border: 'none', cursor: 'pointer', textAlign: 'left',
+            transition: 'all 0.2s',
+          }}
+            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
+            onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <BookOpen size={15} color="#555" />
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#555' }}>System Design</span>
               </div>
-              <button onClick={() => setActive('leetcode')} className="icon-btn"><ArrowRight size={14} /></button>
+              <ArrowUpRight size={14} color="#555" />
             </div>
-            <div className="flex items-center gap-5">
-              <div className="relative shrink-0">
-                <ProgressRing value={lcSolved} max={lcTotal || 1} color="var(--accent)" size={88} stroke={7} />
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-lg font-semibold text-foreground leading-none">{overallPct}%</span>
-                  <span className="mt-0.5 text-[0.6rem] font-bold uppercase tracking-wider text-foreground-muted">done</span>
-                </div>
-              </div>
-              <div className="flex-1 space-y-3">
-                {[
-                  { key: 'done', label: 'Solved', color: '#10b981' },
-                  { key: 'in_progress', label: 'Active', color: '#f59e0b' },
-                  { key: 'todo', label: 'Todo', color: '#64748b' },
-                ].map(({ key, label, color }) => (
-                  <div key={key}>
-                    <div className="mb-1 flex items-end justify-between">
-                      <span className="text-xs font-medium text-foreground-muted">{label}</span>
-                      <span className="text-xs font-bold" style={{ color }}>{stats?.leetcode?.[key] || 0}</span>
-                    </div>
-                    <div className="h-1 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-                      <div className="h-full rounded-full" style={{ width: `${lcTotal > 0 ? ((stats?.leetcode?.[key] || 0) / lcTotal) * 100 : 0}%`, backgroundColor: color }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* AI CTA */}
-          <button onClick={() => setActive('ai')} className="group card flex flex-col justify-between text-left">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl text-white"
-                style={{ background: 'var(--accent)', boxShadow: '0 4px 16px rgba(var(--accent-rgb), 0.2)' }}>
-                <Sparkles size={18} />
-              </div>
-              <ArrowUpRight size={15} className="text-foreground-muted transition group-hover:text-foreground" />
-            </div>
-            <div className="mt-6">
-              <h2 className="font-heading text-lg font-semibold text-foreground tracking-tight">Ask Base Camp</h2>
-              <p className="mt-1.5 text-[0.8rem] leading-relaxed text-foreground-muted">Briefings, planning, prep strategy, code review.</p>
-            </div>
+            <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#111' }}>HLD & Architecture</div>
           </button>
         </div>
-      </section>
 
-      {/* ── Schedule + Habits ── */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="card flex flex-col">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="font-heading text-lg font-semibold text-foreground tracking-tight">Schedule</h2>
-              <p className="text-xs text-foreground-muted mt-0.5">Today's blocks</p>
-            </div>
-            <button onClick={() => setActive('timetable')} className="btn btn-glass text-xs gap-1.5">Edit <ArrowRight size={12} /></button>
-          </div>
-          {todayBlocks.length === 0 ? (
-            <div className="rounded-xl p-8 text-center text-sm font-medium text-foreground-muted" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-              No blocks today.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {todayBlocks.map(b => (
-                <div key={b.id} className="flex items-center gap-3 rounded-xl p-3.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                  <div className="h-9 w-1 rounded-full" style={{ backgroundColor: b.color || '#3b82f6' }} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-foreground">{b.title}</div>
-                    <div className="mt-0.5 text-xs text-foreground-muted">{b.start_time} – {b.end_time}</div>
-                  </div>
-                  <span className="rounded-lg px-2 py-0.5 text-[0.6rem] font-bold" style={{ backgroundColor: `${b.color || '#3b82f6'}10`, color: b.color || '#3b82f6' }}>{b.category}</span>
+        {/* ── Quick Access grid ── */}
+        <div>
+          <h2 style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text)', marginBottom: 14 }}>Quick access</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+            {QUICK_LINKS.map(({ label, icon: Icon, page, color }) => (
+              <button key={page} onClick={() => setActive(page)} style={{
+                display: 'flex', alignItems: 'center', gap: 10,
+                background: 'var(--card)', border: '1.5px solid var(--glass-border)',
+                borderRadius: 16, padding: '12px 14px', cursor: 'pointer', textAlign: 'left',
+                transition: 'all 0.15s',
+              }}
+                onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 24px rgba(0,0,0,0.09)' }}
+                onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
+              >
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon size={15} color={color} />
                 </div>
-              ))}
-            </div>
-          )}
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── RIGHT COLUMN ──────────────────────────────────────────────── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 96 }}>
+
+        {/* Calendar */}
+        <MiniCalendar />
+
+        {/* Today's schedule */}
+        <div style={{ background: 'var(--card)', borderRadius: 24, padding: '18px', border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <h3 style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Today's schedule</h3>
+            <button onClick={() => setActive('timetable')} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent)' }}>
+              View all <ArrowRight size={12} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {todayBlocks.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>No blocks today</div>
+            ) : (
+              todayBlocks.map(b => (
+                <ScheduleItem
+                  key={b.id} icon={CalendarDays}
+                  title={b.title}
+                  subtitle={`${b.start_time} – ${b.end_time}`}
+                  onClick={() => setActive('timetable')}
+                />
+              ))
+            )}
+            {/* Static items if empty */}
+            {todayBlocks.length === 0 && (
+              <>
+                <ScheduleItem icon={BookOpen} title="System Design review" subtitle="Add to timetable" onClick={() => setActive('timetable')} />
+                <ScheduleItem icon={Code2} title="LeetCode session" subtitle="Add to timetable" onClick={() => setActive('leetcode')} />
+                <ScheduleItem icon={ClipboardList} title="Prep checklist" subtitle="Add to timetable" onClick={() => setActive('prep')} />
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="card flex flex-col">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="font-heading text-lg font-semibold text-foreground tracking-tight">Habits</h2>
-              <p className="text-xs text-foreground-muted mt-0.5">Streaks</p>
-            </div>
-            <button onClick={() => setActive('habits')} className="btn btn-glass text-xs gap-1.5">Open <ArrowRight size={12} /></button>
+        {/* Habits strip */}
+        <div style={{ background: 'var(--card)', borderRadius: 24, padding: '18px', border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <h3 style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Habits</h3>
+            <button onClick={() => setActive('habits')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 4 }}>
+              Open <ArrowRight size={12} />
+            </button>
           </div>
           {habitsData.habits.length === 0 ? (
-            <div className="rounded-xl p-8 text-center text-sm font-medium text-foreground-muted" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-              No habits yet.
-            </div>
+            <div style={{ textAlign: 'center', padding: '16px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>No habits yet</div>
           ) : (
-            <div className="flex flex-col gap-2">
-              {habitsData.habits.slice(0, 5).map(h => {
-                const logged = (habitsData.logs[h.id] || []).includes(todayKey)
-                let streak = 0
-                const d = new Date()
-                while ((habitsData.logs[h.id] || []).includes(d.toISOString().split('T')[0])) { streak++; d.setDate(d.getDate() - 1) }
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {habitsData.habits.slice(0, 4).map(h => {
+                const done = (habitsData.logs[h.id] || []).includes(todayKey)
                 return (
-                  <div key={h.id} className="flex items-center gap-3 rounded-xl p-3.5" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-                    <span className="text-base shrink-0">{h.emoji}</span>
-                    <div className="min-w-0 flex-1">
-                      <div className={`truncate text-sm font-semibold ${logged ? 'text-foreground-muted line-through' : 'text-foreground'}`}>{h.name}</div>
-                      <div className="mt-0.5 text-xs text-foreground-muted">{streak > 0 ? `${streak} day streak` : 'No streak'}</div>
-                    </div>
-                    <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2" style={{ backgroundColor: logged ? (h.color || '#10b981') : 'transparent', borderColor: logged ? (h.color || '#10b981') : 'var(--border-strong)' }}>
-                      {logged && <CheckSquare size={10} className="text-white" strokeWidth={3} />}
+                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', background: done ? `${h.color || '#10b981'}12` : 'var(--bg)', borderRadius: 12, border: `1.5px solid ${done ? `${h.color || '#10b981'}30` : 'var(--glass-border)'}` }}>
+                    <span style={{ fontSize: '1rem' }}>{h.emoji}</span>
+                    <span style={{ flex: 1, fontWeight: 600, fontSize: '0.82rem', color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{h.name}</span>
+                    <div style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${done ? h.color || '#10b981' : 'var(--border-strong)'}`, background: done ? (h.color || '#10b981') : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      {done && <span style={{ color: '#fff', fontSize: '0.6rem', fontWeight: 700 }}>✓</span>}
                     </div>
                   </div>
                 )
@@ -367,25 +407,26 @@ const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
             </div>
           )}
         </div>
-      </section>
 
-      {/* ── Quick Access grid ── */}
-      <section>
-        <div className="mb-3 flex items-center justify-between px-1">
-          <h3 className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-foreground-muted">Quick Access</h3>
-        </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-          {QUICK_LINKS.map(({ label, icon: Icon, page, color }) => (
-            <button key={page} onClick={() => setActive(page)} className="group flex items-center gap-3 rounded-xl p-3 text-left transition-all duration-200 hover:-translate-y-0.5"
-              style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)' }}>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: `${color}10`, color }}>
-                <Icon size={16} />
-              </div>
-              <span className="min-w-0 truncate text-[0.8rem] font-semibold text-foreground">{label}</span>
-            </button>
-          ))}
-        </div>
-      </section>
+        {/* AI CTA */}
+        <button onClick={() => setActive('ai')} style={{
+          background: 'linear-gradient(135deg, #6B5CE7, #a78bfa)',
+          borderRadius: 24, padding: '20px', border: 'none', cursor: 'pointer', textAlign: 'left',
+          boxShadow: '0 4px 24px rgba(107,92,231,0.3)', transition: 'all 0.2s',
+        }}
+          onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 32px rgba(107,92,231,0.4)' }}
+          onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 24px rgba(107,92,231,0.3)' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 14, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Sparkles size={18} color="#fff" />
+            </div>
+            <ArrowUpRight size={16} color="rgba(255,255,255,0.7)" />
+          </div>
+          <div style={{ marginTop: 14, fontWeight: 700, fontSize: '1rem', color: '#fff' }}>Ask Base Camp</div>
+          <div style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.7)', marginTop: 4 }}>Briefings, planning, prep strategy</div>
+        </button>
+      </div>
     </div>
   )
 }
