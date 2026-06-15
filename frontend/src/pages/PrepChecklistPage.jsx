@@ -7,14 +7,7 @@ import {
 } from 'lucide-react'
 import { Card, Button, Input, PageTransition, EmptyState, Badge } from '../components/shared'
 
-const DEFAULT_ITEMS = [
-  { category: 'Data Structures', items: ['Arrays & Strings','Linked Lists','Stacks & Queues','Trees & Graphs','Heaps / Priority Queues','Hash Tables','Tries'] },
-  { category: 'Algorithms', items: ['Binary Search','Two Pointers','Sliding Window','BFS / DFS','Dynamic Programming','Backtracking','Greedy','Sorting & Searching'] },
-  { category: 'System Design', items: ['URL Shortener','Rate Limiter','Consistent Hashing','Database Design (SQL/NoSQL)','Load Balancing','Caching Strategies','Message Queues','Microservices'] },
-  { category: 'Behavioral (STAR)', items: ['Tell me about yourself','Biggest challenge overcome','Leadership example','Conflict resolution','Most proud project','Failure & learnings','Why this company'] },
-  { category: 'Networking / OS', items: ['TCP vs UDP','HTTP/HTTPS','REST vs GraphQL','Process vs Thread','Deadlock & Prevention','Virtual Memory','TCP 3-way handshake'] },
-  { category: 'Networking Deep Dive', items: ['BGP/OSPF/IS-IS basics','Network OS architecture overview','Control-plane vs Data-plane','CLI scripting / automation','Linux networking tools'] },
-]
+const DEFAULT_ITEMS = [] // cleared manually - start empty so users can add their own topics
 
 export default function PrepChecklistPage() {
   const toast = useToast()
@@ -31,8 +24,7 @@ export default function PrepChecklistPage() {
     const res = await api.get('/prep')
     if (res.ok) {
       const data = await res.json()
-      if (data.length === 0) await seedDefaults()
-      else setItems(data)
+      setItems(data) // no longer auto-seeding defaults (cleared manually)
     }
   }
 
@@ -68,12 +60,14 @@ export default function PrepChecklistPage() {
   const del = async (id) => {
     if (!window.confirm('Delete this topic?')) return
     try {
-      await api.delete(`/prep/${id}`)
+      const res = await api.delete(`/prep/${id}`)
+      if (!res.ok) throw new Error(`Delete failed with status ${res.status}`)
       invalidateCache('/prep')
-      load()
+      await load()
       toast.success('Topic deleted')
-    } catch {
-      toast.error('Failed to delete')
+    } catch (e) {
+      console.error('Delete error:', e)
+      toast.error('Failed to delete item')
     }
   }
 
@@ -97,6 +91,23 @@ export default function PrepChecklistPage() {
       toast.success('Topic updated')
     } catch {
       toast.error('Failed to update')
+    }
+  }
+
+  const clearAll = async () => {
+    if (items.length === 0) return
+    if (!window.confirm(`Delete ALL ${items.length} topics from the checklist? This cannot be undone.`)) return
+    try {
+      for (const item of items) {
+        const res = await api.delete(`/prep/${item.id}`)
+        if (!res.ok) throw new Error(`Failed to delete ${item.id}`)
+      }
+      invalidateCache('/prep')
+      await load()
+      toast.success('All topics cleared')
+    } catch (e) {
+      console.error(e)
+      toast.error('Failed to clear all items')
     }
   }
 
@@ -208,6 +219,11 @@ export default function PrepChecklistPage() {
               <Button onClick={() => setShowAdd(true)} variant="primary" className="flex items-center gap-2 py-2 text-sm">
                 <Plus size={16} /> Add Topic
               </Button>
+              {items.length > 0 && (
+                <Button onClick={clearAll} variant="danger" className="flex items-center gap-2 py-2 text-sm">
+                  <Trash2 size={16} /> Clear All
+                </Button>
+              )}
             </div>
           </div>
 
