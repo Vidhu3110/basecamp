@@ -411,7 +411,24 @@ export default function HomePage({ setActive }) {
     })
   }
 
+  const lcSolved = stats?.leetcode?.done || 0
+  const lcTotal = Object.values(stats?.leetcode || {}).reduce((a, b) => a + b, 0)
+  const todoDone = stats?.todos?.done || 0
+  const todoTotal = Object.values(stats?.todos || {}).reduce((a, b) => a + b, 0)
+  const todayKey = new Date().toISOString().split('T')[0]
+  const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
+  const lcPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
+
+  // Get selected day schedule blocks
+  const selectedDayDow = selectedDay ? (new Date(curDate.getFullYear(), curDate.getMonth(), selectedDay).getDay() === 0 ? 6 : new Date(curDate.getFullYear(), curDate.getMonth(), selectedDay).getDay() - 1) : dow
+  const selectedDayBlocks = allTimetableBlocks.filter(b => b.day_of_week === selectedDayDow).sort((a, b) => a.start_time.localeCompare(b.start_time))
+
+  const hour = new Date().getHours()
+  const greeting = hour < 5 ? 'Still grinding' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night'
+  const greetEmoji = hour < 5 ? '🌙' : hour < 12 ? '☀️' : hour < 17 ? '👋' : hour < 21 ? '🌆' : '✨'
+
   // Get current percentage based on statMode
+
   const currentPercentage = 
     statMode === 'tasks'
       ? (todoTotal > 0 ? Math.round((todoDone / todoTotal) * 100) : 0)
@@ -427,21 +444,6 @@ export default function HomePage({ setActive }) {
       ? `${lcSolved}/${lcTotal} problems solved`
       : `${habitsLogged}/${habitsData.habits.length} habits logged`
 
-  // Get selected day schedule blocks
-  const selectedDayDow = selectedDay ? (new Date(curDate.getFullYear(), curDate.getMonth(), selectedDay).getDay() === 0 ? 6 : new Date(curDate.getFullYear(), curDate.getMonth(), selectedDay).getDay() - 1) : dow
-  const selectedDayBlocks = allTimetableBlocks.filter(b => b.day_of_week === selectedDayDow).sort((a, b) => a.start_time.localeCompare(b.start_time))
-
-  const hour = new Date().getHours()
-  const greeting = hour < 5 ? 'Still grinding' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night'
-  const greetEmoji = hour < 5 ? '🌙' : hour < 12 ? '☀️' : hour < 17 ? '👋' : hour < 21 ? '🌆' : '✨'
-
-  const lcSolved = stats?.leetcode?.done || 0
-  const lcTotal = Object.values(stats?.leetcode || {}).reduce((a, b) => a + b, 0)
-  const todoDone = stats?.todos?.done || 0
-  const todoTotal = Object.values(stats?.todos || {}).reduce((a, b) => a + b, 0)
-  const todayKey = new Date().toISOString().split('T')[0]
-  const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
-  const lcPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
 
   const insightsList = []
   if (todoTotal > 0 && todoDone < todoTotal) {
