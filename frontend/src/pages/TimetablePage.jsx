@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { api } from '../utils/api'
+import { api, invalidateCache } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
   CalendarClock, Plus, Trash2, ChevronLeft, ChevronRight,
@@ -447,7 +447,8 @@ export default function TimetablePage() {
             {dayEvents.length > 0 && (
               <Button 
                 onClick={async () => {
-                  // Always fetch fresh data for this day to avoid any stale closure after previous clears
+                  // Force fresh data from server (bypass cache) + fallback
+                  invalidateCache('/timetable')
                   let currentDayEvents = []
                   try {
                     const all = await api.getTimetable()
@@ -479,7 +480,8 @@ export default function TimetablePage() {
             {events.length > 0 && (
               <Button 
                 onClick={async () => {
-                  // Fresh fetch for reliability (same pattern as Clear Day)
+                  // Force fresh data from server to bypass any cache staleness
+                  invalidateCache('/timetable')
                   let allEvents = []
                   try {
                     allEvents = await api.getTimetable()
