@@ -5,11 +5,9 @@ import {
   ArrowRight, Sparkles, BookOpen,
   NotebookText, SquareTerminal, Timer,
   BookMarked, FlameIcon, ClipboardList, Clock, ArrowUpRight,
-  Cat, Tent, Gamepad2, Heart, Cookie, CircleDollarSign
 } from 'lucide-react'
 import { useAuth } from '../hooks/AuthContext'
 import { AnimatedNumber } from '../components/shared'
-import { useStudyCompanion } from '../hooks/useStudyCompanion'
 
 function BentoStat({ label, value, max, icon: Icon, color, page, setActive }) {
   const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0
@@ -117,58 +115,6 @@ export default function HomePage({ setActive }) {
   const todoTotal = Object.values(stats?.todos || {}).reduce((a, b) => a + b, 0)
   const overallPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
 
-  const PET_ICONS = { cat: Cat, penguin: Tent, dino: Gamepad2 }
-const PET_COLORS = { cat: '#ffb74d', penguin: '#3b3bff', dino: '#42f554' }
-
-function CompanionWidget({ setActive }) {
-  const { state, petAnimal, feedAnimal, nextLevelXp } = useStudyCompanion()
-  const PetIcon = PET_ICONS[state.activePet] || Cat
-  const petColor = PET_COLORS[state.activePet] || '#ffb74d'
-  return (
-    <button onClick={() => setActive('companion')} className="card flex flex-col gap-3 text-left group">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: `${petColor}15`, color: petColor }}>
-            <PetIcon size={17} />
-          </div>
-          <div>
-            <h2 className="font-heading text-sm font-semibold text-foreground tracking-tight">{state.petName}</h2>
-            <p className="text-[0.6rem] text-foreground-muted font-medium uppercase tracking-wider">Lvl {state.level}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs font-bold text-yellow-500">
-          <CircleDollarSign size={12} /> {state.coins}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-center py-2">
-        <div className="animate-bounce" style={{ animationDuration: '2s' }}>
-          <PetIcon size={36} color={petColor} />
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <div className="flex justify-between text-[0.6rem] font-bold text-foreground-muted">
-          <span>XP</span>
-          <span>{state.xp}/{nextLevelXp}</span>
-        </div>
-        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--border)' }}>
-          <div className="h-full rounded-full bg-blue-500 transition-all" style={{ width: `${Math.min((state.xp / nextLevelXp) * 100, 100)}%` }} />
-        </div>
-      </div>
-
-      <div className="flex gap-1.5 mt-1" onClick={e => e.stopPropagation()}>
-        <button onClick={petAnimal} className="flex-1 bg-[var(--glass-layer)] rounded-lg py-1.5 text-[0.65rem] font-bold flex items-center justify-center gap-1 hover:bg-[var(--glass-hover)] transition">
-          <Heart size={11} /> Pet
-        </button>
-        <button onClick={() => feedAnimal('lofi_boba')} className="flex-1 bg-[var(--glass-layer)] rounded-lg py-1.5 text-[0.65rem] font-bold flex items-center justify-center gap-1 hover:bg-[var(--glass-hover)] transition">
-          <Cookie size={11} /> Feed
-        </button>
-      </div>
-    </button>
-  )
-}
-
 const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
 
   const QUICK_LINKS = [
@@ -251,12 +197,23 @@ const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
         <BentoStat label="Bookmarks" value={stats?.bookmarks || 0} max={null} icon={Bookmark} color="#f97316" page="bookmarks" setActive={setActive} />
       </section>
 
-      {/* ── Study Companion Bento ── */}
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.4fr_0.6fr]">
-        <CompanionWidget setActive={setActive} />
-        <div className="hidden xl:flex items-center justify-center rounded-2xl" style={{ background: 'var(--glass)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
-          <span className="text-xs text-foreground-muted font-medium">Click the pet to open the full Study Pet room</span>
-        </div>
+      {/* ── Quick-nav row (replaces companion bento) ── */}
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: 'AI Assistant', icon: Sparkles, page: 'ai',       color: 'var(--accent)' },
+          { label: 'Pomodoro',     icon: Timer,    page: 'pomodoro',  color: '#ef4444' },
+          { label: 'Habits',       icon: FlameIcon,page: 'habits',    color: '#f59e0b' },
+          { label: 'Flashcards',   icon: BookMarked,page:'flashcards',color: '#8b5cf6' },
+        ].map(({ label, icon: Icon, page, color }) => (
+          <button key={page} onClick={() => setActive(page)}
+            className="group flex items-center gap-3 rounded-2xl p-4 text-left transition-all duration-200 hover:-translate-y-0.5"
+            style={{ background: 'var(--card)', border: '1px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' }}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `color-mix(in srgb, ${color} 12%, transparent)`, color }}>
+              <Icon size={17} />
+            </div>
+            <span className="text-sm font-semibold text-foreground">{label}</span>
+          </button>
+        ))}
       </section>
 
       {/* ── Priority + Progress bento ── */}
