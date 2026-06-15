@@ -188,22 +188,6 @@ export default function HomePage({ setActive }) {
   const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
   const lcPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
 
-  const priorityColor = { high: '#ef4444', medium: '#f59e0b', low: '#10b981' }
-
-  const QUICK_LINKS = [
-    { label: 'LeetCode',       icon: Code2,         page: 'leetcode',   color: '#f59e0b' },
-    { label: 'System Design',  icon: BookOpen,       page: 'hld',        color: '#8b5cf6' },
-    { label: 'Kanban',         icon: CheckSquare,    page: 'todos',      color: '#10b981' },
-    { label: 'Notes',          icon: FileText,       page: 'notes',      color: '#3b82f6' },
-    { label: 'Emails',         icon: Mail,           page: 'gmail',      color: '#ec4899' },
-    { label: 'Notion',         icon: NotebookText,   page: 'notion',     color: '#64748b' },
-    { label: 'Code Editor',    icon: SquareTerminal, page: 'editor',     color: '#06b6d4' },
-    { label: 'Bookmarks',      icon: Bookmark,       page: 'bookmarks',  color: '#f97316' },
-    { label: 'Pomodoro',       icon: Timer,          page: 'pomodoro',   color: '#ef4444' },
-    { label: 'Habits',         icon: FlameIcon,      page: 'habits',     color: '#f59e0b' },
-    { label: 'Prep Checklist', icon: ClipboardList,  page: 'prep',       color: '#10b981' },
-    { label: 'Flashcards',     icon: BookMarked,     page: 'flashcards', color: '#8b5cf6' },
-  ]
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 24, alignItems: 'start', paddingBottom: 32 }}>
@@ -328,29 +312,6 @@ export default function HomePage({ setActive }) {
             </div>
             <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>HLD & Architecture</div>
           </button>
-        </div>
-
-        {/* ── Quick Access grid ── */}
-        <div>
-          <h2 style={{ fontWeight: 700, fontSize: '1.15rem', color: 'var(--text)', marginBottom: 14 }}>Quick access</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
-            {QUICK_LINKS.map(({ label, icon: Icon, page, color }) => (
-              <button key={page} onClick={() => setActive(page)} style={{
-                display: 'flex', alignItems: 'center', gap: 10,
-                background: 'var(--card)', border: '1.5px solid var(--glass-border)',
-                borderRadius: 16, padding: '12px 14px', cursor: 'pointer', textAlign: 'left',
-                transition: 'all 0.15s',
-              }}
-                onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 6px 24px rgba(0,0,0,0.09)' }}
-                onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-              >
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: `${color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon size={15} color={color} />
-                </div>
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
