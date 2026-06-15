@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { api } from '../utils/api'
 import {
   CheckSquare, Code2, FileText, Bookmark, Mail,
@@ -228,6 +228,149 @@ export default function HomePage({ setActive }) {
     }).catch(() => {})
   }, [])
 
+  const dow = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1
+
+  const reloadOverviewData = async () => {
+    try {
+      const [s, t, tt, h] = await Promise.all([
+        api.stats(),
+        api.getTodos(),
+        api.getTimetable(),
+        fetch('/api/habits', { headers: { Authorization: `Bearer ${localStorage.getItem('dashboard_token')}` } }).then(r => r.json()).catch(() => ({ habits: [], logs: {} })),
+      ])
+      setStats(s)
+      setTodos(Array.isArray(t) ? t.filter(x => x.status !== 'done').slice(0, 5) : [])
+      setTodayBlocks(Array.isArray(tt) ? tt.filter(b => b.day_of_week === dow).sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 5) : [])
+      setHabitsData(h && h.habits ? h : { habits: [], logs: {} })
+    } catch (e) {}
+  }
+
+  const toggleHabit = async (habitId) => {
+    try {
+      const res = await fetch(`/api/habits/${habitId}/log`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('dashboard_token')}`
+        },
+        body: JSON.stringify({ date: todayKey })
+      })
+      if (res.ok) {
+        reloadOverviewData()
+      }
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
+  // Focus Timer States
+  const [focusTime, setFocusTime] = useState(1500) // 25 minutes
+  const [focusActive, setFocusActive] = useState(false)
+  const [focusGoal, setFocusGoal] = useState(() => localStorage.getItem('basecamp_focus_goal') || '')
+
+  useEffect(() => {
+    let interval = null
+    if (focusActive && focusTime > 0) {
+      interval = setInterval(() => {
+        setFocusTime(t => t - 1)
+      }, 1000)
+    } else if (focusTime === 0) {
+      setFocusActive(false)
+      alert("Focus session complete! Time for a short break. 🎉")
+      setFocusTime(1500)
+    }
+    return () => clearInterval(interval)
+  }, [focusActive, focusTime])
+
+  const toggleFocusTimer = () => {
+    setFocusActive(!focusActive)
+  }
+
+  const resetFocusTimer = () => {
+    setFocusActive(false)
+    setFocusTime(1500)
+  }
+
+  const formatFocusTime = (s) => {
+    const mins = Math.floor(s / 60)
+    const secs = s % 60
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`
+  }
+
+  const handleFocusGoalChange = (val) => {
+    setFocusGoal(val)
+    localStorage.setItem('basecamp_focus_goal', val)
+  }
+
+  // Zen / Ambient Audio Synthesis (White Noise & Rain)
+  const [zenSound, setZenSound] = useState(null) // 'rain' | 'white' | null
+  const audioCtxRef = useRef(null)
+  const sourceNodeRef = useRef(null)
+  const filterNodeRef = useRef(null)
+
+  const stopZen = () => {
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.stop()
+      } catch (e) {}
+      sourceNodeRef.current = null
+    }
+    setZenSound(null)
+  }
+
+  const startZen = (type) => {
+    stopZen()
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)()
+      }
+      const ctx = audioCtxRef.current
+      if (ctx.state === 'suspended') {
+        ctx.resume()
+      }
+
+      // Generate White Noise Buffer
+      const bufferSize = 2 * ctx.sampleRate
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
+      const output = noiseBuffer.getChannelData(0)
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = Math.random() * 2 - 1
+      }
+
+      const source = ctx.createBufferSource()
+      source.buffer = noiseBuffer
+      source.loop = true
+
+      const filter = ctx.createBiquadFilter()
+      if (type === 'rain') {
+        filter.type = 'lowpass'
+        filter.frequency.value = 800
+      } else {
+        filter.type = 'lowpass'
+        filter.frequency.value = 1500
+      }
+
+      source.connect(filter)
+      filter.connect(ctx.destination)
+      source.start()
+
+      sourceNodeRef.current = source
+      filterNodeRef.current = filter
+      setZenSound(type)
+    } catch (e) {
+      console.error("Audio API blocked or not supported", e)
+    }
+  }
+
+  // Clean up audio on unmount
+  useEffect(() => {
+    return () => {
+      if (sourceNodeRef.current) {
+        try { sourceNodeRef.current.stop() } catch (e) {}
+      }
+    }
+  }, [])
+
   const hour = new Date().getHours()
   const greeting = hour < 5 ? 'Still grinding' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : hour < 21 ? 'Good evening' : 'Good night'
   const greetEmoji = hour < 5 ? '🌙' : hour < 12 ? '☀️' : hour < 17 ? '👋' : hour < 21 ? '🌆' : '✨'
@@ -239,7 +382,6 @@ export default function HomePage({ setActive }) {
   const todayKey = new Date().toISOString().split('T')[0]
   const habitsLogged = habitsData.habits.filter(h => (habitsData.logs[h.id] || []).includes(todayKey)).length
   const lcPct = lcTotal > 0 ? Math.round((lcSolved / lcTotal) * 100) : 0
-
 
   return (
     <div className="overview-grid">
@@ -444,14 +586,65 @@ export default function HomePage({ setActive }) {
           background: 'var(--card)', border: '1.5px solid var(--glass-border)',
           borderRadius: 24, padding: '20px', display: 'flex', flexDirection: 'column', gap: 12
         }}>
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '0.02em' }}>Today's Focus</div>
-          <div style={{ position: 'relative', width: '100%', height: 18, background: 'rgba(255,255,255,0.04)', borderRadius: 9, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.05)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '0.02em' }}>Today's Focus</div>
+            {/* Timer controls */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{formatFocusTime(focusTime)}</span>
+              <button 
+                onClick={toggleFocusTimer}
+                style={{
+                  background: focusActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(10, 185, 129, 0.15)',
+                  border: 'none', borderRadius: '50%', width: 22, height: 22, cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: focusActive ? '#ef4444' : '#10b981',
+                  fontSize: '0.75rem', outline: 'none'
+                }}
+              >
+                {focusActive ? '⏸' : '▶'}
+              </button>
+              <button 
+                onClick={resetFocusTimer}
+                style={{
+                  background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%',
+                  width: 22, height: 22, cursor: 'pointer', display: 'flex', alignItems: 'center',
+                  justifyContent: 'center', color: 'var(--text-muted)', fontSize: '0.75rem', outline: 'none'
+                }}
+                title="Reset timer"
+              >
+                ↺
+              </button>
+            </div>
+          </div>
+
+          {/* Focus Goal Input */}
+          <input
+            type="text"
+            value={focusGoal}
+            onChange={e => handleFocusGoalChange(e.target.value)}
+            placeholder="What is your focus target today?"
+            style={{
+              background: 'rgba(255,255,255,0.02)',
+              border: '1.5px solid var(--glass-border)',
+              borderRadius: 12,
+              padding: '8px 12px',
+              fontSize: '0.78rem',
+              color: 'var(--text)',
+              width: '100%',
+              outline: 'none',
+              transition: 'border-color 0.15s'
+            }}
+            onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'}
+            onBlur={e => e.currentTarget.style.borderColor = 'var(--glass-border)'}
+          />
+
+          {/* Progress bar representing focus session remaining time */}
+          <div style={{ position: 'relative', width: '100%', height: 10, background: 'rgba(255,255,255,0.04)', borderRadius: 5, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.05)' }}>
             <div style={{
               height: '100%',
-              width: `${todoTotal > 0 ? (todoDone / todoTotal) * 100 : 70}%`,
+              width: `${(focusTime / 1500) * 100}%`,
               background: 'linear-gradient(90deg, #06b6d4, #3b82f6)',
-              borderRadius: 9,
-              transition: 'width 0.8s ease'
+              borderRadius: 5,
+              transition: 'width 1s linear'
             }} />
           </div>
         </div>
@@ -461,24 +654,85 @@ export default function HomePage({ setActive }) {
           background: 'var(--card)', border: '1.5px solid var(--glass-border)',
           borderRadius: 24, padding: '20px', display: 'flex', flexDirection: 'column', gap: 12
         }}>
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '0.02em' }}>My Habits</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {[1, 2, 3, 4, 5].map(i => {
-              const active = i <= habitsLogged || i <= 3;
-              return (
-                <div
-                  key={i}
-                  style={{
-                    width: 24, height: 24, borderRadius: '50%',
-                    background: active ? 'linear-gradient(135deg, rgba(59,130,246,0.3), rgba(6,182,212,0.3))' : 'rgba(255,255,255,0.02)',
-                    border: active ? '1.5px solid rgba(6,182,212,0.5)' : '1.5px solid var(--glass-border)',
-                    boxShadow: active ? '0 0 10px rgba(6,182,212,0.2)' : 'none',
-                    transition: 'all 0.2s'
-                  }}
-                />
-              )
-            })}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '0.02em' }}>My Habits</div>
+            <button onClick={() => setActive('habits')} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.7rem', fontWeight: 600, color: 'var(--accent)' }}>Edit</button>
           </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {habitsData.habits.length === 0 ? (
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>No habits configured yet</span>
+            ) : (
+              habitsData.habits.slice(0, 5).map(h => {
+                const done = (habitsData.logs[h.id] || []).includes(todayKey);
+                return (
+                  <button
+                    key={h.id}
+                    onClick={() => toggleHabit(h.id)}
+                    title={`Toggle ${h.name}`}
+                    style={{
+                      width: 34, height: 34, borderRadius: '50%',
+                      background: done ? h.color || 'var(--accent)' : 'rgba(255,255,255,0.02)',
+                      border: done ? '1.5px solid transparent' : '1.5px solid var(--glass-border)',
+                      boxShadow: done ? `0 0 12px ${h.color}45` : 'none',
+                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: '1.1rem', transition: 'all 0.2s', outline: 'none'
+                    }}
+                    onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.1)' }}
+                    onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)' }}
+                  >
+                    {done ? '✓' : h.emoji}
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Ambient Soundscape Generator (Innovative Zen Gap Filler) */}
+        <div style={{
+          background: 'var(--card)', border: '1.5px solid var(--glass-border)',
+          borderRadius: 24, padding: '20px', display: 'flex', flexDirection: 'column', gap: 12
+        }}>
+          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text)', letterSpacing: '0.02em' }}>Basecamp Zen</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Synthesize soft ambient sounds programmatically to aid your focus.</div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              onClick={() => zenSound === 'rain' ? stopZen() : startZen('rain')}
+              style={{
+                flex: 1, padding: '10px', borderRadius: 14, cursor: 'pointer',
+                background: zenSound === 'rain' ? 'rgba(6, 182, 212, 0.15)' : 'rgba(255,255,255,0.02)',
+                border: zenSound === 'rain' ? '1.5px solid rgba(6, 182, 212, 0.4)' : '1.5px solid var(--glass-border)',
+                color: zenSound === 'rain' ? '#06b6d4' : 'var(--text-secondary)',
+                fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s', outline: 'none'
+              }}
+            >
+              🌧️ Rain Sound
+            </button>
+            <button
+              onClick={() => zenSound === 'white' ? stopZen() : startZen('white')}
+              style={{
+                flex: 1, padding: '10px', borderRadius: 14, cursor: 'pointer',
+                background: zenSound === 'white' ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255,255,255,0.02)',
+                border: zenSound === 'white' ? '1.5px solid rgba(139, 92, 246, 0.4)' : '1.5px solid var(--glass-border)',
+                color: zenSound === 'white' ? '#8b5cf6' : 'var(--text-secondary)',
+                fontSize: '0.75rem', fontWeight: 700, transition: 'all 0.2s', outline: 'none'
+              }}
+            >
+              🔊 White Noise
+            </button>
+          </div>
+          {zenSound && (
+            <button
+              onClick={stopZen}
+              style={{
+                width: '100%', padding: '6px', borderRadius: 10, cursor: 'pointer',
+                background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)',
+                color: '#ef4444', fontSize: '0.7rem', fontWeight: 700, transition: 'all 0.2s', outline: 'none'
+              }}
+            >
+              ⏹ Stop Audio
+            </button>
+          )}
         </div>
       </div>
     </div>
