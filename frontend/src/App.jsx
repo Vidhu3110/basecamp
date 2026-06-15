@@ -28,6 +28,7 @@ const PomodoroPage      = lazy(() => import('./pages/PomodoroPage'))
 const HabitsPage        = lazy(() => import('./pages/HabitsPage'))
 const DrawingPage       = lazy(() => import('./pages/DrawingPage'))
 const PrepChecklistPage = lazy(() => import('./pages/PrepChecklistPage'))
+const DSATopicsPage     = lazy(() => import('./pages/DSATopicsPage'))
 const JournalPage       = lazy(() => import('./pages/JournalPage'))
 const FlashcardsPage    = lazy(() => import('./pages/FlashcardsPage'))
 const DocumentsPage     = lazy(() => import('./pages/DocumentsPage'))
@@ -56,6 +57,7 @@ const PAGES = {
   habits:         HabitsPage,
   draw:           DrawingPage,
   prep:           PrepChecklistPage,
+  'dsa-topics':   DSATopicsPage,
   journal:        JournalPage,
   flashcards:     FlashcardsPage,
   documents:      DocumentsPage,
@@ -85,6 +87,7 @@ const PAGE_LABELS = {
   habits:         'Habits',
   draw:           'Drawing Board',
   prep:           'Prep Checklist',
+  'dsa-topics':   'DSA Topics',
   journal:        'Journal',
   flashcards:     'Flashcards',
   documents:      'Documents',

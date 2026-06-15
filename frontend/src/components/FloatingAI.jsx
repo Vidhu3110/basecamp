@@ -11,7 +11,7 @@ const PAGE_LABELS = {
   home: 'Overview', todos: 'Kanban', notes: 'Notes', leetcode: 'LeetCode',
   hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
-  draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
+  draw: 'Drawing Board', prep: 'Prep Checklist', 'dsa-topics': 'DSA Topics', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',
 }
 
@@ -35,6 +35,7 @@ const PAGE_CONTEXT = {
   journal:    "The user is on the Journal page. Help them write entries, reflect on mood, or review past entries.",
   flashcards: "The user is on the Flashcards page. They likely want to create cards, study, or generate topic-specific flashcards.",
   prep:       "The user is on the Interview Prep Checklist. Help them add topics, track completion, and mark items done.",
+  'dsa-topics': "The user is on the DSA Topic Selector. Help them pick random topics, track study progress, and manage their revise queue.",
   pomodoro:   "The user is on the Pomodoro Timer. Help with focus strategies and time management.",
   todos:      "The user is on the Kanban/Tasks page. Help manage, prioritize, or create tasks.",
   leetcode:   "The user is on the LeetCode tracker. Help with problem tracking, progress, and study strategies.",
@@ -164,6 +165,7 @@ const PAGE_DATA_ENDPOINT = {
   journal:    '/api/journal',
   flashcards: '/api/flashcards',
   prep:       '/api/prep',
+  'dsa-topics': '/api/dsa-topics',
   gmail:      '/api/gmail/emails',
   expenses:   '/api/expenses',
   media:      '/api/media',

@@ -16,6 +16,7 @@ from datetime import datetime
 import platform, subprocess
 import random
 import rag
+from dsa_topics import DSA_CATEGORIES, all_topic_keys, find_topic, merge_custom_topics
 
 # ─── AI Provider config ────────────────────────────────────────────────────────
 # Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects with strong
@@ -750,6 +751,26 @@ def _ensure_feature_tables():
             feedback TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now'))
         )""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dsa_topic_progress (
+            user_id INTEGER NOT NULL,
+            topic_key TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            completed_at TEXT,
+            revised_at TEXT,
+            PRIMARY KEY (user_id, topic_key)
+        )""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS dsa_custom_topics (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            category TEXT DEFAULT 'Custom',
+            created_at TEXT DEFAULT (datetime('now'))
+        )""")
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_dsa_custom_user ON dsa_custom_topics(user_id)""")
 
     # ── Global FTS5 search index table ──
     conn.execute("""
@@ -3165,6 +3186,177 @@ def delete_prep(item_id: int, uid: int = Depends(verify_token)):
     conn = get_db()
     conn.execute("DELETE FROM prep_checklist WHERE id=? AND user_id=?", (item_id, uid))
     conn.commit(); conn.close()
+
+
+# ─── DSA TOPIC SELECTOR ────────────────────────────────────────────────────────
+
+class DSAActionBody(BaseModel):
+    action: str  # complete | revise | reset
+
+class DSACustomBody(BaseModel):
+    name: str
+    description: str = ""
+    category: str = "Custom"
+
+def _dsa_custom_rows(conn, uid: int) -> list:
+    return [dict(r) for r in conn.execute(
+        "SELECT id, name, description, category FROM dsa_custom_topics WHERE user_id=? ORDER BY created_at",
+        (uid,),
+    ).fetchall()]
+
+def _dsa_build_catalog(conn, uid: int) -> list:
+    return merge_custom_topics(DSA_CATEGORIES, _dsa_custom_rows(conn, uid))
+
+def _dsa_progress_map(conn, uid: int) -> dict:
+    rows = conn.execute(
+        "SELECT topic_key, status, completed_at, revised_at FROM dsa_topic_progress WHERE user_id=?",
+        (uid,),
+    ).fetchall()
+    return {r["topic_key"]: dict(r) for r in rows}
+
+def _dsa_stats(categories: list, progress: dict) -> dict:
+    keys = all_topic_keys(categories)
+    pending = revise = mastered = 0
+    for key in keys:
+        st = progress.get(key, {}).get("status", "pending")
+        if st == "revise":
+            revise += 1
+        elif st == "mastered":
+            mastered += 1
+        else:
+            pending += 1
+    studied = revise + mastered
+    total = len(keys)
+    return {
+        "total": total,
+        "pending": pending,
+        "revise": revise,
+        "mastered": mastered,
+        "studied": studied,
+        "pct": round(studied / total * 100, 1) if total else 0,
+    }
+
+@app.get("/api/dsa-topics")
+def get_dsa_topics(uid: int = Depends(verify_token)):
+    conn = get_db()
+    categories = _dsa_build_catalog(conn, uid)
+    progress = _dsa_progress_map(conn, uid)
+    conn.close()
+    return {
+        "categories": categories,
+        "progress": progress,
+        "stats": _dsa_stats(categories, progress),
+    }
+
+@app.post("/api/dsa-topics/custom")
+def add_dsa_custom_topic(body: DSACustomBody, uid: int = Depends(verify_token)):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Topic name is required")
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO dsa_custom_topics (user_id, name, description, category) VALUES (?,?,?,?)",
+        (uid, name, body.description.strip(), (body.category.strip() or "Custom")),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM dsa_custom_topics WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    topic_key = f"custom-{row['id']}"
+    return {
+        "ok": True,
+        "topic": {
+            "key": topic_key,
+            "name": row["name"],
+            "description": row["description"],
+            "custom": True,
+            "custom_id": row["id"],
+        },
+    }
+
+@app.delete("/api/dsa-topics/custom/{custom_id}", status_code=204)
+def delete_dsa_custom_topic(custom_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM dsa_custom_topics WHERE id=? AND user_id=?", (custom_id, uid),
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Custom topic not found")
+    topic_key = f"custom-{custom_id}"
+    conn.execute("DELETE FROM dsa_topic_progress WHERE user_id=? AND topic_key=?", (uid, topic_key))
+    conn.execute("DELETE FROM dsa_custom_topics WHERE id=? AND user_id=?", (custom_id, uid))
+    conn.commit()
+    conn.close()
+
+@app.get("/api/dsa-topics/random")
+def random_dsa_topic(uid: int = Depends(verify_token)):
+    conn = get_db()
+    categories = _dsa_build_catalog(conn, uid)
+    progress = _dsa_progress_map(conn, uid)
+    conn.close()
+    pool = [k for k in all_topic_keys(categories) if progress.get(k, {}).get("status", "pending") == "pending"]
+    if not pool:
+        return {"topic": None, "message": "All topics studied — check your Revise queue!"}
+    key = random.choice(pool)
+    cat, topic = find_topic(key, categories)
+    return {
+        "topic": {**topic, "status": "pending"},
+        "category": {"id": cat["id"], "name": cat["name"], "color": cat["color"]},
+    }
+
+@app.put("/api/dsa-topics/{topic_key}")
+def update_dsa_topic(topic_key: str, body: DSAActionBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    categories = _dsa_build_catalog(conn, uid)
+    cat, topic = find_topic(topic_key, categories)
+    if not topic:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Unknown DSA topic")
+    action = body.action
+    if action not in ("complete", "revise", "reset"):
+        raise HTTPException(status_code=400, detail="action must be complete, revise, or reset")
+
+    row = conn.execute(
+        "SELECT status FROM dsa_topic_progress WHERE user_id=? AND topic_key=?",
+        (uid, topic_key),
+    ).fetchone()
+    current = row["status"] if row else "pending"
+    now = datetime.now().isoformat()
+
+    if action == "complete":
+        if current != "pending":
+            conn.close()
+            raise HTTPException(status_code=400, detail="Only pending topics can be marked done")
+        conn.execute(
+            "INSERT INTO dsa_topic_progress (user_id, topic_key, status, completed_at) VALUES (?,?,?,?) "
+            "ON CONFLICT(user_id, topic_key) DO UPDATE SET status='revise', completed_at=?",
+            (uid, topic_key, "revise", now, now),
+        )
+        new_status = "revise"
+    elif action == "revise":
+        if current != "revise":
+            conn.close()
+            raise HTTPException(status_code=400, detail="Only revise-queue topics can be marked revised")
+        conn.execute(
+            "UPDATE dsa_topic_progress SET status='mastered', revised_at=? WHERE user_id=? AND topic_key=?",
+            (now, uid, topic_key),
+        )
+        new_status = "mastered"
+    else:  # reset
+        conn.execute("DELETE FROM dsa_topic_progress WHERE user_id=? AND topic_key=?", (uid, topic_key))
+        conn.commit()
+        conn.close()
+        return {"ok": True, "topic_key": topic_key, "status": "pending", "topic": topic, "category": cat}
+
+    conn.commit()
+    conn.close()
+    return {
+        "ok": True,
+        "topic_key": topic_key,
+        "status": new_status,
+        "topic": topic,
+        "category": {"id": cat["id"], "name": cat["name"], "color": cat["color"]},
+    }
 
 
 # ─── FULL-TEXT SEARCH ─────────────────────────────────────────────────────────

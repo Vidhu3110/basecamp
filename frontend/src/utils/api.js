@@ -468,6 +468,13 @@ export const api = {
   rateFlashcard:   (id, data) => mutate(`/flashcards/${id}`, { method: 'PUT',    body: JSON.stringify(data) }, '/flashcards'),
   deleteFlashcard: (id)       => mutate(`/flashcards/${id}`, { method: 'DELETE' }, '/flashcards'),
 
+  // DSA Topic Selector
+  getDSATopics:      ()              => cachedGet('/dsa-topics'),
+  getRandomDSATopic: ()              => request('/dsa-topics/random'),
+  addDSATopic:       (data)          => mutate('/dsa-topics/custom', { method: 'POST', body: JSON.stringify(data) }, '/dsa-topics'),
+  deleteDSATopic:    (id)            => mutate(`/dsa-topics/custom/${id}`, { method: 'DELETE' }, '/dsa-topics'),
+  updateDSATopic:    (key, action)   => mutate(`/dsa-topics/${key}`, { method: 'PUT', body: JSON.stringify({ action }) }, '/dsa-topics'),
+
   // Prep Checklist
   getPrep:    ()         => cachedGet('/prep'),
   addPrep:    (data)     => mutate('/prep',       { method: 'POST',   body: JSON.stringify(data) }, '/prep'),

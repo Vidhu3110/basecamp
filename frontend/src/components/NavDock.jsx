@@ -4,7 +4,7 @@ import {
   LayoutGrid, X, Search, LogOut, Code2, BookOpen, ClipboardList,
   BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock,
   Wallet, Tv2, MoonStar, CookingPot, Mail, Bookmark, NotebookText,
-  FolderOpen, UserCircle, CalendarPlus, Settings, Eye, EyeOff
+  FolderOpen, UserCircle, CalendarPlus, Settings, Eye, EyeOff, Target
 } from 'lucide-react'
 
 const GROUPS = [
@@ -23,6 +23,7 @@ const GROUPS = [
     label: 'PREP & DSA',
     items: [
       { id: 'leetcode',  label: 'LeetCode',       icon: Code2 },
+      { id: 'dsa-topics',label: 'DSA Topics',     icon: Target },
       { id: 'hld',       label: 'System Design',  icon: BookOpen },
       { id: 'prep',      label: 'Prep Checklist', icon: ClipboardList },
       { id: 'flashcards',label: 'Flashcards',     icon: BookMarked },
