@@ -50,11 +50,11 @@ function MiniCalendar() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
         {days.map((d, i) => (
           <div key={i} style={{
-            textAlign: 'center', fontSize: '0.8rem', fontWeight: d ? 500 : 400,
+            textAlign: 'center', fontSize: '0.8rem',
             padding: '7px 0', borderRadius: 10, cursor: d ? 'pointer' : 'default',
             background: isToday(d) ? 'var(--text)' : 'transparent',
             color: isToday(d) ? (document.documentElement.classList.contains('dark') ? '#000' : '#fff') : d ? 'var(--text-secondary)' : 'transparent',
-            fontWeight: isToday(d) ? 700 : 500,
+            fontWeight: isToday(d) ? 700 : (d ? 500 : 400),
           }}>{d}</div>
         ))}
       </div>

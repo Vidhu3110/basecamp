@@ -4,7 +4,7 @@ import {
   LayoutGrid, X, Search, LogOut, Code2, BookOpen, ClipboardList,
   BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock,
   Wallet, Tv2, MoonStar, CookingPot, Mail, Bookmark, NotebookText,
-  FolderOpen, UserCircle, CalendarPlus
+  FolderOpen, UserCircle, CalendarPlus, Settings, Eye, EyeOff
 } from 'lucide-react'
 
 const GROUPS = [
@@ -63,6 +63,15 @@ const GROUPS = [
 export default function NavDock({ active, setActive, user, logout }) {
   const [launchpadOpen, setLaunchpadOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [isCustomizing, setIsCustomizing] = useState(false)
+  const [disabledItems, setDisabledItems] = useState(() => {
+    try {
+      const saved = localStorage.getItem('launchpad_disabled_items')
+      return saved ? new Set(JSON.parse(saved)) : new Set()
+    } catch {
+      return new Set()
+    }
+  })
   const searchInputRef = useRef(null)
 
   // Auto-focus search input when launchpad opens
@@ -71,6 +80,7 @@ export default function NavDock({ active, setActive, user, logout }) {
       setTimeout(() => searchInputRef.current?.focus(), 80)
     } else {
       setSearchQuery('')
+      setIsCustomizing(false)
     }
   }, [launchpadOpen])
 
@@ -85,12 +95,31 @@ export default function NavDock({ active, setActive, user, logout }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [launchpadOpen])
 
+  const toggleItemDisabled = (id) => {
+    setDisabledItems(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      localStorage.setItem('launchpad_disabled_items', JSON.stringify(Array.from(next)))
+      // Trigger event so other parts of UI (like dock) can sync
+      window.dispatchEvent(new Event('launchpad-disabled-items-changed'))
+      return next
+    })
+  }
+
   // Filter items based on search query
   const filteredGroups = GROUPS.map(group => {
-    const items = group.items.filter(item =>
-      item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      group.label.toLowerCase().includes(searchQuery.toLowerCase())
-    )
+    const items = group.items.filter(item => {
+      const matches = item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                      group.label.toLowerCase().includes(searchQuery.toLowerCase())
+      if (!matches) return false
+      // In normal mode, hide disabled items
+      if (!isCustomizing && disabledItems.has(item.id)) return false
+      return true
+    })
     return { ...group, items }
   }).filter(group => group.items.length > 0)
 
@@ -107,7 +136,7 @@ export default function NavDock({ active, setActive, user, logout }) {
     { id: 'ai',        label: 'AI',         icon: Sparkles },
     { id: 'launchpad', label: 'Launchpad',  icon: LayoutGrid, isSpecial: true, onClick: () => setLaunchpadOpen(true) },
     { id: 'profile',   label: 'Profile',    icon: UserCircle, isAvatar: true },
-  ]
+  ].filter(item => item.id === 'launchpad' || item.id === 'profile' || !disabledItems.has(item.id))
 
   return (
     <>
@@ -177,17 +206,34 @@ export default function NavDock({ active, setActive, user, logout }) {
                     {group.items.map((item) => {
                       const ItemIcon = item.icon
                       const isItemActive = active === item.id
+                      const isDisabled = disabledItems.has(item.id)
 
                       return (
                         <button
                           key={item.id}
-                          onClick={() => handlePageSelect(item.id)}
+                          onClick={() => {
+                            if (isCustomizing) {
+                              toggleItemDisabled(item.id)
+                            } else {
+                              handlePageSelect(item.id)
+                            }
+                          }}
                           className={`launchpad-item-btn ${isItemActive ? 'active' : ''}`}
+                          style={isDisabled ? { opacity: 0.35 } : {}}
                         >
                           <div className="launchpad-item-icon-wrap">
                             <ItemIcon size={22} />
                             {item.badge && (
                               <span className="launchpad-item-badge">{item.badge}</span>
+                            )}
+                            {isCustomizing && (
+                              <span className="absolute -top-1 -right-1 bg-black/85 rounded-full p-1 border border-white/20 text-white flex items-center justify-center shadow-lg">
+                                {isDisabled ? (
+                                  <EyeOff size={10} className="text-red-400" />
+                                ) : (
+                                  <Eye size={10} className="text-emerald-400" />
+                                )}
+                              </span>
                             )}
                           </div>
                           <span className="launchpad-item-label">{item.label}</span>
@@ -212,6 +258,14 @@ export default function NavDock({ active, setActive, user, logout }) {
               </div>
 
               <div className="launchpad-actions">
+                <button
+                  onClick={() => setIsCustomizing(!isCustomizing)}
+                  className={`launchpad-footer-btn ${isCustomizing ? 'active text-emerald-400 border-emerald-500/30' : ''}`}
+                  style={isCustomizing ? { background: 'var(--accent-light)', borderColor: 'var(--accent)' } : {}}
+                >
+                  <Settings size={15} />
+                  {isCustomizing ? 'Done Customizing' : 'Customise'}
+                </button>
                 <button
                   onClick={() => {
                     setLaunchpadOpen(false)

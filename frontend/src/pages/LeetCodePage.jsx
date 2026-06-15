@@ -796,10 +796,10 @@ export default function LeetCodePage({ setActive }) {
         </Card>
       )}
 
-      {/* Grid List View of wide problem tabs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* List View of wide problem tabs */}
+      <div className="flex flex-col gap-3">
         {filtered.length === 0 && (
-          <div className="col-span-full text-center py-12 text-xs text-[var(--text-muted)] opacity-60 border border-dashed border-[var(--border)] rounded-2xl bg-[var(--glass)]">
+          <div className="text-center py-12 text-xs text-[var(--text-muted)] opacity-60 border border-dashed border-[var(--border)] rounded-2xl bg-[var(--glass)]">
             No problems matched filters
           </div>
         )}
@@ -810,46 +810,43 @@ export default function LeetCodePage({ setActive }) {
             <div 
               key={p.id} 
               onClick={() => { setSelected(p); setView('detail') }}
-              className="group relative flex flex-col justify-between p-5 rounded-2xl cursor-pointer border border-[var(--border)]/60 bg-[var(--card)] hover:border-[var(--accent)]/40 hover:bg-[var(--glass-hover)] shadow-sm hover:shadow-md transition-all duration-200 gap-3"
+              className="group relative flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl cursor-pointer border border-[var(--border)]/60 bg-[var(--card)] hover:border-[var(--accent)]/40 hover:bg-[var(--glass-hover)] shadow-sm hover:shadow-md transition-all duration-200 gap-4"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="p-2 rounded-xl bg-[var(--bg-2)]/60 border border-[var(--border)]/30 shrink-0">
-                    <Icon size={16} style={{ color: S.color }} />
-                  </div>
-                  <h3 className="text-sm font-bold text-[var(--text)] truncate">
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <div className="p-2 rounded-xl bg-[var(--bg-2)]/60 border border-[var(--border)]/30 shrink-0">
+                  <Icon size={16} style={{ color: S.color }} />
+                </div>
+                <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                  <h3 className="text-sm font-bold text-[var(--text)] truncate sm:max-w-md">
                     {p.title}
                   </h3>
+                  {/* AI Tags */}
+                  <div className="flex flex-wrap gap-1.5 overflow-hidden">
+                    {p.tags && p.tags.length > 0 ? (
+                      p.tags.slice(0, 4).map(t => (
+                        <span key={t} className="text-[9px] font-semibold text-[var(--accent)] bg-[var(--accent-light)] px-2.5 py-0.5 rounded-md border border-[var(--accent)]/10">
+                          #{t}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[9px] text-[var(--text-muted)] font-medium">No tags</span>
+                    )}
+                  </div>
                 </div>
-                
+              </div>
+              
+              <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
                 <span className={`text-[9px] font-bold py-1 px-2.5 rounded-full shrink-0 ${DIFF_STYLE[p.difficulty]}`}>
                   {p.difficulty}
                 </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--border)]/20 pt-3 mt-1">
-                {/* AI Tags */}
-                <div className="flex flex-wrap gap-1.5 overflow-hidden">
-                  {p.tags && p.tags.length > 0 ? (
-                    p.tags.slice(0, 3).map(t => (
-                      <span key={t} className="text-[9px] font-semibold text-[var(--accent)] bg-[var(--accent-light)] px-2.5 py-0.5 rounded-md border border-[var(--accent)]/10">
-                        #{t}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-[9px] text-[var(--text-muted)] font-medium">No tags</span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button 
-                    onClick={e => { e.stopPropagation(); deleteProblem(p.id, p.title) }}
-                    className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center rounded-lg hover:bg-red-500/5"
-                    title="Delete problem"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
+                
+                <button 
+                  onClick={e => { e.stopPropagation(); deleteProblem(p.id, p.title) }}
+                  className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center rounded-lg hover:bg-red-500/5"
+                  title="Delete problem"
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
             </div>
           )
