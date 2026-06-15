@@ -96,7 +96,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={show}>
       {children}
       <div style={{
-        position: 'fixed', bottom: '24px', right: '24px',
+        position: 'fixed', bottom: '24px', right: '110px',
         display: 'flex', flexDirection: 'column', gap: '8px',
         zIndex: 99999, pointerEvents: 'none', alignItems: 'flex-end',
       }}>
