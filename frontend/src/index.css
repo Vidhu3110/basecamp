@@ -2811,3 +2811,37 @@
   color: #fb923c !important;
 }
 
+/* LeetCode Description Styling */
+.leetcode-description p {
+  margin-bottom: 12px;
+}
+.leetcode-description pre {
+  background: var(--bg-2);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  font-family: monospace;
+}
+.leetcode-description code {
+  font-family: monospace;
+  background: var(--accent-light);
+  color: var(--accent);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.leetcode-description ul, .leetcode-description ol {
+  list-style-type: disc;
+  margin-left: 20px;
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+.leetcode-description li {
+  margin-bottom: 4px;
+}
+.leetcode-description strong {
+  font-weight: 700;
+  color: var(--text);
+}
+

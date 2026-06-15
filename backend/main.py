@@ -357,6 +357,7 @@ def init_db():
             status TEXT DEFAULT 'todo',
             tags TEXT DEFAULT '[]',
             notes TEXT DEFAULT '',
+            description TEXT DEFAULT '',
             created_at TEXT DEFAULT (datetime('now')),
             updated_at TEXT DEFAULT (datetime('now'))
         );
@@ -559,9 +560,15 @@ def migrate_db():
                 tags_str = parts[1]
                 tags_list = [t.strip() for t in tags_str.split(",") if t.strip()]
                 conn.execute(
-                    "UPDATE documents SET description=?, tags=? WHERE id=?",
-                    (real_desc, json.dumps(tags_list), r["id"])
+                     "UPDATE documents SET description=?, tags=? WHERE id=?",
+                     (real_desc, json.dumps(tags_list), r["id"])
                 )
+        conn.commit()
+
+    # Migrate leetcode table to add description
+    lc_cols = {row[1] for row in conn.execute("PRAGMA table_info(leetcode)").fetchall()}
+    if "description" not in lc_cols:
+        conn.execute("ALTER TABLE leetcode ADD COLUMN description TEXT DEFAULT ''")
         conn.commit()
     # Create cook tracker tables if they don't exist
     conn.executescript("""
@@ -1264,6 +1271,7 @@ class LCCreate(BaseModel):
     status: str = "todo"
     tags: List[str] = []
     notes: str = ""
+    description: str = ""
 
 class LCUpdate(BaseModel):
     title: Optional[str] = None
@@ -1272,6 +1280,7 @@ class LCUpdate(BaseModel):
     status: Optional[str] = None
     tags: Optional[List[str]] = None
     notes: Optional[str] = None
+    description: Optional[str] = None
 
 @app.get("/api/leetcode")
 def get_lc(uid: int = Depends(verify_token)):
@@ -1347,8 +1356,8 @@ Do not include any Markdown formatting, code block markers, or extra text.
 def create_lc(lc: LCCreate, uid: int = Depends(verify_token)):
     conn = get_db()
     cur = conn.execute(
-        "INSERT INTO leetcode (user_id,title,url,difficulty,status,tags,notes) VALUES (?,?,?,?,?,?,?)",
-        (uid, lc.title, lc.url, lc.difficulty, lc.status, json.dumps(lc.tags), lc.notes)
+        "INSERT INTO leetcode (user_id,title,url,difficulty,status,tags,notes,description) VALUES (?,?,?,?,?,?,?,?)",
+        (uid, lc.title, lc.url, lc.difficulty, lc.status, json.dumps(lc.tags), lc.notes, lc.description)
     )
     conn.commit()
     row = conn.execute("SELECT * FROM leetcode WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1388,17 +1397,66 @@ def delete_lc(lc_id: int, uid: int = Depends(verify_token)):
 
 @app.get("/api/leetcode/fetch-meta")
 async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
-    """Fetch LeetCode problem metadata (title, difficulty, tags) from the public GraphQL API."""
+    """Fetch LeetCode problem metadata (title, difficulty, tags, description) from the public GraphQL API."""
     m = re.search(r'leetcode\.com/problems/([^/?#]+)', url)
-    if not m:
-        raise HTTPException(status_code=400, detail="Invalid LeetCode URL")
-    slug = m.group(1).strip("/")
+    slug = None
+    if m:
+        slug = m.group(1).strip("/")
+    else:
+        # Search by keyword using LeetCode search API
+        search_query = """
+        query problemsetQuestionList($categorySlug: String, $limit: Int, $skip: Int, $filters: QuestionListFilterInput) {
+          problemsetQuestionList: questionList(
+            categorySlug: $categorySlug
+            limit: $limit
+            skip: $skip
+            filters: $filters
+          ) {
+            questions: data {
+              titleSlug
+            }
+          }
+        }
+        """
+        async with httpx.AsyncClient() as client:
+            try:
+                resp = await client.post(
+                    "https://leetcode.com/graphql",
+                    json={
+                        "query": search_query,
+                        "variables": {
+                            "categorySlug": "",
+                            "skip": 0,
+                            "limit": 1,
+                            "filters": {"searchKeywords": url.strip()}
+                        }
+                    },
+                    headers={
+                        "Content-Type": "application/json",
+                        "Referer": "https://leetcode.com",
+                        "User-Agent": "Mozilla/5.0",
+                    },
+                    timeout=10.0,
+                )
+                if resp.status_code == 200:
+                    q_data = resp.json().get("data", {}).get("problemsetQuestionList", {}).get("questions", [])
+                    if q_data:
+                        slug = q_data[0]["titleSlug"]
+            except Exception as e:
+                print("Search error:", e)
+
+        if not slug:
+            # Fallback to creating a slug from the text directly
+            slug = url.lower().replace(" ", "-")
+            slug = re.sub(r'[^a-z0-9\-]', '', slug)
+            slug = re.sub(r'-+', '-', slug).strip("-")
 
     graphql_query = """
     query getQuestion($titleSlug: String!) {
       question(titleSlug: $titleSlug) {
         title
         difficulty
+        content
         topicTags { name }
       }
     }
@@ -1424,12 +1482,14 @@ async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
 
     data = resp.json().get("data", {}).get("question")
     if not data:
-        raise HTTPException(status_code=404, detail="Problem not found — check the URL")
+        raise HTTPException(status_code=404, detail="Problem not found — check the URL or search query")
 
     return {
         "title": data["title"],
         "difficulty": data["difficulty"],
         "tags": [t["name"] for t in data.get("topicTags", [])],
+        "description": data.get("content") or "",
+        "url": f"https://leetcode.com/problems/{slug}"
     }
 
 # ─── BOOKMARKS ────────────────────────────────────────────────────────────────

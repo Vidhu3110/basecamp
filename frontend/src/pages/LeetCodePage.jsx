@@ -26,7 +26,7 @@ export default function LeetCodePage() {
   const toast = useToast()
   const [problems, setProblems] = useState([])
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '' })
+  const [form, setForm] = useState({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '' })
   const [tagInput, setTagInput] = useState('')
   const [search, setSearch] = useState('')
   const [filterDiff, setFilterDiff] = useState('All')
@@ -41,7 +41,7 @@ export default function LeetCodePage() {
   const [view, setView] = useState('list')
   
   // Tab workspace states
-  const [activeTab, setActiveTab] = useState('notes')
+  const [activeTab, setActiveTab] = useState('description')
   const [coachSubmissions, setCoachSubmissions] = useState({})
   const [coachBusy, setCoachBusy] = useState(false)
 
@@ -52,7 +52,7 @@ export default function LeetCodePage() {
   useEffect(() => {
     setEditNotes(false)
     setNotesDraft('')
-    setActiveTab('notes')
+    setActiveTab(selected?.description ? 'description' : 'notes')
   }, [selected?.id])
 
   const getCoachData = (id) => coachSubmissions[id] || { code: '', review: '' }
@@ -101,10 +101,11 @@ export default function LeetCodePage() {
         const meta = await api.fetchLCMeta(v)
         setForm(f => ({
           ...f,
-          url: v,
+          url: meta.url || v,
           title: meta.title,
           difficulty: meta.difficulty,
           tags: meta.tags?.slice(0, 5) || f.tags,
+          description: meta.description || '',
         }))
         toast.success(`Fetched: ${meta.title} (${meta.difficulty})`)
       } catch {
@@ -144,10 +145,11 @@ export default function LeetCodePage() {
       const meta = await api.fetchLCMeta(url)
       setForm(f => ({
         ...f,
-        url: url,
+        url: meta.url || url,
         title: meta.title || formattedTitle,
         difficulty: meta.difficulty || 'Medium',
         tags: meta.tags?.slice(0, 5) || [],
+        description: meta.description || '',
       }))
       toast.success(`Found: ${meta.title} (${meta.difficulty})`)
     } catch {
@@ -180,7 +182,7 @@ export default function LeetCodePage() {
     try {
       const p = await api.createLeetcode(form)
       setProblems(prev => [p, ...prev])
-      setForm({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '' })
+      setForm({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '' })
       setTagInput('')
       setShowForm(false)
       setSelected(p)
@@ -350,6 +352,16 @@ export default function LeetCodePage() {
           <div className="flex border-b border-[var(--border)] bg-[var(--glass)]/5 px-5 md:px-6 py-2">
             <div className="flex bg-[var(--bg-2)]/60 p-0.5 rounded-lg border border-[var(--border)]/40 w-fit">
               <button
+                onClick={() => setActiveTab('description')}
+                className={`py-1.5 px-4 text-xs font-semibold rounded-md transition-all duration-200 cursor-pointer flex items-center gap-1.5
+                  ${activeTab === 'description' 
+                    ? 'bg-[var(--card)] text-[var(--accent)] shadow-sm font-bold border border-[var(--border)]/40' 
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'}`}
+              >
+                <BookOpen size={13} className={activeTab === 'description' ? 'text-[var(--accent)]' : ''} />
+                Description
+              </button>
+              <button
                 onClick={() => setActiveTab('notes')}
                 className={`py-1.5 px-4 text-xs font-semibold rounded-md transition-all duration-200 cursor-pointer flex items-center gap-1.5
                   ${activeTab === 'notes' 
@@ -372,7 +384,23 @@ export default function LeetCodePage() {
           </div>
 
           {/* Tab Outputs */}
-          {activeTab === 'notes' ? (
+          {activeTab === 'description' ? (
+            /* DESCRIPTION TAB */
+            <div className="flex-1 p-5 md:p-6 flex flex-col min-h-[300px] overflow-y-auto max-h-[550px]">
+              {selected.description ? (
+                <div 
+                  className="leetcode-description text-xs leading-relaxed text-[var(--text-secondary)]"
+                  dangerouslySetInnerHTML={{ __html: selected.description }}
+                />
+              ) : (
+                <div className="h-full flex flex-col justify-center items-center gap-2 text-[var(--text-muted)] opacity-70 text-center py-12">
+                  <BookOpen size={22} className="opacity-45" />
+                  <p className="text-xs font-bold text-[var(--text-secondary)]">No description available</p>
+                  <p className="text-[10px] max-w-xs leading-normal">This problem was added manually without fetching LeetCode metadata.</p>
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'notes' ? (
             /* NOTES TAB */
             <div className="flex-1 p-5 md:p-6 flex flex-col min-h-0">
               <div className="flex justify-between items-center mb-3">
