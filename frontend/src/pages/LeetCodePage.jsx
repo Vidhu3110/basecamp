@@ -11,6 +11,11 @@ import {
 import { Card, Button, Input, Badge, AnimatedNumber, EmptyState } from '../components/shared'
 
 const DIFF_COLORS = { Easy: '#10b981', Medium: '#f59e0b', Hard: '#ef4444' }
+const DIFF_STYLE = {
+  Easy: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+  Medium: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20',
+  Hard: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+}
 const STATUS_MAP = {
   todo:        { label: 'To Do',       icon: Circle,      color: 'var(--text-muted)' },
   in_progress: { label: 'In Progress', icon: Clock,       color: 'var(--accent)' },
@@ -240,15 +245,38 @@ export default function LeetCodePage() {
     <div className="mx-auto flex max-w-content flex-col gap-6 pb-6">
       
       {/* Page Header */}
-      <div className="flex justify-between items-center border-b border-[var(--border)]/40 pb-4">
-        <div>
-          <h1 className="font-heading text-xl font-bold text-[var(--text)] flex items-center gap-2">
-            <Code2 size={18} className="text-yellow-500" />
-            LeetCode Explorer
-            <span className="text-xs font-medium text-[var(--text-muted)] ml-2">
-              ({stats.done}/{stats.total} Solved)
-            </span>
-          </h1>
+      <div className="relative border-b border-[var(--border)]/30 pb-4">
+        <div className="flex justify-between items-center">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-amber-500/10 text-amber-500 shrink-0 shadow-sm border border-amber-500/20">
+              <Code2 size={18} />
+            </div>
+            <div>
+              <h1 className="font-heading text-xl font-bold text-[var(--text)] tracking-tight flex items-center gap-2">
+                LeetCode Explorer
+              </h1>
+              <p className="text-[var(--text-secondary)] text-xs mt-0.5">Track DSA problem patterns and document optimal solutions</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <span className="text-sm font-bold text-[var(--text)] font-mono">{stats.done}/{stats.total}</span>
+              <span className="text-[10px] text-[var(--text-muted)] block font-semibold uppercase tracking-wider">Solved</span>
+            </div>
+            <div className="h-7 w-px bg-[var(--border)]/30" />
+            <div className="text-right">
+              <span className="text-sm font-bold text-[var(--accent-3)] font-mono">{pct}%</span>
+              <span className="text-[10px] text-[var(--text-muted)] block font-semibold uppercase tracking-wider">Success</span>
+            </div>
+          </div>
+        </div>
+        {/* Sleek thin progress indicator */}
+        <div className="absolute bottom-0 left-0 w-full h-[2px] bg-[var(--border)]/10 rounded-full overflow-hidden">
+          <div 
+            className="h-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-500 ease-out" 
+            style={{ width: `${pct}%` }} 
+          />
         </div>
       </div>
 
@@ -420,10 +448,10 @@ export default function LeetCodePage() {
                   {/* Category Directory Header */}
                   <div 
                     onClick={() => toggleTag(cat)}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--glass)] border border-[var(--border)] cursor-pointer hover:bg-[var(--glass-hover)] transition-all select-none"
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)]/60 cursor-pointer hover:bg-[var(--glass-hover)] hover:border-[var(--border-strong)] transition-all duration-200 select-none shadow-sm hover:shadow"
                   >
                     <div className="flex items-center gap-2">
-                      {isExpanded ? <FolderOpen size={14} className="text-yellow-500" /> : <Folder size={14} className="text-[var(--text-muted)]" />}
+                      {isExpanded ? <FolderOpen size={14} className="text-amber-500" /> : <Folder size={14} className="text-[var(--text-muted)]" />}
                       <span className="text-xs font-bold text-[var(--text-secondary)]">{cat}</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -445,19 +473,19 @@ export default function LeetCodePage() {
                           <div 
                             key={p.id} 
                             onClick={() => setSelected(p)}
-                            className={`group relative flex flex-col gap-1.5 p-2.5 rounded-xl cursor-pointer border transition-all
+                            className={`group relative flex flex-col gap-1.5 p-2.5 rounded-xl cursor-pointer border-l-2 border-y border-r transition-all duration-200
                               ${isSelected 
-                                ? 'bg-[var(--accent-light)] border-[var(--accent)]/30 shadow-sm' 
-                                : 'border-[var(--border)]/20 bg-[var(--glass)]/40 hover:border-[var(--border)] hover:bg-[var(--glass-hover)]'}`}
+                                ? 'bg-[var(--accent-light)] border-l-[var(--accent)] border-y-[var(--border)] border-r-[var(--border)] shadow-sm' 
+                                : 'border-l-transparent border-y-[var(--border)]/20 border-r-[var(--border)]/20 bg-[var(--card)]/40 hover:border-l-[var(--accent)]/40 hover:border-y-[var(--border)] hover:border-r-[var(--border)] hover:bg-[var(--glass-hover)] shadow-sm hover:shadow'}`}
                           >
                             <div className="flex items-center gap-2">
                               <Icon size={12} style={{ color: S.color }} className="shrink-0" />
                               <p className={`text-xs flex-1 truncate font-semibold ${isSelected ? 'text-[var(--text)] font-bold' : 'text-[var(--text-secondary)]'}`}>
                                 {p.title}
                               </p>
-                              <Badge color={DIFF_COLORS[p.difficulty]} className="text-[8px] py-0 px-1.5 shrink-0">
+                              <span className={`text-[8px] font-bold py-0.5 px-1.5 rounded-full shrink-0 ${DIFF_STYLE[p.difficulty]}`}>
                                 {p.difficulty}
-                              </Badge>
+                              </span>
                               <button 
                                 onClick={e => { e.stopPropagation(); deleteProblem(p.id, p.title) }}
                                 className="opacity-0 group-hover:opacity-100 p-0.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center shrink-0"
@@ -490,13 +518,18 @@ export default function LeetCodePage() {
         </div>
 
         {/* RIGHT COLUMN: Active Problem Workspace */}
-        <Card hoverable={false} className="flex flex-col min-h-[520px] p-0 relative overflow-hidden border border-[var(--border)] bg-[var(--surface)]">
+        <Card hoverable={false} className="flex flex-col min-h-[520px] p-0 relative overflow-hidden border border-[var(--border)] bg-[var(--surface)] transition-all duration-300 hover:shadow-lg">
+          {selected && (
+            <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-[var(--accent)]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+          )}
           {selected ? (
             <>
               {/* Workspace Header */}
               <div className="p-5 md:p-6 border-b border-[var(--border)] bg-[var(--glass)]/10">
                 <div className="flex items-center gap-3 mb-2 flex-wrap">
-                  <Badge color={DIFF_COLORS[selected.difficulty]}>{selected.difficulty}</Badge>
+                  <span className={`text-[9px] font-bold py-0.5 px-2 rounded-full shrink-0 ${DIFF_STYLE[selected.difficulty]}`}>
+                    {selected.difficulty}
+                  </span>
                   {selected.url && (
                     <a href={selected.url} target="_blank" rel="noopener noreferrer"
                        className="flex items-center gap-1.5 text-[11px] text-[var(--accent)] font-bold hover:underline transition-all">
@@ -507,20 +540,24 @@ export default function LeetCodePage() {
                 <h2 className="text-xl font-extrabold tracking-tight text-[var(--text)] font-heading">{selected.title}</h2>
 
                 {/* Status Segment Controller */}
-                <div className="flex gap-1 mt-4 bg-[var(--glass)] border border-[var(--border)] p-1 rounded-xl w-fit">
+                <div className="flex gap-1.5 mt-4 bg-[var(--glass)] border border-[var(--border)] p-1 rounded-xl w-fit shadow-inner">
                   {Object.entries(STATUS_MAP).map(([s, { label, icon: Icon, color }]) => {
                     const isActive = selected.status === s
+                    const activeClasses = 
+                      s === 'todo' ? 'bg-zinc-500/10 text-zinc-400 border border-zinc-500/20 shadow-sm' :
+                      s === 'in_progress' ? 'bg-[var(--accent-light)] text-[var(--accent)] border border-[var(--accent)]/30 shadow-sm' :
+                      'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-sm'
+                    
                     return (
                       <button 
                         key={s} 
                         onClick={() => updateStatus(selected.id, s)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-all border border-transparent
+                        className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer transition-all duration-200 border border-transparent
                           ${isActive 
-                            ? 'bg-[var(--accent)] text-white shadow-sm' 
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--glass-hover)]'}`}
-                        style={isActive ? { backgroundColor: color, color: '#fff' } : undefined}
+                            ? activeClasses 
+                            : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--glass-hover)]'}`}
                       >
-                        <Icon size={11} className={isActive ? 'text-white' : ''} /> 
+                        <Icon size={11} className={`transition-transform duration-200 ${isActive ? 'scale-110' : ''}`} /> 
                         <span>{label}</span>
                       </button>
                     )
@@ -537,26 +574,28 @@ export default function LeetCodePage() {
               )}
 
               {/* Workspace Navigation Tabs */}
-              <div className="flex border-b border-[var(--border)] bg-[var(--glass)]/5 px-5 md:px-6">
-                <button
-                  onClick={() => setActiveTab('notes')}
-                  className={`py-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5
-                    ${activeTab === 'notes' 
-                      ? 'border-[var(--accent)] text-[var(--accent)]' 
-                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'}`}
-                >
-                  Approach & Notes
-                </button>
-                <button
-                  onClick={() => setActiveTab('coach')}
-                  className={`py-3 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer flex items-center gap-1.5
-                    ${activeTab === 'coach' 
-                      ? 'border-[var(--accent)] text-[var(--accent)]' 
-                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'}`}
-                >
-                  <Bot size={13} />
-                  AI Coach Review
-                </button>
+              <div className="flex border-b border-[var(--border)] bg-[var(--glass)]/5 px-5 md:px-6 py-2">
+                <div className="flex bg-[var(--bg-2)]/60 p-0.5 rounded-lg border border-[var(--border)]/40 w-fit">
+                  <button
+                    onClick={() => setActiveTab('notes')}
+                    className={`py-1.5 px-4 text-xs font-semibold rounded-md transition-all duration-200 cursor-pointer flex items-center gap-1.5
+                      ${activeTab === 'notes' 
+                        ? 'bg-[var(--card)] text-[var(--accent)] shadow-sm font-bold border border-[var(--border)]/40' 
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'}`}
+                  >
+                    Approach & Notes
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('coach')}
+                    className={`py-1.5 px-4 text-xs font-semibold rounded-md transition-all duration-200 cursor-pointer flex items-center gap-1.5
+                      ${activeTab === 'coach' 
+                        ? 'bg-[var(--card)] text-[var(--accent)] shadow-sm font-bold border border-[var(--border)]/40' 
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'}`}
+                  >
+                    <Bot size={13} className={activeTab === 'coach' ? 'text-[var(--accent)]' : ''} />
+                    AI Coach Review
+                  </button>
+                </div>
               </div>
 
               {/* Tab Outputs */}
