@@ -8,7 +8,6 @@ import {
   Code2, Loader, Sparkles, BookOpen, Edit3, Check, CornerDownLeft, 
   Folder, FolderOpen, ChevronDown, ChevronRight, Bot, RotateCcw 
 } from 'lucide-react'
-import { RevisionCard } from '../components/AICoachPanel'
 import { Card, Button, Input, Badge, AnimatedNumber, EmptyState } from '../components/shared'
 
 const DIFF_COLORS = { Easy: '#10b981', Medium: '#f59e0b', Hard: '#ef4444' }
@@ -240,48 +239,16 @@ export default function LeetCodePage() {
   return (
     <div className="mx-auto flex max-w-content flex-col gap-6 pb-6">
       
-      {/* Page Header & Stats Banner */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[var(--border)]/40 pb-5">
+      {/* Page Header */}
+      <div className="flex justify-between items-center border-b border-[var(--border)]/40 pb-4">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-[var(--text)] flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-yellow-500/10 text-yellow-500 shrink-0">
-              <Code2 size={20} />
-            </div>
+          <h1 className="font-heading text-xl font-bold text-[var(--text)] flex items-center gap-2">
+            <Code2 size={18} className="text-yellow-500" />
             LeetCode Explorer
+            <span className="text-xs font-medium text-[var(--text-muted)] ml-2">
+              ({stats.done}/{stats.total} Solved)
+            </span>
           </h1>
-          <p className="text-[var(--text-secondary)] text-sm mt-1">Track DSA problem patterns, document approaches, and review solutions with AI.</p>
-        </div>
-
-        {/* Compact stats grid */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-4 px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--glass)] shadow-sm">
-            <div className="text-center">
-              <span className="text-xl font-bold text-[var(--text)] font-heading">
-                <AnimatedNumber value={stats.done} />
-              </span>
-              <span className="text-xs text-[var(--text-secondary)] font-medium"> / {stats.total}</span>
-              <span className="text-[10px] text-[var(--text-muted)] block font-semibold uppercase tracking-wider mt-0.5">Solved</span>
-            </div>
-            <div className="h-6 w-px bg-[var(--border)]/40" />
-            <div className="text-center">
-              <span className="text-xl font-bold text-accent font-heading">{pct}%</span>
-              <span className="text-[10px] text-[var(--text-muted)] block font-semibold uppercase tracking-wider mt-0.5">Success Rate</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--glass)] shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-[#10b981]" />
-            <span className="text-xs font-bold text-[var(--text)] font-heading">{stats.easyDone}</span>
-            <span className="text-[10px] text-[var(--text-secondary)]">Easy</span>
-            
-            <span className="h-2 w-2 rounded-full bg-[#f59e0b] ml-1" />
-            <span className="text-xs font-bold text-[var(--text)] font-heading">{stats.mediumDone}</span>
-            <span className="text-[10px] text-[var(--text-secondary)]">Med</span>
-
-            <span className="h-2 w-2 rounded-full bg-[#ef4444] ml-1" />
-            <span className="text-xs font-bold text-[var(--text)] font-heading">{stats.hardDone}</span>
-            <span className="text-[10px] text-[var(--text-secondary)]">Hard</span>
-          </div>
         </div>
       </div>
 
@@ -519,9 +486,6 @@ export default function LeetCodePage() {
               )
             })}
           </div>
-
-          {/* Revision Queue Widget */}
-          <RevisionCard />
 
         </div>
 
