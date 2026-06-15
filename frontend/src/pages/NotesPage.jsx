@@ -832,54 +832,57 @@ export default function NotesPage() {
               </div>
             )}
 
-            {/* Main Grid View */}
+            {/* Main List View */}
             <div className="flex-1 overflow-y-auto pr-0.5 pb-8 scrollbar-hide">
               {filtered.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="flex flex-col gap-3">
                   {filtered.map(n => {
                     return (
-                      <Card 
+                      <div 
                         key={n.id} 
                         onClick={() => { setSelected(n); setIsEditing(false); setMobileView('detail') }}
-                        moduleHue="var(--accent)"
-                        className="p-5 rounded-2xl cursor-pointer flex flex-col justify-between gap-4 border group transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl bg-[var(--card)] border-[var(--glass-border-subtle)] hover:border-[var(--accent)]"
+                        className="group relative flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl cursor-pointer border border-[var(--border)]/60 bg-[var(--card)] hover:border-[var(--accent)]/40 hover:bg-[var(--glass-hover)] shadow-sm hover:shadow-md transition-all duration-200 gap-4"
                       >
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-3">
-                            <h3 className="text-sm font-bold truncate text-foreground font-heading leading-tight flex-grow">{n.title || 'Untitled Note'}</h3>
-                            <Button 
-                              variant="ghost"
-                              onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
-                              className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-foreground-muted hover:text-rose-400 bg-transparent hover:bg-white/5 transition-opacity"
-                              title="Delete Note"
-                            >
-                              <Trash2 size={13} />
-                            </Button>
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="p-2 rounded-xl bg-[var(--bg-2)]/60 border border-[var(--border)]/30 shrink-0 text-teal-400">
+                            <FileText size={16} />
                           </div>
-
-                          {/* Content Snippet */}
-                          <p className="text-xs text-foreground-muted leading-relaxed font-sans line-clamp-3">
-                            {getContentSnippet(n.content)}
-                          </p>
-                        </div>
-                        
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border)]/30 mt-1">
-                          <div className="flex items-center gap-1 text-[10px] font-semibold text-foreground-muted">
-                            <Clock size={10} />
-                            <span>{formatRelativeTime(n.updated_at)}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <Badge color="var(--accent)" className="text-[9px] py-0.5 px-2.5 rounded-full font-heading bg-white/5 border-white/5 font-bold font-sans">
+                          <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                            <h3 className="text-sm font-bold text-[var(--text)] truncate sm:max-w-xs md:max-w-md">
+                              {n.title || 'Untitled Note'}
+                            </h3>
+                            
+                            {/* Folder Badge */}
+                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0">
                               {n.folder}
-                            </Badge>
-                            <div className="flex flex-wrap gap-1">
-                              {(n.tags || []).slice(0, 2).map(t => (
-                                <span key={t} className="text-[9px] font-semibold text-foreground-muted font-mono bg-white/5 border border-white/5 px-1.5 py-0.5 rounded-md">#{t}</span>
+                            </span>
+ 
+                            {/* Tags */}
+                            <div className="flex flex-wrap gap-1.5 overflow-hidden">
+                              {(n.tags || []).slice(0, 3).map(t => (
+                                <span key={t} className="text-[9px] font-mono text-[var(--text-muted)] bg-[var(--glass)] border border-[var(--border)] px-1.5 py-0.5 rounded-md">
+                                  #{t}
+                                </span>
                               ))}
                             </div>
                           </div>
                         </div>
-                      </Card>
+                        
+                        <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
+                          <div className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] font-mono shrink-0">
+                            <Clock size={10} />
+                            <span>{formatRelativeTime(n.updated_at)}</span>
+                          </div>
+                          
+                          <button 
+                            onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
+                            className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center rounded-lg hover:bg-red-500/5"
+                            title="Delete Note"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
                     )
                   })}
                 </div>
