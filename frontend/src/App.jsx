@@ -9,85 +9,94 @@ import FloatingAI from './components/FloatingAI'
 import SearchBar from './components/SearchBar'
 import LiquidGlass from './components/LiquidGlass'
 import { PageTransition } from './components/shared'
-import useJarvisVoice from './hooks/useJarvisVoice'
-import { setJarvisContext } from './stores/jarvisContextStore'
 import {
-  ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft, Zap,
+  ArrowLeft, ArrowRight, Maximize2, Minimize2, ChevronLeft,
 } from 'lucide-react'
 
 // ─── Lazy-load all pages (code-split into separate chunks) ─────────────────
-const HomePage         = lazy(() => import('./pages/HomePage'))
-const TodosPage        = lazy(() => import('./pages/TodosPage'))
-const NotesPage        = lazy(() => import('./pages/NotesPage'))
-const LeetCodePage     = lazy(() => import('./pages/LeetCodePage'))
-const HLDPage          = lazy(() => import('./pages/HLDPage'))
-const BookmarksPage    = lazy(() => import('./pages/BookmarksPage'))
-const GmailPage        = lazy(() => import('./pages/GmailPage'))
-const AIPage           = lazy(() => import('./pages/AIPage'))
-const NotionPage       = lazy(() => import('./pages/NotionPage'))
-const CodeEditorPage   = lazy(() => import('./pages/CodeEditorPage'))
-const PomodoroPage     = lazy(() => import('./pages/PomodoroPage'))
-const HabitsPage       = lazy(() => import('./pages/HabitsPage'))
-const DrawingPage      = lazy(() => import('./pages/DrawingPage'))
-const PrepChecklistPage= lazy(() => import('./pages/PrepChecklistPage'))
-const JournalPage      = lazy(() => import('./pages/JournalPage'))
-const FlashcardsPage   = lazy(() => import('./pages/FlashcardsPage'))
-const DocumentsPage    = lazy(() => import('./pages/DocumentsPage'))
-const TimetablePage    = lazy(() => import('./pages/TimetablePage'))
-const ProfilePage      = lazy(() => import('./pages/ProfilePage'))
-const ThemesPage       = lazy(() => import('./pages/ThemesPage'))
-const ExpensePage      = lazy(() => import('./pages/ExpensePage'))
-const MediaTrackerPage = lazy(() => import('./pages/MediaTrackerPage'))
-const SleepPage        = lazy(() => import('./pages/SleepPage'))
-const CookTrackerPage  = lazy(() => import('./pages/CookTracker'))
+const HomePage          = lazy(() => import('./pages/HomePage'))
+const TodosPage         = lazy(() => import('./pages/TodosPage'))
+const NotesPage         = lazy(() => import('./pages/NotesPage'))
+const LeetCodePage      = lazy(() => import('./pages/LeetCodePage'))
+const HLDPage           = lazy(() => import('./pages/HLDPage'))
+const BookmarksPage     = lazy(() => import('./pages/BookmarksPage'))
+const GmailPage         = lazy(() => import('./pages/GmailPage'))
+const AIPage            = lazy(() => import('./pages/AIPage'))
+const NotionPage        = lazy(() => import('./pages/NotionPage'))
+const CodeEditorPage    = lazy(() => import('./pages/CodeEditorPage'))
+const PomodoroPage      = lazy(() => import('./pages/PomodoroPage'))
+const HabitsPage        = lazy(() => import('./pages/HabitsPage'))
+const DrawingPage       = lazy(() => import('./pages/DrawingPage'))
+const PrepChecklistPage = lazy(() => import('./pages/PrepChecklistPage'))
+const JournalPage       = lazy(() => import('./pages/JournalPage'))
+const FlashcardsPage    = lazy(() => import('./pages/FlashcardsPage'))
+const DocumentsPage     = lazy(() => import('./pages/DocumentsPage'))
+const TimetablePage     = lazy(() => import('./pages/TimetablePage'))
+const ProfilePage       = lazy(() => import('./pages/ProfilePage'))
+const ThemesPage        = lazy(() => import('./pages/ThemesPage'))
+const ExpensePage       = lazy(() => import('./pages/ExpensePage'))
+const MediaTrackerPage  = lazy(() => import('./pages/MediaTrackerPage'))
+const SleepPage         = lazy(() => import('./pages/SleepPage'))
+const CookTrackerPage   = lazy(() => import('./pages/CookTracker'))
 const MockInterviewPage = lazy(() => import('./pages/MockInterviewPage'))
-const StudyCompanionPage = lazy(() => import('./pages/StudyCompanionPage'))
-const AIPlannerPage      = lazy(() => import('./pages/AIPlannerPage'))
-const JarvisPage         = lazy(() => import('./pages/JarvisPage'))
+const AIPlannerPage     = lazy(() => import('./pages/AIPlannerPage'))
 
 const PAGES = {
-  home: HomePage,
-  todos: TodosPage,
-  notes: NotesPage,
-  leetcode: LeetCodePage,
-  hld: HLDPage,
-  bookmarks: BookmarksPage,
-  gmail: GmailPage,
-  notion: NotionPage,
-  editor: CodeEditorPage,
-  ai: AIPage,
-  pomodoro: PomodoroPage,
-  habits: HabitsPage,
-  draw: DrawingPage,
-  prep: PrepChecklistPage,
-  journal: JournalPage,
-  flashcards: FlashcardsPage,
-  documents: DocumentsPage,
-  timetable: TimetablePage,
-  profile: ProfilePage,
-  themes: ThemesPage,
-  expenses: ExpensePage,
-  media: MediaTrackerPage,
-  sleep: SleepPage,
+  home:           HomePage,
+  todos:          TodosPage,
+  notes:          NotesPage,
+  leetcode:       LeetCodePage,
+  hld:            HLDPage,
+  bookmarks:      BookmarksPage,
+  gmail:          GmailPage,
+  notion:         NotionPage,
+  editor:         CodeEditorPage,
+  ai:             AIPage,
+  pomodoro:       PomodoroPage,
+  habits:         HabitsPage,
+  draw:           DrawingPage,
+  prep:           PrepChecklistPage,
+  journal:        JournalPage,
+  flashcards:     FlashcardsPage,
+  documents:      DocumentsPage,
+  timetable:      TimetablePage,
+  profile:        ProfilePage,
+  themes:         ThemesPage,
+  expenses:       ExpensePage,
+  media:          MediaTrackerPage,
+  sleep:          SleepPage,
   'cook-tracker': CookTrackerPage,
-  interview: MockInterviewPage,
-  companion: StudyCompanionPage,
-  'ai-planner': AIPlannerPage,
-  jarvis: JarvisPage,
+  interview:      MockInterviewPage,
+  'ai-planner':   AIPlannerPage,
 }
 
 const PAGE_LABELS = {
-  home: 'Overview', todos: 'Kanban', notes: 'Notes', leetcode: 'LeetCode',
-  hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
-  editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
-  draw: 'Drawing Board', prep: 'Prep Checklist', journal: 'Journal', flashcards: 'Flashcards',
-  documents: 'Documents', timetable: 'Timetable', profile: 'My Profile', themes: 'Themes',
-  expenses: 'Expenses', media: 'Media Tracker', sleep: 'Sleep & Energy',
+  home:           'Overview',
+  todos:          'Kanban',
+  notes:          'Notes',
+  leetcode:       'LeetCode',
+  hld:            'System Design',
+  bookmarks:      'Bookmarks',
+  gmail:          'Gmail',
+  notion:         'Notion',
+  editor:         'Code Editor',
+  ai:             'AI Assistant',
+  pomodoro:       'Pomodoro',
+  habits:         'Habits',
+  draw:           'Drawing Board',
+  prep:           'Prep Checklist',
+  journal:        'Journal',
+  flashcards:     'Flashcards',
+  documents:      'Documents',
+  timetable:      'Timetable',
+  profile:        'My Profile',
+  themes:         'Themes',
+  expenses:       'Expenses',
+  media:          'Media Tracker',
+  sleep:          'Sleep & Energy',
   'cook-tracker': 'Cook Tracker',
-  interview: 'Mock Interview',
-  companion: 'Study Pet',
-  'ai-planner': 'AI Planner',
-  jarvis: 'Jarvis',
+  interview:      'Mock Interview',
+  'ai-planner':   'AI Planner',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -122,15 +131,7 @@ const TopbarClock = memo(() => {
 export default function App() {
   const { user, logout, loading } = useAuth()
   const toast = useToast()
-  const { banner, micPermission, requestMicPermission } = useJarvisVoice()
 
-  // Expose mic permission state/request globally so JarvisPage can read it
-  useEffect(() => {
-    window.__jarvisMicPermission = micPermission
-    window.__jarvisRequestMicPermission = requestMicPermission
-  }, [micPermission, requestMicPermission])
-
-  // Sync active module name into Jarvis context on every navigation
   const [active, setActive] = useState(() => {
     const saved = localStorage.getItem('dashboard_active_page')
     return saved && PAGES[saved] ? saved : 'home'
@@ -159,18 +160,17 @@ export default function App() {
   useEffect(() => {
     const updateAuroraHue = () => {
       const hour = new Date().getHours()
-      // Morning (5-11): cool blue-shift (-8deg), Afternoon (12-17): neutral (0deg), Evening (18-23): warm (+10deg)
       let hue = 0
       if (hour >= 5 && hour < 12) hue = -8
       else if (hour >= 18 || hour < 5) hue = 10
       document.documentElement.style.setProperty('--aurora-hue', `${hue}deg`)
     }
     updateAuroraHue()
-    const interval = setInterval(updateAuroraHue, 60000) // Update every minute
+    const interval = setInterval(updateAuroraHue, 60000)
     return () => clearInterval(interval)
   }, [])
 
-  // Show toast when session expires (user goes from logged-in to null after loading)
+  // Show toast when session expires
   const [wasLoggedIn, setWasLoggedIn] = useState(false)
   useEffect(() => {
     if (!loading) {
@@ -185,7 +185,6 @@ export default function App() {
     setHistory(newHistory)
     setHistoryIndex(newHistory.length - 1)
     setActive(page)
-    setJarvisContext({ activeModule: page })
   }, [active, history, historyIndex])
 
   const goBack = useCallback(() => {
@@ -236,9 +235,23 @@ export default function App() {
   const Page = PAGES[active] || HomePage
   const pageLabel = PAGE_LABELS[active] || active
 
-  // ── Shared top bar (used in both normal + fullscreen) ──────────────────────
+  // ── Fixed top bar ──────────────────────────────────────────────────────────
   const TopBar = (
-    <div className="flex items-center gap-2 px-5 h-[var(--topbar-h)] shrink-0 sticky top-4 z-40 rounded-2xl border shadow-sm mt-4 mx-5 md:mx-8 liquid-glass-topbar" style={{ backdropFilter: 'blur(var(--lg-blur)) saturate(180%)', WebkitBackdropFilter: 'blur(var(--lg-blur)) saturate(180%)' }}>
+    <div
+      className="flex items-center gap-2 px-5 h-[var(--topbar-h)] liquid-glass-topbar"
+      style={{
+        position: 'fixed',
+        top: '16px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: 'calc(100% - 80px)',
+        maxWidth: '1240px',
+        zIndex: 40,
+        borderRadius: '16px',
+        backdropFilter: 'blur(var(--lg-blur)) saturate(180%)',
+        WebkitBackdropFilter: 'blur(var(--lg-blur)) saturate(180%)',
+      }}
+    >
       <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
         style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
         <ArrowLeft size={15} />
@@ -285,27 +298,15 @@ export default function App() {
     </div>
   )
 
-  // ── Jarvis listening banner ────────────────────────────────────────────────
-  const JarvisBanner = banner ? (
-    <div className="fixed top-0 left-0 right-0 z-[200] flex justify-center pointer-events-none">
-      <div className="mt-3 flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-white shadow-lg"
-           style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.9), rgba(139,92,246,0.9))', backdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.2)' }}>
-        <Zap size={12} className="animate-pulse" />
-        Jarvis listening…
-      </div>
-    </div>
-  ) : null
-
   // ── Fullscreen overlay ─────────────────────────────────────────────────────
   if (isFullscreen) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-background overflow-hidden">
-        {JarvisBanner}
         <NavDock active={active} setActive={navigate} user={user} logout={logout} />
-
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
         {TopBar}
-        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24">
+        {/* pt accounts for fixed topbar (16px top + ~52px height + 8px gap) */}
+        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24" style={{ paddingTop: '88px' }}>
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
@@ -322,16 +323,13 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {JarvisBanner}
       <NavDock active={active} setActive={navigate} user={user} logout={logout} />
-
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
       <main className="flex-1 flex flex-col min-h-screen transition-all duration-200 ease-out">
-        {/* Persistent top bar */}
         {TopBar}
-
-        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12">
+        {/* pt accounts for fixed topbar */}
+        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12" style={{ paddingTop: '88px' }}>
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
