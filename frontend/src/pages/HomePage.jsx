@@ -897,12 +897,13 @@ export default function HomePage({ setActive }) {
           </button>
         </div>
       </div>
+      </div>
 
-      {/* Code Heatmap Widget */}
+      {/* Code Heatmap Widget — full width under the two-column overview */}
       <div style={{
         background: 'var(--card)', border: '1.5px solid var(--glass-border)',
         borderRadius: 24, padding: '24px', display: 'flex', flexDirection: 'column', gap: 16,
-        boxShadow: 'var(--glass-shadow)', marginTop: 8
+        boxShadow: 'var(--glass-shadow)'
       }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -1202,7 +1203,6 @@ export default function HomePage({ setActive }) {
           )}
         </div>
       </div>
-    </div>
     </div>
   )
 }
