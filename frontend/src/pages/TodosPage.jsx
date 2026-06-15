@@ -1,154 +1,79 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { 
-  Plus, Trash2, GripVertical, Flag, Calendar, X, 
-  CheckCircle2, Search, Filter, ListTodo, Edit2,
-  Circle, PlayCircle, BellRing, Clock, AlertTriangle, ChevronRight, Check
+import {
+  Plus, Trash2, Flag, Calendar, X,
+  CheckCircle2, Circle, BellRing, Clock,
+  AlertTriangle, Edit2, Check, Search
 } from 'lucide-react'
-import { Card, Button, Input, Badge, EmptyState } from '../components/shared'
 
-const COLS = [
-  { id: 'todo',        label: 'To Do',       color: '#3b82f6', icon: Circle, bgGlow: 'rgba(59, 130, 246, 0.05)', borderGlow: 'rgba(59, 130, 246, 0.25)' },
-  { id: 'in_progress', label: 'In Progress', color: '#f59e0b', icon: PlayCircle, bgGlow: 'rgba(245, 158, 11, 0.05)', borderGlow: 'rgba(245, 158, 11, 0.25)' },
-  { id: 'done',        label: 'Done',        color: '#10b981', icon: CheckCircle2, bgGlow: 'rgba(16, 185, 129, 0.05)', borderGlow: 'rgba(16, 185, 129, 0.25)' },
-]
-
-const PRIORITY_META = {
-  high: { label: 'High Priority', color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.08)', border: 'rgba(244, 63, 94, 0.22)', text: '#f43f5e' },
-  medium: { label: 'Medium Priority', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.08)', border: 'rgba(245, 158, 11, 0.22)', text: '#f59e0b' },
-  low: { label: 'Low Priority', color: '#10b981', bg: 'rgba(16, 185, 129, 0.08)', border: 'rgba(16, 185, 129, 0.22)', text: '#10b981' }
+const PRIORITY = {
+  high:   { label: 'High',   color: '#ef4444', bg: 'var(--pastel-pink)' },
+  medium: { label: 'Medium', color: '#f59e0b', bg: 'var(--pastel-yellow)' },
+  low:    { label: 'Low',    color: '#10b981', bg: 'var(--pastel-mint)' },
 }
 
-// Helper to parse markdown-style checklists: - [ ] Task name
-const parseChecklist = (desc) => {
-  if (!desc) return []
-  const lines = desc.split('\n')
-  const checklist = []
-  lines.forEach((line, index) => {
-    const match = line.match(/^([*\-]\s+\[([ xX])\]\s+)(.*)$/)
-    if (match) {
-      checklist.push({
-        lineIndex: index,
-        rawPrefix: match[1],
-        checked: match[2].toLowerCase() === 'x',
-        text: match[3].trim()
-      })
-    }
-  })
-  return checklist
+const isOverdue  = (d, s) => d && s !== 'done' && new Date(d) < new Date()
+const isDueSoon  = (d, s) => { if (!d || s === 'done') return false; const ms = new Date(d) - new Date(); return ms > 0 && ms < 86400000 }
+const relTime    = (d) => {
+  if (!d) return ''
+  const ms = new Date(d) - new Date(), neg = ms < 0, abs = Math.abs(ms)
+  const days = Math.floor(abs / 86400000), hrs = Math.floor(abs / 3600000), mins = Math.floor(abs / 60000)
+  if (days > 0)  return neg ? `${days}d ago` : `in ${days}d`
+  if (hrs > 0)   return neg ? `${hrs}h ago`  : `in ${hrs}h`
+  return neg ? `${mins}m ago` : `in ${mins}m`
 }
-
-// Due date helper methods
-const isOverdue = (dateString, status) => {
-  if (!dateString || status === 'done') return false
-  try {
-    return new Date(dateString) < new Date()
-  } catch {
-    return false
-  }
-}
-
-const isDueSoon = (dateString, status) => {
-  if (!dateString || status === 'done') return false
-  try {
-    const diff = new Date(dateString) - new Date()
-    return diff > 0 && diff < 24 * 60 * 60 * 1000 // next 24 hours
-  } catch {
-    return false
-  }
-}
-
-// Relative time countdown helper
-const getRelativeTime = (dateStr) => {
-  if (!dateStr) return ''
-  try {
-    const diffMs = new Date(dateStr) - new Date()
-    const overdue = diffMs < 0
-    const absDiff = Math.abs(diffMs)
-    const diffHrs = Math.floor(absDiff / (60 * 60 * 1000))
-    const diffMins = Math.floor((absDiff % (60 * 60 * 1000)) / (60 * 1000))
-    const diffDays = Math.floor(absDiff / (24 * 60 * 60 * 1000))
-    
-    if (diffDays > 0) {
-      return overdue ? `${diffDays}d ago` : `in ${diffDays}d`
-    }
-    if (diffHrs > 0) {
-      return overdue ? `${diffHrs}h ago` : `in ${diffHrs}h`
-    }
-    return overdue ? `${diffMins}m ago` : `in ${diffMins}m`
-  } catch {
-    return ''
-  }
-}
-
-const formatReminderDate = (dateStr) => {
-  if (!dateStr) return ''
-  try {
-    const d = new Date(dateStr)
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-  } catch {
-    return dateStr
-  }
+const fmtDate = (d) => {
+  if (!d) return ''
+  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 export default function TodosPage() {
-  const toast = useToast()
-  const [todos, setTodos] = useState([])
-  const [adding, setAdding] = useState(null)
-  const [form, setForm] = useState({ title: '', description: '', priority: 'medium', due_date: '' })
-  const [dragId, setDragId] = useState(null)
-  const [dragOver, setDragOver] = useState(null)
+  const { toast } = useToast()
+  const [todos, setTodos]           = useState([])
+  const [search, setSearch]         = useState('')
+  const [form, setForm]             = useState({ title: '', priority: 'medium', due_date: '' })
+  const [showForm, setShowForm]     = useState(false)
+  const [editingId, setEditingId]   = useState(null)
+  const [editForm, setEditForm]     = useState({ title: '', priority: 'medium', due_date: '', description: '' })
+  const [filterPri, setFilterPri]   = useState('all')
 
-  // Filtering states
-  const [search, setSearch] = useState('')
-  const [filterPriority, setFilterPriority] = useState('all')
-  const [showRemindersPanel, setShowRemindersPanel] = useState(true)
+  useEffect(() => { api.getTodos().then(setTodos) }, [])
 
-  // Editing state
-  const [editingTodo, setEditingTodo] = useState(null)
-  const [editForm, setEditForm] = useState({ title: '', description: '', priority: 'medium', due_date: '' })
+  const active   = todos.filter(t => t.status !== 'done')
+  const done     = todos.filter(t => t.status === 'done')
+  const reminders = active.filter(t => t.due_date).sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
 
-  useEffect(() => {
-    api.getTodos().then(setTodos)
-  }, [])
-
-  // Filter tasks based on search string and priority selection
-  const filteredTodos = todos.filter(t => {
-    const matchesSearch = !search || 
-      t.title.toLowerCase().includes(search.toLowerCase()) || 
-      (t.description || '').toLowerCase().includes(search.toLowerCase())
-    const matchesPriority = filterPriority === 'all' || t.priority === filterPriority
-    return matchesSearch && matchesPriority
+  const filtered = active.filter(t => {
+    const matchSearch = !search || t.title.toLowerCase().includes(search.toLowerCase())
+    const matchPri    = filterPri === 'all' || t.priority === filterPri
+    return matchSearch && matchPri
   })
 
-  const byStatus = (s) => filteredTodos.filter(t => t.status === s)
-
-  const addTodo = async (status) => {
+  const addTodo = async () => {
     if (!form.title.trim()) return
     try {
-      const t = await api.createTodo({ ...form, status })
-      setTodos(prev => [...prev, t])
-      setForm({ title: '', description: '', priority: 'medium', due_date: '' })
-      setAdding(null)
-      toast.success(`Task "${t.title}" added`)
-    } catch {
-      toast.error('Failed to add task')
-    }
+      const t = await api.createTodo({ ...form, status: 'todo', description: '' })
+      setTodos(prev => [t, ...prev])
+      setForm({ title: '', priority: 'medium', due_date: '' })
+      setShowForm(false)
+      toast.success(`"${t.title}" added`)
+    } catch { toast.error('Failed to add') }
   }
 
-  const moveTo = async (id, status) => {
+  const complete = async (id) => {
     try {
-      const t = await api.updateTodo(id, { status })
+      const t = await api.updateTodo(id, { status: 'done' })
       setTodos(prev => prev.map(x => x.id === id ? t : x))
-      const col = COLS.find(c => c.id === status)
-      toast.success(`Moved to ${col?.label}`)
-      if (status === 'done') {
-        window.dispatchEvent(new CustomEvent('study-activity', { detail: { type: 'todo' } }))
-      }
-    } catch {
-      toast.error('Failed to move task')
-    }
+      toast.success('Task completed! 🎉')
+    } catch { toast.error('Failed') }
+  }
+
+  const uncomplete = async (id) => {
+    try {
+      const t = await api.updateTodo(id, { status: 'todo' })
+      setTodos(prev => prev.map(x => x.id === id ? t : x))
+    } catch { toast.error('Failed') }
   }
 
   const deleteTodo = async (id, title) => {
@@ -156,642 +81,418 @@ export default function TodosPage() {
       await api.deleteTodo(id)
       setTodos(prev => prev.filter(x => x.id !== id))
       toast.success(`"${title}" deleted`)
-    } catch {
-      toast.error('Failed to delete task')
-    }
+    } catch { toast.error('Failed to delete') }
   }
 
-  const onDrop = (e, status) => {
-    e.preventDefault()
-    if (dragId) moveTo(dragId, status)
-    setDragId(null)
-    setDragOver(null)
-  }
-
-  // Toggle checklist subitems directly inside task card
-  const toggleChecklistItem = async (todo, itemIndex) => {
-    const lines = (todo.description || '').split('\n')
-    const checklist = parseChecklist(todo.description)
-    const item = checklist[itemIndex]
-    if (!item) return
-    
-    const newChecked = !item.checked
-    const newPrefix = item.rawPrefix.replace(item.checked ? 'x' : ' ', newChecked ? 'x' : ' ')
-    lines[item.lineIndex] = `${newPrefix}${item.text}`
-    
-    const newDescription = lines.join('\n')
-    try {
-      const updated = await api.updateTodo(todo.id, { description: newDescription })
-      setTodos(prev => prev.map(x => x.id === todo.id ? updated : x))
-    } catch {
-      toast.error('Failed to update checklist')
-    }
-  }
-
-  const openEditModal = (todo) => {
-    setEditingTodo(todo)
-    setEditForm({
-      title: todo.title || '',
-      description: todo.description || '',
-      priority: todo.priority || 'medium',
-      due_date: todo.due_date || ''
-    })
-  }
+  const openEdit = (t) => { setEditingId(t.id); setEditForm({ title: t.title, priority: t.priority || 'medium', due_date: t.due_date || '', description: t.description || '' }) }
 
   const saveEdit = async () => {
     if (!editForm.title.trim()) return
     try {
-      const updated = await api.updateTodo(editingTodo.id, editForm)
-      setTodos(prev => prev.map(x => x.id === editingTodo.id ? updated : x))
-      setEditingTodo(null)
+      const t = await api.updateTodo(editingId, editForm)
+      setTodos(prev => prev.map(x => x.id === editingId ? t : x))
+      setEditingId(null)
       toast.success('Task updated')
-    } catch {
-      toast.error('Failed to update task')
-    }
+    } catch { toast.error('Failed to update') }
   }
 
-  // Statistics Computations
-  const totalTasks = todos.length
-  const completedTasks = todos.filter(t => t.status === 'done').length
-  const percentComplete = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
-
-  const activeReminders = todos
-    .filter(t => t.status !== 'done' && t.due_date)
-    .sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
-
-  const overdueCount = activeReminders.filter(t => isOverdue(t.due_date, t.status)).length
-  const dueSoonCount = activeReminders.filter(t => isDueSoon(t.due_date, t.status)).length
-  const totalAlerts = overdueCount + dueSoonCount
-
-  // Counts of non-completed items by priority
-  const highCount = todos.filter(t => t.priority === 'high' && t.status !== 'done').length
-  const mediumCount = todos.filter(t => t.priority === 'medium' && t.status !== 'done').length
-  const lowCount = todos.filter(t => t.priority === 'low' && t.status !== 'done').length
-
-  const handlePriorityFilterToggle = (p) => {
-    setFilterPriority(prev => prev === p ? 'all' : p)
+  const S = {
+    page: { display: 'grid', gridTemplateColumns: '1fr 300px', gap: 24, alignItems: 'start', paddingBottom: 40 },
+    card: { background: 'var(--card)', borderRadius: 24, border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' },
   }
 
   return (
-    <div className="page-enter mx-auto flex max-w-content flex-col gap-6 pb-12">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground font-heading">Workspace Kanban</h1>
-          <p className="text-foreground-muted text-sm font-medium">Organize projects, assign deadlines, and manage task workflows</p>
-        </div>
-        
-        {/* Header Action Buttons */}
-        <div className="flex items-center gap-2">
-          {/* Toggling reminders panel */}
-          <Button 
-            variant={showRemindersPanel ? 'primary' : 'glass'}
-            onClick={() => setShowRemindersPanel(!showRemindersPanel)} 
-            className="text-xs font-bold flex items-center gap-2.5 border"
-          >
-            <BellRing size={14} className={totalAlerts > 0 ? "animate-bounce text-amber-500" : ""} />
-            <span>Reminders & Priority Hub</span>
-            {totalAlerts > 0 && (
-              <span className="h-4 min-w-[16px] px-1 rounded-full bg-red-500 text-[9px] font-black text-white flex items-center justify-center">
-                {totalAlerts}
-              </span>
-            )}
-          </Button>
-        </div>
-      </div>
+    <div style={S.page}>
 
-      {/* Statistics and Filtering Overview Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr] gap-5">
-        {/* Completion Progress Bar widget */}
-        <div className="card p-4 rounded-2xl flex flex-col gap-3.5 bg-[var(--glass)] border border-border/40 shadow-sm">
-          <div className="flex justify-between items-center text-xs font-bold">
-            <span className="text-foreground-muted flex items-center gap-1.5">
-              <CheckCircle2 size={14} className="text-emerald-500" />
-              Sprint Progress
-            </span>
-            <span className="text-foreground font-mono text-xs">
-              {completedTasks} / {totalTasks} Tasks completed ({percentComplete}%)
-            </span>
+      {/* ── LEFT — Todo list ─────────────────────────────────────────── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+          <div>
+            <h1 style={{ fontWeight: 800, fontSize: '1.6rem', color: 'var(--text)', letterSpacing: '-0.03em' }}>To-Do List</h1>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 2 }}>
+              {active.length} tasks · {done.length} completed
+            </p>
           </div>
-          <div className="w-full bg-black/15 dark:bg-white/5 h-2.5 rounded-full overflow-hidden relative">
-            <div 
-              className="h-full rounded-full transition-all duration-500 ease-out"
+          <button onClick={() => setShowForm(v => !v)} style={{
+            display: 'flex', alignItems: 'center', gap: 8,
+            background: 'var(--accent)', color: '#fff', border: 'none',
+            borderRadius: 16, padding: '11px 20px', fontWeight: 700, fontSize: '0.88rem',
+            cursor: 'pointer', boxShadow: '0 4px 20px rgba(107,92,231,0.3)',
+            transition: 'all 0.2s',
+          }}
+            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
+            onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+          >
+            <Plus size={16} /> Add Task
+          </button>
+        </div>
+
+        {/* Progress bar */}
+        <div style={{ ...S.card, padding: '16px 20px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <span>Overall progress</span>
+            <span style={{ color: 'var(--accent)' }}>{todos.length > 0 ? Math.round((done.length / todos.length) * 100) : 0}%</span>
+          </div>
+          <div style={{ height: 8, background: 'var(--bg)', borderRadius: 99, overflow: 'hidden' }}>
+            <div style={{
+              height: '100%', borderRadius: 99, transition: 'width 0.8s ease',
+              width: `${todos.length > 0 ? (done.length / todos.length) * 100 : 0}%`,
+              background: 'linear-gradient(90deg, var(--accent), var(--accent-3))',
+            }} />
+          </div>
+          <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
+            {[
+              { label: 'Active',    val: active.length, color: 'var(--accent)' },
+              { label: 'Done',      val: done.length,   color: '#10b981' },
+              { label: 'Overdue',   val: reminders.filter(t => isOverdue(t.due_date, t.status)).length, color: '#ef4444' },
+            ].map(s => (
+              <div key={s.label} style={{ flex: 1, background: 'var(--bg)', borderRadius: 12, padding: '10px 12px' }}>
+                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: s.color, lineHeight: 1 }}>{s.val}</div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginTop: 3 }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Add form */}
+        {showForm && (
+          <div style={{ ...S.card, padding: '20px', animation: 'floatUp 0.2s ease-out' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>New Task</span>
+              <button onClick={() => setShowForm(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}><X size={16} /></button>
+            </div>
+            <input
+              autoFocus
+              placeholder="What needs to be done?"
+              value={form.title}
+              onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+              onKeyDown={e => e.key === 'Enter' && addTodo()}
               style={{
-                width: `${percentComplete}%`,
-                background: 'linear-gradient(90deg, var(--accent), var(--accent-3))',
-                boxShadow: '0 0 10px var(--accent-glow)'
+                width: '100%', padding: '11px 14px', borderRadius: 14,
+                border: '1.5px solid var(--glass-border)', background: 'var(--bg)',
+                fontSize: '0.9rem', color: 'var(--text)', outline: 'none', marginBottom: 12,
+                fontFamily: 'inherit',
+              }}
+              onFocus={e => e.target.style.borderColor = 'rgba(107,92,231,0.4)'}
+              onBlur={e => e.target.style.borderColor = 'var(--glass-border)'}
+            />
+            <div style={{ display: 'flex', gap: 10 }}>
+              <select
+                value={form.priority}
+                onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
+                style={{ flex: 1, padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
+              >
+                <option value="low">🟢 Low</option>
+                <option value="medium">🟡 Medium</option>
+                <option value="high">🔴 High</option>
+              </select>
+              <input
+                type="datetime-local"
+                value={form.due_date}
+                onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))}
+                style={{ flex: 1, padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
+              />
+            </div>
+            <button onClick={addTodo} disabled={!form.title.trim()} style={{
+              marginTop: 12, width: '100%', padding: '11px', borderRadius: 14,
+              background: form.title.trim() ? 'var(--accent)' : 'var(--bg)',
+              color: form.title.trim() ? '#fff' : 'var(--text-muted)',
+              border: 'none', fontWeight: 700, fontSize: '0.88rem', cursor: form.title.trim() ? 'pointer' : 'default',
+              transition: 'all 0.2s', fontFamily: 'inherit',
+            }}>Add Task</button>
+          </div>
+        )}
+
+        {/* Search + filter */}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ flex: 1, position: 'relative' }}>
+            <Search size={15} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <input
+              placeholder="Search tasks…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              style={{
+                width: '100%', padding: '9px 12px 9px 36px',
+                borderRadius: 14, border: '1.5px solid var(--glass-border)',
+                background: 'var(--card)', color: 'var(--text)',
+                fontSize: '0.82rem', outline: 'none', fontFamily: 'inherit',
               }}
             />
           </div>
+          <select
+            value={filterPri}
+            onChange={e => setFilterPri(e.target.value)}
+            style={{ padding: '9px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--card)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
+          >
+            <option value="all">All priorities</option>
+            <option value="high">🔴 High</option>
+            <option value="medium">🟡 Medium</option>
+            <option value="low">🟢 Low</option>
+          </select>
         </div>
 
-        {/* Quick Columns Count Summary */}
-        <div className="card p-4 rounded-2xl flex items-center justify-between bg-[var(--glass)] border border-border/40 shadow-sm px-6">
-          {COLS.map(c => {
-            const count = todos.filter(t => t.status === c.id).length
+        {/* Active tasks */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filtered.length === 0 && (
+            <div style={{ ...S.card, padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              <CheckCircle2 size={36} style={{ margin: '0 auto 12px', opacity: 0.2 }} />
+              {search || filterPri !== 'all' ? 'No tasks match your filter' : 'All done! Add a new task above.'}
+            </div>
+          )}
+          {filtered.map(todo => {
+            const pri = PRIORITY[todo.priority] || PRIORITY.medium
+            const overdue  = isOverdue(todo.due_date, todo.status)
+            const dueSoon  = isDueSoon(todo.due_date, todo.status)
             return (
-              <div key={c.id} className="flex flex-col items-center gap-1">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-foreground-muted flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full border border-white/5" style={{ background: c.color }} />
-                  {c.label}
-                </span>
-                <span className="text-xl font-bold text-foreground tracking-tight font-mono">{count}</span>
+              <div key={todo.id} style={{
+                display: 'flex', alignItems: 'center', gap: 14,
+                background: 'var(--card)', borderRadius: 18, padding: '14px 16px',
+                border: `1.5px solid ${overdue ? 'rgba(239,68,68,0.3)' : dueSoon ? 'rgba(245,158,11,0.3)' : 'var(--glass-border)'}`,
+                boxShadow: 'var(--glass-shadow)',
+                transition: 'all 0.15s',
+                borderLeft: `4px solid ${pri.color}`,
+              }}>
+                {/* Checkbox */}
+                <button onClick={() => complete(todo.id)} style={{
+                  width: 24, height: 24, borderRadius: 8, flexShrink: 0,
+                  border: `2px solid ${pri.color}`, background: 'transparent',
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  transition: 'all 0.15s',
+                }}
+                  onMouseEnter={e => { e.currentTarget.style.background = `${pri.color}20` }}
+                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
+                >
+                  <Circle size={10} color={pri.color} />
+                </button>
+
+                {/* Content */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text)', marginBottom: 3 }}>
+                    {todo.title}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {/* Priority pill */}
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: pri.color, background: `${pri.color}14`, borderRadius: 20, padding: '2px 8px' }}>
+                      {pri.label}
+                    </span>
+                    {/* Due date */}
+                    {todo.due_date && (
+                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: overdue ? '#ef4444' : dueSoon ? '#f59e0b' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {overdue ? <AlertTriangle size={11} /> : <Clock size={11} />}
+                        {fmtDate(todo.due_date)} · {relTime(todo.due_date)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <button onClick={() => openEdit(todo)} style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid var(--glass-border)', background: 'var(--bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+                    <Edit2 size={13} />
+                  </button>
+                  <button onClick={() => deleteTodo(todo.id, todo.title)} style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Done section */}
+        {done.length > 0 && (
+          <div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 10, marginTop: 8 }}>
+              Completed ({done.length})
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {done.slice(0, 5).map(todo => (
+                <div key={todo.id} style={{
+                  display: 'flex', alignItems: 'center', gap: 14,
+                  background: 'var(--bg)', borderRadius: 16, padding: '11px 14px',
+                  border: '1.5px solid var(--glass-border)', opacity: 0.65,
+                }}>
+                  <button onClick={() => uncomplete(todo.id)} style={{ width: 24, height: 24, borderRadius: 8, border: 'none', background: '#10b981', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Check size={13} color="#fff" strokeWidth={3} />
+                  </button>
+                  <span style={{ flex: 1, fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-muted)', textDecoration: 'line-through' }}>{todo.title}</span>
+                  <button onClick={() => deleteTodo(todo.id, todo.title)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── RIGHT — Reminders ────────────────────────────────────────── */}
+      <div style={{ position: 'sticky', top: 96, display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+        {/* Header */}
+        <div style={{ ...S.card, padding: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 12, background: 'var(--pastel-yellow)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <BellRing size={16} color="#b45309" />
+            </div>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Reminders</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{reminders.length} with due dates</div>
+            </div>
+          </div>
+
+          {/* Alert counts */}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[
+              { label: 'Overdue', val: reminders.filter(t => isOverdue(t.due_date, t.status)).length, color: '#ef4444', bg: 'var(--pastel-pink)' },
+              { label: 'Due soon', val: reminders.filter(t => isDueSoon(t.due_date, t.status)).length, color: '#f59e0b', bg: 'var(--pastel-yellow)' },
+            ].map(({ label, val, color, bg }) => (
+              <div key={label} style={{ flex: 1, background: bg, borderRadius: 14, padding: '10px 12px', textAlign: 'center' }}>
+                <div style={{ fontWeight: 800, fontSize: '1.4rem', color: '#111', lineHeight: 1 }}>{val}</div>
+                <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#555', marginTop: 3 }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Reminder list */}
+        <div style={{ ...S.card, padding: '16px' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>Upcoming</div>
+          {reminders.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '28px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+              <Clock size={28} style={{ opacity: 0.2, margin: '0 auto 8px' }} />
+              No reminders set.<br />Add a due date to a task.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {reminders.map(todo => {
+                const overdue = isOverdue(todo.due_date, todo.status)
+                const soon    = isDueSoon(todo.due_date, todo.status)
+                const pri     = PRIORITY[todo.priority] || PRIORITY.medium
+                return (
+                  <div key={todo.id} style={{
+                    borderRadius: 16, padding: '12px 14px',
+                    background: overdue ? 'rgba(239,68,68,0.05)' : soon ? 'rgba(245,158,11,0.05)' : 'var(--bg)',
+                    border: `1.5px solid ${overdue ? 'rgba(239,68,68,0.25)' : soon ? 'rgba(245,158,11,0.25)' : 'var(--glass-border)'}`,
+                    display: 'flex', alignItems: 'flex-start', gap: 10,
+                    cursor: 'pointer', transition: 'all 0.15s',
+                  }}
+                    onClick={() => openEdit(todo)}
+                  >
+                    <div style={{
+                      width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 5,
+                      background: overdue ? '#ef4444' : soon ? '#f59e0b' : pri.color,
+                      animation: soon ? 'pulse 1.5s ease-in-out infinite' : 'none',
+                    }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 3 }}>
+                        {todo.title}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: overdue ? '#ef4444' : soon ? '#f59e0b' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {overdue ? <AlertTriangle size={10} /> : <Calendar size={10} />}
+                        {fmtDate(todo.due_date)} · <strong>{relTime(todo.due_date)}</strong>
+                      </div>
+                    </div>
+                    <button onClick={e => { e.stopPropagation(); complete(todo.id) }} style={{
+                      width: 26, height: 26, borderRadius: 8, border: 'none',
+                      background: 'rgba(16,185,129,0.12)', color: '#10b981',
+                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                    }} title="Mark done">
+                      <Check size={13} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Priority breakdown */}
+        <div style={{ ...S.card, padding: '16px' }}>
+          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>By priority</div>
+          {['high', 'medium', 'low'].map(p => {
+            const meta  = PRIORITY[p]
+            const count = active.filter(t => t.priority === p).length
+            const total = active.length || 1
+            return (
+              <div key={p} style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: '0.78rem', fontWeight: 600 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
+                  <span style={{ color: meta.color, fontWeight: 700 }}>{count}</span>
+                </div>
+                <div style={{ height: 6, background: 'var(--bg)', borderRadius: 99, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${(count / total) * 100}%`, background: meta.color, borderRadius: 99, transition: 'width 0.6s ease' }} />
+                </div>
               </div>
             )
           })}
         </div>
       </div>
 
-      {/* Main Board Workspace Grid */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start w-full">
-        
-        {/* Left Section: Columns & Filtering */}
-        <div className="flex-1 w-full flex flex-col gap-5 min-w-0">
-          
-          {/* Internal Filters Bar */}
-          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-80">
-              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
-              <Input 
-                className="pl-9 w-full text-xs" 
-                placeholder="Search tasks, descriptions, checklists..." 
-                value={search} 
-                onChange={e => setSearch(e.target.value)} 
-              />
-              {search && (
-                <button 
-                  onClick={() => setSearch('')}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-0.5 bg-transparent border-0 text-foreground-muted hover:text-foreground cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            <div className="flex gap-2.5 w-full sm:w-auto justify-end">
-              <div className="flex items-center gap-2 bg-[var(--glass)] border border-border/30 rounded-xl px-3 py-1.5 text-xs text-foreground-muted">
-                <Filter size={12} className="text-foreground-muted" />
-                <span className="font-bold">Priority:</span>
-                <select 
-                  value={filterPriority} 
-                  onChange={e => setFilterPriority(e.target.value)}
-                  className="bg-transparent border-none outline-none text-foreground font-semibold cursor-pointer text-xs focus:ring-0"
-                >
-                  <option value="all">All Priorities</option>
-                  <option value="high">High Priority</option>
-                  <option value="medium">Medium Priority</option>
-                  <option value="low">Low Priority</option>
-                </select>
+      {/* ── Edit Modal ─────────────────────────────────────────────────── */}
+      {editingId && (
+        <div onClick={() => setEditingId(null)} style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(6px)', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: 'var(--card)', borderRadius: 28, padding: 28, width: '100%', maxWidth: 440,
+            border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow-lg)',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Edit2 size={16} color="var(--accent)" />
+                <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Edit Task</span>
               </div>
-            </div>
-          </div>
-
-          {/* Kanban Columns Flex container */}
-          <div className="flex flex-col md:flex-row gap-5 items-start w-full overflow-x-auto pb-4">
-            {COLS.map(({ id, label, color, icon: Icon, bgGlow, borderGlow }) => {
-              const colTodos = byStatus(id)
-              const isOver = dragOver === id
-              
-              return (
-                <div 
-                  key={id} 
-                  onDragOver={e => { e.preventDefault(); setDragOver(id) }}
-                  onDragLeave={() => setDragOver(null)}
-                  onDrop={e => onDrop(e, id)}
-                  className="flex-1 w-full min-w-[280px] md:max-w-[400px] flex flex-col gap-4 rounded-3xl p-4 transition-all duration-300 bg-background/40 border border-border/40"
-                  style={{
-                    backgroundColor: isOver ? bgGlow : undefined,
-                    borderColor: isOver ? borderGlow : undefined,
-                    boxShadow: isOver ? `0 0 20px ${bgGlow}` : undefined,
-                  }}
-                >
-                  {/* Column Header */}
-                  <div className="flex items-center justify-between pb-3.5 border-b border-border/30">
-                    <div className="flex items-center gap-2">
-                      <Icon size={15} style={{ color }} />
-                      <span className="text-xs font-black text-foreground uppercase tracking-widest">{label}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-glass border border-glass-border-subtle text-foreground-muted font-mono">
-                        {colTodos.length}
-                      </span>
-                    </div>
-                    <button 
-                      onClick={() => setAdding(id)}
-                      className="p-1 rounded-lg text-foreground-muted hover:bg-accent-light hover:text-[var(--accent)] border border-transparent bg-transparent cursor-pointer flex items-center justify-center transition-all"
-                      title={`Add task to ${label}`}
-                    >
-                      <Plus size={15} />
-                    </button>
-                  </div>
-
-                  {/* Inline Form to add tasks to this column */}
-                  {adding === id && (
-                    <Card hoverable={false} className="scale-in p-4 flex flex-col gap-3 border border-[var(--accent)]/45 bg-accent-light/10 shadow-lg relative overflow-hidden">
-                      <div className="absolute top-0 right-0 h-16 w-16 rounded-full bg-[var(--accent-glow)] blur-xl pointer-events-none opacity-40" />
-                      <Input 
-                        placeholder="Task title…"
-                        value={form.title} 
-                        onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-                        autoFocus 
-                        onKeyDown={e => e.key === 'Enter' && addTodo(id)} 
-                        className="w-full text-xs font-semibold"
-                      />
-                      <Input 
-                        placeholder="Description / Checklist..."
-                        value={form.description} 
-                        onChange={e => setForm(f => ({ ...f, description: e.target.value }))} 
-                        className="w-full text-xs"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <select 
-                          className="input text-xs py-1.5 px-2 bg-[var(--glass)] text-foreground border-border outline-none focus:border-accent" 
-                          value={form.priority}
-                          onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
-                        >
-                          <option value="low">Low Priority</option>
-                          <option value="medium">Medium Priority</option>
-                          <option value="high">High Priority</option>
-                        </select>
-                        <Input 
-                          type="datetime-local" 
-                          className="text-[10px] py-1 px-2" 
-                          value={form.due_date}
-                          onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))} 
-                        />
-                      </div>
-                      <div className="flex gap-2 pt-1 z-10">
-                        <Button 
-                          onClick={() => addTodo(id)}
-                          className="flex-1 justify-center text-xs py-1.5 px-3 font-bold"
-                        >
-                          Save Task
-                        </Button>
-                        <Button 
-                          variant="secondary"
-                          className="px-2.5 py-1.5 rounded-xl border-border/40" 
-                          onClick={() => setAdding(null)}
-                        >
-                          <X size={13} />
-                        </Button>
-                      </div>
-                    </Card>
-                  )}
-
-                  {/* Task Card lists */}
-                  <div className="flex flex-col gap-3 min-h-[300px]">
-                    {colTodos.map(todo => {
-                      const pMeta = PRIORITY_META[todo.priority] || PRIORITY_META.medium
-                      const overdue = isOverdue(todo.due_date, todo.status)
-                      const dueSoon = isDueSoon(todo.due_date, todo.status)
-                      const checklist = parseChecklist(todo.description)
-                      const completedCount = checklist.filter(c => c.checked).length
-
-                      return (
-                        <Card 
-                          key={todo.id} 
-                          draggable
-                          onDragStart={() => setDragId(todo.id)}
-                          onDragEnd={() => { setDragId(null); setDragOver(null) }}
-                          onClick={() => openEditModal(todo)}
-                          hoverable={dragId !== todo.id}
-                          className={`group relative flex flex-col gap-2.5 cursor-grab border border-border/30 hover:border-border-strong transition-all duration-300 ${dragId === todo.id ? 'rotate-3 shadow-2xl opacity-40 scale-[1.03]' : ''}`}
-                          style={{
-                            borderLeft: `4px solid ${pMeta.color}`,
-                          }}
-                        >
-                          {/* Card Content Row */}
-                          <div className="flex items-start gap-2">
-                            {/* Drag handle dots */}
-                            <div className="text-foreground-muted/40 group-hover:text-foreground-muted transition-colors cursor-grab mt-1 shrink-0">
-                              <GripVertical size={13} />
-                            </div>
-
-                            <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                              {/* Task title */}
-                              <h4 className={`text-xs font-bold text-foreground leading-snug tracking-tight truncate ${todo.status === 'done' ? 'line-through opacity-45' : ''}`}>
-                                {todo.title}
-                              </h4>
-
-                              {/* Plain description preview (only if not checklist) */}
-                              {todo.description && !checklist.length && (
-                                <p className="text-[10px] text-foreground-muted leading-relaxed line-clamp-2">
-                                  {todo.description}
-                                </p>
-                              )}
-
-                              {/* Interactive checklist subtask previews */}
-                              {checklist.length > 0 && (
-                                <div className="flex flex-col gap-1 mt-1 pt-1.5 border-t border-border/20">
-                                  {checklist.map((item, idx) => (
-                                    <div 
-                                      key={idx} 
-                                      className="flex items-start gap-2 cursor-pointer text-[10px] text-foreground-muted hover:text-foreground select-none"
-                                      onClick={(e) => { e.stopPropagation(); toggleChecklistItem(todo, idx); }}
-                                    >
-                                      <div className={`w-3.5 h-3.5 rounded border border-border shrink-0 flex items-center justify-center transition-all ${item.checked ? 'bg-[var(--accent)] border-transparent text-white' : 'bg-background hover:border-border-strong'}`}>
-                                        {item.checked && <Check size={10} strokeWidth={3} />}
-                                      </div>
-                                      <span className={`truncate ${item.checked ? 'line-through opacity-45' : ''}`}>
-                                        {item.text}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Card Metadata tags row */}
-                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                {/* Priority badge */}
-                                <Badge 
-                                  color={pMeta.color}
-                                >
-                                  {todo.priority}
-                                </Badge>
-
-                                {/* Checklist metrics counter */}
-                                {checklist.length > 0 && (
-                                  <Badge color="var(--text-secondary)">
-                                    <ListTodo size={9} className="mr-0.5" />
-                                    {completedCount}/{checklist.length}
-                                  </Badge>
-                                )}
-
-                                {/* Due reminder badge */}
-                                {todo.due_date && (
-                                  <Badge 
-                                    color={overdue ? 'var(--accent-danger)' : dueSoon ? 'var(--accent-warn)' : 'var(--text-muted)'}
-                                    className={dueSoon ? 'animate-pulse' : ''}
-                                  >
-                                    <Clock size={9} className="mr-0.5" />
-                                    <span>{getRelativeTime(todo.due_date)}</span>
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Card action controls (Delete) */}
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); deleteTodo(todo.id, todo.title); }}
-                              className="opacity-0 group-hover:opacity-100 p-1 bg-transparent border-0 cursor-pointer text-foreground-muted hover:text-red-500 transition-opacity rounded-md shrink-0 flex items-center justify-center"
-                              title="Delete task"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-
-                          {/* Quick movement controls appearing on hover */}
-                          <div 
-                            className="opacity-0 group-hover:opacity-100 flex gap-1 mt-2 pt-2 border-t border-border/20 transition-opacity duration-200"
-                            onClick={e => e.stopPropagation()}
-                          >
-                            {COLS.filter(c => c.id !== id).map(c => (
-                              <button 
-                                key={c.id} 
-                                onClick={() => moveTo(todo.id, c.id)}
-                                className="flex-1 text-[9px] py-0.5 rounded-md bg-glass border border-glass-border-subtle cursor-pointer hover:bg-glass-hover hover:scale-[1.01] transition-all font-bold"
-                                style={{ color: c.color }}
-                              >
-                                {c.label.split(' ')[0]}
-                              </button>
-                            ))}
-                          </div>
-                        </Card>
-                      )
-                    })}
-
-                    {/* Column Empty State */}
-                    {colTodos.length === 0 && adding !== id && (
-                      <EmptyState 
-                        icon={ListTodo}
-                        iconColor={color}
-                        title="Empty Column"
-                        description="Drop tasks here"
-                      />
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Right Section: Separate Reminders and Priorities Panel */}
-        {showRemindersPanel && (
-          <aside className="w-full lg:w-[320px] shrink-0 flex flex-col gap-5 bg-[var(--glass)] border border-border/40 p-5 rounded-3xl backdrop-blur-2xl shadow-xl relative overflow-hidden transition-all duration-300">
-            {/* Header info */}
-            <div className="flex items-center justify-between border-b border-border/30 pb-3">
-              <div className="flex items-center gap-2 text-foreground">
-                <BellRing size={16} className="text-[var(--accent)]" />
-                <h3 className="text-xs font-black uppercase tracking-wider">Reminders & Priorities</h3>
-              </div>
-              <button 
-                onClick={() => setShowRemindersPanel(false)}
-                className="p-1 rounded-lg text-foreground-muted hover:bg-glass-hover hover:text-foreground border-0 bg-transparent cursor-pointer flex items-center justify-center"
-              >
-                <X size={14} />
-              </button>
+              <button onClick={() => setEditingId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}><X size={18} /></button>
             </div>
 
-            {/* Priority distributions breakdown (with interactive filter clicking) */}
-            <div className="flex flex-col gap-2.5">
-              <h4 className="text-[10px] font-extrabold uppercase tracking-widest text-foreground-muted">Priority Heatmap</h4>
-              
-              <div className="flex flex-col gap-2">
-                {[
-                  { id: 'high', label: 'High Priority', count: highCount, colorClass: 'text-red-500', bgClass: 'bg-red-500/10', borderClass: 'border-red-500/20' },
-                  { id: 'medium', label: 'Medium Priority', count: mediumCount, colorClass: 'text-amber-500', bgClass: 'bg-amber-500/10', borderClass: 'border-amber-500/20' },
-                  { id: 'low', label: 'Low Priority', count: lowCount, colorClass: 'text-emerald-500', bgClass: 'bg-emerald-500/10', borderClass: 'border-emerald-500/20' }
-                ].map(p => {
-                  const isActive = filterPriority === p.id
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => handlePriorityFilterToggle(p.id)}
-                      className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-left transition-all duration-200 cursor-pointer
-                        ${isActive 
-                          ? 'border-[var(--accent)] bg-accent-light text-foreground shadow-sm ring-1 ring-[var(--accent)]/10 scale-[1.01]' 
-                          : 'border-border/30 bg-background/30 hover:border-border-strong hover:bg-background/60 text-foreground-muted hover:text-foreground'}`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Flag size={12} className={p.colorClass} />
-                        <span className="text-xs font-bold">{p.label}</span>
-                      </div>
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${p.bgClass} ${p.colorClass} ${p.borderClass} border`}>
-                        {p.count} active
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              {filterPriority !== 'all' && (
-                <button 
-                  onClick={() => setFilterPriority('all')}
-                  className="text-[10px] font-bold text-[var(--accent)] hover:underline flex items-center justify-end gap-1 mt-1 cursor-pointer bg-transparent border-none"
-                >
-                  Clear filter <ChevronRight size={10} />
-                </button>
-              )}
-            </div>
-
-            {/* Upcoming / Overdue list */}
-            <div className="flex flex-col gap-3 mt-1.5 flex-1 min-h-[250px]">
-              <h4 className="text-[10px] font-extrabold uppercase tracking-widest text-foreground-muted">Alerts Feed</h4>
-              
-              <div className="flex flex-col gap-2.5 overflow-y-auto max-h-[360px] pr-1">
-                {activeReminders.map(todo => {
-                  const overdue = isOverdue(todo.due_date, todo.status)
-                  const dueSoon = isDueSoon(todo.due_date, todo.status)
-                  
-                  return (
-                    <div 
-                      key={`rem-${todo.id}`} 
-                      onClick={() => openEditModal(todo)}
-                      className={`relative p-3 rounded-2xl border text-left cursor-pointer hover:shadow-md transition-all flex flex-col gap-1.5
-                        ${overdue ? 'bg-red-500/[0.04] border-red-500/25 hover:border-red-500/40' 
-                          : dueSoon ? 'bg-amber-500/[0.04] border-amber-500/25 hover:border-amber-500/40' 
-                          : 'bg-background/20 border-border/30 hover:border-border-strong'}`}
-                    >
-                      {/* Alert banner indicator bar */}
-                      <div className={`absolute top-0 left-0 w-1 h-full rounded-l-2xl 
-                        ${overdue ? 'bg-red-500' : dueSoon ? 'bg-amber-500 animate-pulse' : 'bg-blue-400'}`} 
-                      />
-                      
-                      <div className="flex justify-between items-start pl-2">
-                        <div className="flex-1 min-w-0 pr-2">
-                          <p className="text-[11px] font-extrabold text-foreground truncate">{todo.title}</p>
-                          <p className="text-[9px] text-foreground-muted mt-0.5 truncate">{formatReminderDate(todo.due_date)}</p>
-                        </div>
-                        
-                        <button 
-                          onClick={(e) => { e.stopPropagation(); moveTo(todo.id, 'done') }}
-                          className="p-1 rounded-full bg-glass hover:bg-emerald-500/20 hover:text-emerald-400 text-foreground-muted transition-colors shrink-0" 
-                          title="Complete Task"
-                        >
-                          <CheckCircle2 size={13} />
-                        </button>
-                      </div>
-
-                      {/* Overdue alert tags */}
-                      <div className="flex justify-between items-center pl-2 pt-1 border-t border-border/10">
-                        <span className={`text-[8px] font-black uppercase tracking-wider flex items-center gap-0.5
-                          ${overdue ? 'text-red-500' : dueSoon ? 'text-amber-500 animate-pulse' : 'text-blue-400'}`}>
-                          {overdue ? <AlertTriangle size={9} /> : <Clock size={9} />}
-                          {overdue ? 'Overdue' : dueSoon ? 'Due Soon' : 'Scheduled'}
-                        </span>
-                        <span className="text-[8.5px] font-mono font-bold text-foreground-muted">
-                          {getRelativeTime(todo.due_date)}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
-
-                {activeReminders.length === 0 && (
-                  <div className="text-center py-12 text-[10px] text-foreground-muted opacity-40 select-none border border-dashed border-border/30 rounded-2xl">
-                    No deadlines or reminders scheduled.
-                  </div>
-                )}
-              </div>
-            </div>
-          </aside>
-        )}
-      </div>
-
-      {/* Frosted Glass Edit Modal */}
-      {editingTodo && (
-        <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <Card 
-            hoverable={false}
-            className="w-full max-w-md p-6 shadow-2xl scale-in"
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--glass-border)',
-            }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-5 pb-3 border-b border-border/20">
-              <h3 className="text-sm font-black text-foreground flex items-center gap-2 font-heading">
-                <Edit2 size={14} className="text-[var(--accent)]" />
-                Edit Task Details
-              </h3>
-              <Button 
-                variant="ghost"
-                className="p-1 rounded-lg text-foreground-muted hover:bg-glass-hover hover:text-foreground border-0 bg-transparent flex items-center justify-center"
-                onClick={() => setEditingTodo(null)}
-              >
-                <X size={16} />
-              </Button>
-            </div>
-
-            <div className="flex flex-col gap-4">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Title</label>
-                <Input 
-                  className="w-full text-xs font-semibold" 
-                  value={editForm.title} 
-                  onChange={e => setEditForm(prev => ({ ...prev, title: e.target.value }))}
-                  placeholder="Task title..."
+                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Title</label>
+                <input value={editForm.title} onChange={e => setEditForm(p => ({ ...p, title: e.target.value }))}
+                  style={{ width: '100%', padding: '11px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none', fontFamily: 'inherit' }}
+                  onFocus={e => e.target.style.borderColor = 'rgba(107,92,231,0.4)'}
+                  onBlur={e => e.target.style.borderColor = 'var(--glass-border)'}
                 />
               </div>
-
               <div>
-                <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">
-                  Description / Checklist (- [ ] Task)
-                </label>
-                <Input 
-                  as="textarea"
-                  className="w-full min-h-[110px] py-2 px-3 resize-y font-sans text-xs leading-relaxed" 
-                  value={editForm.description} 
-                  onChange={e => setEditForm(prev => ({ ...prev, description: e.target.value }))}
-                  placeholder="Details or checklists..."
+                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Notes</label>
+                <textarea value={editForm.description} onChange={e => setEditForm(p => ({ ...p, description: e.target.value }))}
+                  rows={3} placeholder="Optional notes…"
+                  style={{ width: '100%', padding: '11px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.85rem', outline: 'none', fontFamily: 'inherit', resize: 'none' }}
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Priority</label>
-                  <select 
-                    className="input w-full text-xs bg-[var(--glass)] text-foreground border-border outline-none focus:border-accent" 
-                    value={editForm.priority}
-                    onChange={e => setEditForm(prev => ({ ...prev, priority: e.target.value }))}
-                  >
-                    <option value="low">Low Priority</option>
-                    <option value="medium">Medium Priority</option>
-                    <option value="high">High Priority</option>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Priority</label>
+                  <select value={editForm.priority} onChange={e => setEditForm(p => ({ ...p, priority: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' }}>
+                    <option value="low">🟢 Low</option>
+                    <option value="medium">🟡 Medium</option>
+                    <option value="high">🔴 High</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="text-[9px] font-black text-foreground-muted uppercase tracking-widest block mb-1">Due Date</label>
-                  <Input 
-                    type="datetime-local" 
-                    className="w-full text-xs" 
-                    value={editForm.due_date}
-                    onChange={e => setEditForm(prev => ({ ...prev, due_date: e.target.value }))}
-                  />
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Due Date</label>
+                  <input type="datetime-local" value={editForm.due_date} onChange={e => setEditForm(p => ({ ...p, due_date: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' }} />
                 </div>
               </div>
             </div>
 
-            <div className="flex gap-2.5 justify-end mt-6 pt-3 border-t border-border/20">
-              <Button 
-                variant="secondary"
-                className="py-2 px-4.5 text-xs font-bold rounded-xl border-border/40"
-                onClick={() => setEditingTodo(null)}
-              >
+            <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+              <button onClick={() => setEditingId(null)} style={{ flex: 1, padding: '11px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.88rem', cursor: 'pointer', fontFamily: 'inherit' }}>
                 Cancel
-              </Button>
-              <Button 
-                onClick={saveEdit}
-                disabled={!editForm.title.trim()}
-                className="py-2 px-5 text-xs font-bold"
-              >
+              </button>
+              <button onClick={saveEdit} disabled={!editForm.title.trim()} style={{ flex: 2, padding: '11px', borderRadius: 14, border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer', fontFamily: 'inherit' }}>
                 Save Changes
-              </Button>
+              </button>
             </div>
-          </Card>
+          </div>
         </div>
       )}
-      
+
+      <style>{`@keyframes floatUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }`}</style>
     </div>
   )
 }

@@ -123,6 +123,19 @@
     --mesh-2: rgba(79, 70, 229, 0.03);
     --mesh-3: rgba(99, 102, 241, 0.03);
 
+    /* Pastel card palette — dark mode (deep tinted surfaces) */
+    --pastel-mint:    rgba(52, 211, 153, 0.12);
+    --pastel-pink:    rgba(251, 113, 133, 0.12);
+    --pastel-lavender:rgba(167, 139, 250, 0.14);
+    --pastel-yellow:  rgba(251, 191, 36,  0.12);
+    --pastel-sky:     rgba(96, 165, 250,  0.12);
+    --pastel-peach:   rgba(251, 146, 60,  0.12);
+
+    /* Pastel text — adapts to dark surfaces */
+    --pastel-text:    var(--text);
+    --pastel-subtext: var(--text-secondary);
+    --pastel-muted:   var(--text-muted);
+
     /* ── Liquid Glass tokens (dark defaults) ── */
     --lg-blur:    32px;
     --lg-opacity: 0.55;
