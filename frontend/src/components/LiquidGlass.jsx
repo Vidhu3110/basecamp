@@ -45,8 +45,13 @@ export default function LiquidGlass() {
     const handler = (e) => {
       if (panelRef.current && !panelRef.current.contains(e.target)) setOpen(false)
     }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    const timer = setTimeout(() => {
+      document.addEventListener('click', handler)
+    }, 0)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('click', handler)
+    }
   }, [open])
 
   const set = (key, value) => setVals(v => ({ ...v, [key]: value }))
