@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { api, invalidateCache } from '../utils/api'
+import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
   Check, ClipboardList, Plus, X, Search, Edit3, Trash2, Folder, FolderOpen,
@@ -21,11 +21,8 @@ export default function PrepChecklistPage() {
 
   useEffect(() => { load() }, [])
   const load = async () => {
-    const res = await api.get('/prep')
-    if (res.ok) {
-      const data = await res.json()
-      setItems(data) // no longer auto-seeding defaults (cleared manually)
-    }
+    const data = await api.getPrep()
+    setItems(data) // no longer auto-seeding defaults (cleared manually)
   }
 
   const seedDefaults = async () => {
@@ -36,8 +33,7 @@ export default function PrepChecklistPage() {
 
   const toggle = async (id, done) => {
     try {
-      await api.put(`/prep/${id}`, { done: !done })
-      invalidateCache('/prep')
+      await api.updatePrep(id, { done: !done })
       load()
     } catch {
       toast.error('Failed to update item')
@@ -48,8 +44,7 @@ export default function PrepChecklistPage() {
     e.preventDefault()
     if (!newItem.text.trim()) return
     try {
-      await api.post('/prep', { category: newItem.category || 'General', text: newItem.text.trim(), done: false })
-      invalidateCache('/prep')
+      await api.addPrep({ category: newItem.category || 'General', text: newItem.text.trim(), done: false })
       setNewItem({ category:'', text:'' }); setShowAdd(false); load()
       toast.success('Topic added')
     } catch {
@@ -60,10 +55,8 @@ export default function PrepChecklistPage() {
   const del = async (id) => {
     if (!window.confirm('Delete this topic?')) return
     try {
-      const res = await api.delete(`/prep/${id}`)
-      if (!res.ok) throw new Error(`Delete failed with status ${res.status}`)
-      invalidateCache('/prep')
-      await load()
+      await api.deletePrep(id)
+      load()
       toast.success('Topic deleted')
     } catch (e) {
       console.error('Delete error:', e)
@@ -80,11 +73,10 @@ export default function PrepChecklistPage() {
     e.preventDefault()
     if (!editingItem || !editingItem.text.trim()) return
     try {
-      await api.put(`/prep/${editingItem.id}`, {
+      await api.updatePrep(editingItem.id, {
         text: editingItem.text.trim(),
         category: editingItem.category || 'General'
       })
-      invalidateCache('/prep')
       setShowEdit(false)
       setEditingItem(null)
       load()
@@ -99,11 +91,9 @@ export default function PrepChecklistPage() {
     if (!window.confirm(`Delete ALL ${items.length} topics from the checklist? This cannot be undone.`)) return
     try {
       for (const item of items) {
-        const res = await api.delete(`/prep/${item.id}`)
-        if (!res.ok) throw new Error(`Failed to delete ${item.id}`)
+        await api.deletePrep(item.id)
       }
-      invalidateCache('/prep')
-      await load()
+      load()
       toast.success('All topics cleared')
     } catch (e) {
       console.error(e)
