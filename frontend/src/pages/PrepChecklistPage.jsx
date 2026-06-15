@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { api } from '../utils/api'
+import { api, invalidateCache } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
   Check, ClipboardList, Plus, X, Search, Edit3, Trash2, Folder, FolderOpen,
@@ -45,6 +45,7 @@ export default function PrepChecklistPage() {
   const toggle = async (id, done) => {
     try {
       await api.put(`/prep/${id}`, { done: !done })
+      invalidateCache('/prep')
       load()
     } catch {
       toast.error('Failed to update item')
@@ -56,6 +57,7 @@ export default function PrepChecklistPage() {
     if (!newItem.text.trim()) return
     try {
       await api.post('/prep', { category: newItem.category || 'General', text: newItem.text.trim(), done: false })
+      invalidateCache('/prep')
       setNewItem({ category:'', text:'' }); setShowAdd(false); load()
       toast.success('Topic added')
     } catch {
@@ -67,6 +69,7 @@ export default function PrepChecklistPage() {
     if (!window.confirm('Delete this topic?')) return
     try {
       await api.delete(`/prep/${id}`)
+      invalidateCache('/prep')
       load()
       toast.success('Topic deleted')
     } catch {
@@ -87,6 +90,7 @@ export default function PrepChecklistPage() {
         text: editingItem.text.trim(),
         category: editingItem.category || 'General'
       })
+      invalidateCache('/prep')
       setShowEdit(false)
       setEditingItem(null)
       load()
