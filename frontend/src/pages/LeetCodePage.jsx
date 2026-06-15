@@ -137,6 +137,34 @@ export default function LeetCodePage() {
     }
   }
 
+  const searchAndFetchProblem = async () => {
+    let query = form.url || form.title
+    if (!query.trim()) return
+    
+    let url = query
+    if (!query.startsWith('http')) {
+      const slug = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      url = `https://leetcode.com/problems/${slug}`
+    }
+    
+    setFetching(true)
+    try {
+      const meta = await api.fetchLCMeta(url)
+      setForm(f => ({
+        ...f,
+        url: url,
+        title: meta.title,
+        difficulty: meta.difficulty,
+        tags: meta.tags?.slice(0, 5) || f.tags,
+      }))
+      toast.success(`Found: ${meta.title} (${meta.difficulty})`)
+    } catch {
+      toast.error("Could not fetch details. Please check spelling or fill manually.")
+    } finally {
+      setFetching(false)
+    }
+  }
+
   const handleOrganize = async () => {
     setOrganizing(true)
     try {
@@ -363,19 +391,29 @@ export default function LeetCodePage() {
                 </button>
               </div>
               <div className="flex flex-col gap-3">
-                <div className="relative">
-                  <Input 
-                    className="text-xs pr-8 w-full" 
-                    placeholder="Paste LeetCode URL or enter title..."
-                    value={form.url || form.title}
-                    onChange={e => handleUrlInput(e.target.value)} 
-                    autoFocus 
-                  />
-                  {fetching && (
-                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                      <Loader size={14} className="text-[var(--accent)] animate-spin" />
-                    </div>
-                  )}
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Input 
+                      className="text-xs pr-8 w-full" 
+                      placeholder="Paste LeetCode URL or enter title..."
+                      value={form.url || form.title}
+                      onChange={e => handleUrlInput(e.target.value)} 
+                      autoFocus 
+                    />
+                    {fetching && (
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                        <Loader size={14} className="text-[var(--accent)] animate-spin" />
+                      </div>
+                    )}
+                  </div>
+                  <Button 
+                    variant="secondary"
+                    className="text-xs shrink-0 py-1.5 px-3"
+                    onClick={searchAndFetchProblem}
+                    disabled={fetching || !(form.url || form.title).trim()}
+                  >
+                    Search & Fetch
+                  </Button>
                 </div>
                 {form.url && (
                   <Input 
@@ -439,77 +477,50 @@ export default function LeetCodePage() {
                 No problems matched filters
               </div>
             )}
-            {sortedTags.map(cat => {
-              const problemsInGroup = groupedProblems[cat]
-              const isExpanded = expandedTags[cat] !== false
+            {filtered.map(p => {
+              const S = STATUS_MAP[p.status] || STATUS_MAP.todo
+              const Icon = S.icon
+              const isSelected = selected?.id === p.id
               return (
-                <div key={cat} className="flex flex-col gap-1">
-                  
-                  {/* Category Directory Header */}
-                  <div 
-                    onClick={() => toggleTag(cat)}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)]/60 cursor-pointer hover:bg-[var(--glass-hover)] hover:border-[var(--border-strong)] transition-all duration-200 select-none shadow-sm hover:shadow"
-                  >
-                    <div className="flex items-center gap-2">
-                      {isExpanded ? <FolderOpen size={14} className="text-amber-500" /> : <Folder size={14} className="text-[var(--text-muted)]" />}
-                      <span className="text-xs font-bold text-[var(--text-secondary)]">{cat}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-[var(--glass-hover)] border border-[var(--border)] text-[var(--text-muted)] font-mono">
-                        {problemsInGroup.length}
-                      </span>
-                      {isExpanded ? <ChevronDown size={12} className="text-[var(--text-muted)]" /> : <ChevronRight size={12} className="text-[var(--text-muted)]" />}
-                    </div>
+                <div 
+                  key={p.id} 
+                  onClick={() => setSelected(p)}
+                  className={`group relative flex items-center justify-between p-2.5 rounded-xl cursor-pointer border-l-2 border-y border-r transition-all duration-200 gap-3
+                    ${isSelected 
+                      ? 'bg-[var(--accent-light)] border-l-[var(--accent)] border-y-[var(--border)] border-r-[var(--border)] shadow-sm' 
+                      : 'border-l-transparent border-y-[var(--border)]/20 border-r-[var(--border)]/20 bg-[var(--card)]/40 hover:border-l-[var(--accent)]/40 hover:border-y-[var(--border)] hover:border-r-[var(--border)] hover:bg-[var(--glass-hover)] shadow-sm hover:shadow'}`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <Icon size={12} style={{ color: S.color }} className="shrink-0" />
+                    <p className={`text-xs truncate font-semibold ${isSelected ? 'text-[var(--text)] font-bold' : 'text-[var(--text-secondary)]'}`}>
+                      {p.title}
+                    </p>
                   </div>
-
-                  {/* Problem Directory Leaves */}
-                  {isExpanded && (
-                    <div className="flex flex-col gap-1.5 pl-3 border-l border-dashed border-[var(--border)]/30 ml-4.5 mt-1 mb-2">
-                      {problemsInGroup.map(p => {
-                        const S = STATUS_MAP[p.status] || STATUS_MAP.todo
-                        const Icon = S.icon
-                        const isSelected = selected?.id === p.id
-                        return (
-                          <div 
-                            key={p.id} 
-                            onClick={() => setSelected(p)}
-                            className={`group relative flex flex-col gap-1.5 p-2.5 rounded-xl cursor-pointer border-l-2 border-y border-r transition-all duration-200
-                              ${isSelected 
-                                ? 'bg-[var(--accent-light)] border-l-[var(--accent)] border-y-[var(--border)] border-r-[var(--border)] shadow-sm' 
-                                : 'border-l-transparent border-y-[var(--border)]/20 border-r-[var(--border)]/20 bg-[var(--card)]/40 hover:border-l-[var(--accent)]/40 hover:border-y-[var(--border)] hover:border-r-[var(--border)] hover:bg-[var(--glass-hover)] shadow-sm hover:shadow'}`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <Icon size={12} style={{ color: S.color }} className="shrink-0" />
-                              <p className={`text-xs flex-1 truncate font-semibold ${isSelected ? 'text-[var(--text)] font-bold' : 'text-[var(--text-secondary)]'}`}>
-                                {p.title}
-                              </p>
-                              <span className={`text-[8px] font-bold py-0.5 px-1.5 rounded-full shrink-0 ${DIFF_STYLE[p.difficulty]}`}>
-                                {p.difficulty}
-                              </span>
-                              <button 
-                                onClick={e => { e.stopPropagation(); deleteProblem(p.id, p.title) }}
-                                className="opacity-0 group-hover:opacity-100 p-0.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center shrink-0"
-                                title="Delete problem"
-                              >
-                                <Trash2 size={11} />
-                              </button>
-                            </div>
-                            {p.tags.length > 1 && (
-                              <div className="flex flex-wrap gap-1 mt-0.5">
-                                {p.tags.slice(1, 4).map(t => (
-                                  <span key={t} className="text-[8px] font-semibold text-[var(--text-muted)] bg-[var(--glass)] px-1.5 py-0.2 rounded border border-[var(--border)]/10">#{t}</span>
-                                ))}
-                                {p.tags.length > 4 && (
-                                  <span className="text-[8px] text-[var(--text-muted)] self-center ml-0.5">+{p.tags.length - 4}</span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
+                  
+                  {/* AI Tags on the side */}
+                  {p.tags && p.tags.length > 0 && (
+                    <div className="hidden sm:flex flex-wrap gap-1 max-w-[140px] justify-end overflow-hidden shrink-0">
+                      {p.tags.slice(0, 2).map(t => (
+                        <span key={t} className="text-[8px] font-semibold text-[var(--text-muted)] bg-[var(--glass)] px-1.5 py-0.5 rounded border border-[var(--border)]/10">
+                          #{t}
+                        </span>
+                      ))}
                     </div>
                   )}
 
+                  {/* Difficulty & Actions */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`text-[8px] font-bold py-0.5 px-1.5 rounded-full shrink-0 ${DIFF_STYLE[p.difficulty]}`}>
+                      {p.difficulty}
+                    </span>
+                    <button 
+                      onClick={e => { e.stopPropagation(); deleteProblem(p.id, p.title) }}
+                      className="opacity-0 group-hover:opacity-100 p-0.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center"
+                      title="Delete problem"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
                 </div>
               )
             })}
