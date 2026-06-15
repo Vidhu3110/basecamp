@@ -4,7 +4,7 @@ const ThemeContext = createContext(null)
 const FontContext = createContext(null)
 
 export const THEMES = [
-  { id: 'light', name: 'Classic Light', desc: 'Minimalist crisp daylight', category: 'Default' },
+  { id: 'light', name: 'Neo Minimal ✨', desc: 'Clean white with soft pastels', category: 'Default' },
   { id: 'dark', name: 'Carbon Dark', desc: 'Sleek dark mode', category: 'Default' },
   { id: 'cat', name: 'Cozy Black Cat 🐈‍⬛', desc: 'Cozy amber highlights with paw prints', category: 'Cozy' },
   { id: 'sage', name: 'Sage Garden 🌿', desc: 'Restorative forest & green pastel', category: 'Calm' },
@@ -51,9 +51,9 @@ export function ThemeProvider({ children }) {
       const saved = localStorage.getItem('dashboard_theme')
       const validIds = THEMES.map(t => t.id)
       if (saved && validIds.includes(saved)) return saved
-      return 'dark'
+      return 'light'
     } catch (_) {
-      return 'dark'
+      return 'light'
     }
   })
 
@@ -71,7 +71,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     const saved = localStorage.getItem('dashboard_theme')
     const validIds = THEMES.map(t => t.id)
-    const themeToApply = (saved && validIds.includes(saved)) ? saved : 'dark'
+    const themeToApply = (saved && validIds.includes(saved)) ? saved : 'light'
     setTheme(themeToApply)
     applyTheme(themeToApply)
   }, [])
@@ -164,7 +164,7 @@ export const useTheme = () => {
   const context = useContext(ThemeContext)
   if (!context) {
     return {
-      theme: 'dark',
+      theme: 'light',
       setTheme: () => {},
       toggleTheme: () => {},
       themes: THEMES

@@ -22,64 +22,70 @@
 
 @layer base {
 
-  /* ── Light mode (kept for theme compatibility) ── */
+  /* ── Neo Minimal Light (default) ── */
   :root {
-    --bg: #f6f6f3;
-    --bg-2: #eeeee9;
-    --surface: rgba(255, 255, 255, 0.65);
-    --card: rgba(255, 255, 255, 0.72);
-    --glass: rgba(255, 255, 255, 0.42);
-    --glass-hover: rgba(255, 255, 255, 0.62);
-    --glass-border: rgba(0, 0, 0, 0.06);
+    --bg: #F7F7F5;
+    --bg-2: #EFEFE9;
+    --surface: rgba(255, 255, 255, 0.95);
+    --card: #FFFFFF;
+    --glass: rgba(255, 255, 255, 0.7);
+    --glass-hover: rgba(255, 255, 255, 0.9);
+    --glass-border: rgba(0, 0, 0, 0.07);
     --glass-border-subtle: rgba(0, 0, 0, 0.04);
-    --glass-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 8px 32px rgba(0,0,0,0.06);
-    --glass-shadow-lg: 0 2px 6px rgba(0,0,0,0.04), 0 24px 64px rgba(0,0,0,0.08);
+    --glass-shadow: 0 1px 2px rgba(0,0,0,0.03), 0 4px 16px rgba(0,0,0,0.06);
+    --glass-shadow-lg: 0 2px 6px rgba(0,0,0,0.04), 0 16px 48px rgba(0,0,0,0.08);
     --border: rgba(0, 0, 0, 0.07);
-    --border-strong: rgba(0, 0, 0, 0.13);
-    --text: #1a1a1a;
-    --text-secondary: #3d3d3d;
-    --text-muted: #868686;
-    --text-muted-2: #ababab;
+    --border-strong: rgba(0, 0, 0, 0.12);
+    --text: #111111;
+    --text-secondary: #444444;
+    --text-muted: #888888;
+    --text-muted-2: #bbbbbb;
 
-    --accent: #7C6CFF;
-    --accent-rgb: 124, 108, 255;
+    --accent: #6B5CE7;
+    --accent-rgb: 107, 92, 231;
     --accent-2: #a78bfa;
     --accent-3: #00c2a8;
-    --accent-hover: #6B5CE6;
-    --accent-light: rgba(124, 108, 255, 0.07);
-    --accent-glow: rgba(124, 108, 255, 0.12);
+    --accent-hover: #5a4dd0;
+    --accent-light: rgba(107, 92, 231, 0.08);
+    --accent-glow: rgba(107, 92, 231, 0.10);
     --accent-danger: #ef4444;
     --accent-warn: #f59e0b;
+
+    /* Pastel card palette */
+    --pastel-mint:    #C9EDE6;
+    --pastel-pink:    #FFD6E7;
+    --pastel-lavender:#E5D8F8;
+    --pastel-yellow:  #FFF3C4;
+    --pastel-sky:     #D4EEFF;
+    --pastel-peach:   #FFE8D6;
 
     --sidebar-w: 240px;
     --sidebar-w-collapsed: 72px;
     --topbar-h: 52px;
     --dock-w: 72px;
 
-    --sidebar-bg: color-mix(in srgb, var(--bg-2) 85%, transparent);
-    --topbar-bg: color-mix(in srgb, var(--bg-2) 85%, transparent);
-    --glass-l2-bg: color-mix(in srgb, var(--surface) 85%, transparent);
-    --ai-drawer-bg: color-mix(in srgb, var(--card) 95%, transparent);
+    --sidebar-bg: rgba(255,255,255,0.85);
+    --topbar-bg:  rgba(247,247,245,0.9);
+    --glass-l2-bg: rgba(255,255,255,0.92);
+    --ai-drawer-bg: rgba(255,255,255,0.96);
 
-    --mesh-1: rgba(124, 108, 255, 0.06);
-    --mesh-2: rgba(99, 102, 241, 0.05);
-    --mesh-3: rgba(0, 194, 168, 0.04);
+    --mesh-1: rgba(107, 92, 231, 0.04);
+    --mesh-2: rgba(99, 102, 241, 0.03);
+    --mesh-3: rgba(0, 194, 168, 0.03);
 
-    /* Module identity hues */
     --hue-kanban: #3b82f6;
     --hue-habits: #10b981;
     --hue-pomodoro: #ef4444;
     --hue-cook: #f97316;
     --hue-leetcode: #eab308;
     --hue-notes: #14b8a6;
-    --hue-ai: #7C6CFF;
+    --hue-ai: #6B5CE7;
 
-    /* ── Liquid Glass tokens (JS-driven via LiquidGlass.jsx) ── */
-    --lg-blur:    32px;
-    --lg-opacity: 0.55;
+    --lg-blur:    20px;
+    --lg-opacity: 0.7;
     --lg-tint:    0;
-    --lg-glow:    0.08;
-    --lg-border:  0.12;
+    --lg-glow:    0.05;
+    --lg-border:  0.10;
   }
 
   /* ── Refined Glass — Dark (default) ── */
@@ -176,12 +182,14 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    opacity: 0.15;
+    opacity: 0.04;
     background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.5'/%3E%3C/svg%3E");
     background-repeat: repeat;
     background-size: 200px 200px;
-    mix-blend-mode: overlay;
+    mix-blend-mode: multiply;
   }
+
+  .dark body::after { opacity: 0.15; mix-blend-mode: overlay; }
 
   code, pre, kbd {
     font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
