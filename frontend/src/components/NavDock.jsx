@@ -55,7 +55,6 @@ const GROUPS = [
     items: [
       { id: 'gmail',     label: 'Emails',         icon: Mail },
       { id: 'bookmarks', label: 'Bookmarks',      icon: Bookmark },
-      { id: 'notion',    label: 'Notion',         icon: NotebookText },
       { id: 'documents', label: 'Documents',      icon: FolderOpen },
     ],
   },

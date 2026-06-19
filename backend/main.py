@@ -334,6 +334,8 @@ def init_db():
             status TEXT DEFAULT 'todo',
             priority TEXT DEFAULT 'medium',
             due_date TEXT,
+            category TEXT DEFAULT 'This week',
+            task_type TEXT DEFAULT 'General',
             created_at TEXT DEFAULT (datetime('now')),
             updated_at TEXT DEFAULT (datetime('now'))
         );
@@ -514,6 +516,18 @@ def init_db():
             created_at    TEXT DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_timetable_user ON timetable_events(user_id, day_of_week);
+
+        -- ── Drawings ────────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS drawings (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL,
+            title         TEXT NOT NULL,
+            category      TEXT DEFAULT 'General',
+            content       TEXT DEFAULT '{"elements":[],"appState":{},"files":{}}',
+            created_at    TEXT DEFAULT (datetime('now')),
+            updated_at    TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_drawings_user ON drawings(user_id);
     """)
     # FTS5 virtual table must be created separately (not inside executescript)
     conn.execute("""
@@ -543,6 +557,13 @@ def migrate_db():
     cf_cols = {row[1] for row in conn.execute("PRAGMA table_info(code_files)").fetchall()}
     if "category" not in cf_cols:
         conn.execute("ALTER TABLE code_files ADD COLUMN category TEXT DEFAULT 'General'")
+    conn.commit()
+    # Migrate todos table
+    todos_cols = {row[1] for row in conn.execute("PRAGMA table_info(todos)").fetchall()}
+    if "category" not in todos_cols:
+        conn.execute("ALTER TABLE todos ADD COLUMN category TEXT DEFAULT 'This week'")
+    if "task_type" not in todos_cols:
+        conn.execute("ALTER TABLE todos ADD COLUMN task_type TEXT DEFAULT 'General'")
     conn.commit()
     # Migrate documents table to add tags
     doc_cols = {row[1] for row in conn.execute("PRAGMA table_info(documents)").fetchall()}
@@ -1070,6 +1091,8 @@ class TodoCreate(BaseModel):
     status: str = "todo"
     priority: str = "medium"
     due_date: Optional[str] = None
+    category: str = "This week"
+    task_type: str = "General"
 
 class TodoUpdate(BaseModel):
     title: Optional[str] = None
@@ -1077,6 +1100,8 @@ class TodoUpdate(BaseModel):
     status: Optional[str] = None
     priority: Optional[str] = None
     due_date: Optional[str] = None
+    category: Optional[str] = None
+    task_type: Optional[str] = None
 
 @app.get("/api/todos")
 def get_todos(uid: int = Depends(verify_token)):
@@ -1089,8 +1114,8 @@ def get_todos(uid: int = Depends(verify_token)):
 def create_todo(todo: TodoCreate, uid: int = Depends(verify_token)):
     conn = get_db()
     cur = conn.execute(
-        "INSERT INTO todos (user_id,title,description,status,priority,due_date) VALUES (?,?,?,?,?,?)",
-        (uid, todo.title, todo.description, todo.status, todo.priority, todo.due_date)
+        "INSERT INTO todos (user_id,title,description,status,priority,due_date,category,task_type) VALUES (?,?,?,?,?,?,?,?)",
+        (uid, todo.title, todo.description, todo.status, todo.priority, todo.due_date, todo.category, todo.task_type)
     )
     conn.commit()
     row = conn.execute("SELECT * FROM todos WHERE id=?", (cur.lastrowid,)).fetchone()
@@ -1279,6 +1304,146 @@ Do not include any Markdown formatting, code block markers, or extra text.
     finally:
         conn.close()
     return {"message": "Organized notes successfully"}
+
+
+# ─── DRAWINGS ──────────────────────────────────────────────────────────────────
+
+class DrawingCreate(BaseModel):
+    title: str
+    category: str = "General"
+    content: str = '{"elements":[],"appState":{},"files":{}}'
+
+class DrawingUpdate(BaseModel):
+    title: Optional[str] = None
+    category: Optional[str] = None
+    content: Optional[str] = None
+
+@app.get("/api/drawings")
+def get_drawings(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM drawings WHERE user_id=? ORDER BY updated_at DESC", (uid,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/drawings")
+def create_drawing(drawing: DrawingCreate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO drawings (user_id, title, category, content) VALUES (?, ?, ?, ?)",
+        (uid, drawing.title, drawing.category, drawing.content)
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM drawings WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.get("/api/drawings/{drawing_id}")
+def get_drawing(drawing_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Drawing not found")
+    return dict(row)
+
+@app.put("/api/drawings/{drawing_id}")
+def update_drawing(drawing_id: int, drawing: DrawingUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    # verify existence
+    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Drawing not found")
+        
+    fields, vals = [], []
+    drawing_dict = drawing.dict(exclude_unset=True)
+    for k, v in drawing_dict.items():
+        fields.append(f"{k}=?")
+        vals.append(v)
+    
+    if fields:
+        fields.append("updated_at=datetime('now')")
+        vals.extend([drawing_id, uid])
+        conn.execute(f"UPDATE drawings SET {', '.join(fields)} WHERE id=? AND user_id=?", vals)
+        conn.commit()
+        
+    updated = conn.execute("SELECT * FROM drawings WHERE id=?", (drawing_id,)).fetchone()
+    conn.close()
+    return dict(updated)
+
+@app.delete("/api/drawings/{drawing_id}", status_code=204)
+def delete_drawing(drawing_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Drawing not found")
+    conn.execute("DELETE FROM drawings WHERE id=? AND user_id=?", (drawing_id, uid))
+    conn.commit()
+    conn.close()
+    return None
+
+@app.post("/api/drawings/auto-organize")
+async def auto_organize_drawings(uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        drawings = conn.execute("SELECT id, title, category FROM drawings WHERE user_id=?", (uid,)).fetchall()
+        if not drawings:
+            return []
+            
+        prompt = f"""You are an AI assistant helping organize a user's drawing boards/sketches.
+Categorize each drawing into one of the following exact categories:
+- 'Sketches' (for casual, messy drawings, random art, whiteboard doodles, or generic quick sketches)
+- 'System Architecture' (for databases, servers, cloud architecture, system design, high level design, backend components, scaling diagrams)
+- 'Flowcharts' (for logic flows, process steps, sequence diagrams, workflow paths, arrows/logic)
+- 'UI Wireframes' (for user interface screens, web designs, mobile apps layout, landing pages, frontend mockups)
+- 'General' (if it doesn't clearly fit any of the above)
+
+Here are the drawing titles:
+{json.dumps([{"id": d["id"], "title": d["title"]} for d in drawings])}
+
+Respond ONLY with a valid JSON object mapping each drawing ID (as a string key) to one of the exact category names listed above.
+Do not include any Markdown formatting, code block markers, or extra text.
+"""
+        try:
+            msg = await _ai_complete([
+                {"role": "system", "content": "You are a JSON assistant."},
+                {"role": "user", "content": prompt}
+            ])
+            res_text = msg.get("content", "").strip()
+            if res_text.startswith("```"):
+                res_text = re.sub(r"^```(?:json)?\n", "", res_text)
+                res_text = re.sub(r"\n```$", "", res_text)
+            res_json = json.loads(res_text)
+            for d_id_str, category_name in res_json.items():
+                d_id = int(d_id_str)
+                cleaned_cat = category_name.strip()
+                if cleaned_cat in ['Sketches', 'System Architecture', 'Flowcharts', 'UI Wireframes', 'General']:
+                    conn.execute("UPDATE drawings SET category=?, updated_at=datetime('now') WHERE id=? AND user_id=?", (cleaned_cat, d_id, uid))
+            conn.commit()
+        except Exception as e:
+            print("Error in AI organize drawings, falling back to rule-based:", e)
+            for d in drawings:
+                d_id = d["id"]
+                title_lower = d["title"].lower()
+                category_name = 'General'
+                
+                if any(x in title_lower for x in ["system", "architecture", "db", "database", "server", "hld", "cloud", "scaling", "distribute", "cluster"]):
+                    category_name = 'System Architecture'
+                elif any(x in title_lower for x in ["flow", "chart", "diagram", "sequence", "step", "pipeline"]):
+                    category_name = 'Flowcharts'
+                elif any(x in title_lower for x in ["ui", "ux", "wireframe", "mockup", "screen", "design", "page", "frontend", "layout"]):
+                    category_name = 'UI Wireframes'
+                elif any(x in title_lower for x in ["sketch", "draw", "doodle", "art", "whiteboard"]):
+                    category_name = 'Sketches'
+                
+                conn.execute("UPDATE drawings SET category=?, updated_at=datetime('now') WHERE id=? AND user_id=?", (category_name, d_id, uid))
+            conn.commit()
+            
+        updated_rows = conn.execute("SELECT * FROM drawings WHERE user_id=? ORDER BY updated_at DESC", (uid,)).fetchall()
+        return [dict(r) for r in updated_rows]
+    finally:
+        conn.close()
 
 
 # ─── LEETCODE ─────────────────────────────────────────────────────────────────

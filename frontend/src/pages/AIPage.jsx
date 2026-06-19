@@ -496,9 +496,9 @@ export default function AIPage({ setActive }) {
                   </div>
                   <button
                     onClick={e => { e.stopPropagation(); deleteConversation(conv.id) }}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 6, opacity: 0, transition: 'opacity 0.15s' }}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4, borderRadius: 6, opacity: 0.5, transition: 'opacity 0.15s' }}
                     onMouseEnter={e => e.currentTarget.style.opacity = '1'}
-                    onMouseLeave={e => e.currentTarget.style.opacity = '0'}
+                    onMouseLeave={e => e.currentTarget.style.opacity = '0.5'}
                   >
                     <Trash2 size={13} />
                   </button>

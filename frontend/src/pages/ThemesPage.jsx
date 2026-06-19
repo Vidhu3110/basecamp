@@ -1,6 +1,7 @@
 import { useTheme, useFont } from '../hooks/useTheme'
-import { Palette, Check, Sun, Moon, Monitor, Cat, Leaf, Type, Flame, Sparkles, Sunset, Trees, Flower2 } from 'lucide-react'
+import { Palette, Check, Sun, Moon, Monitor, Cat, Leaf, Type, Flame, Sparkles, Sunset, Trees, Flower2, Droplets } from 'lucide-react'
 import { Card, Button, PageTransition } from '../components/shared'
+import LiquidGlass from '../components/LiquidGlass'
 
 export default function ThemesPage() {
   const { theme, setTheme, themes } = useTheme() || { themes: [] }
@@ -171,6 +172,22 @@ export default function ThemesPage() {
                   </button>
                 )
               })}
+            </div>
+          </Card>
+
+          {/* Liquid Glass Customizer */}
+          <Card hoverable={false} className="p-6 md:p-8 border border-[var(--border)] bg-[var(--surface)]">
+            <div className="mb-6 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center bg-[var(--accent-light)] border border-[var(--accent)]/15 text-[var(--accent)]">
+                <Droplets size={16} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[var(--text)] font-heading">Liquid Glass Customizer</h2>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">Fine-tune workspace overlay blur, transparency levels, glows, and borders.</p>
+              </div>
+            </div>
+            <div className="max-w-xl">
+              <LiquidGlass inline />
             </div>
           </Card>
         </section>

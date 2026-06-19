@@ -9,7 +9,7 @@ import { useToast } from './Toast'
 
 const PAGE_LABELS = {
   home: 'Overview', todos: 'Kanban', notes: 'Notes', leetcode: 'LeetCode',
-  hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail', notion: 'Notion',
+  hld: 'System Design', bookmarks: 'Bookmarks', gmail: 'Gmail',
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
   draw: 'Drawing Board', prep: 'Prep Checklist', 'dsa-topics': 'DSA Topics', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',

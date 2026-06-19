@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
+import { useTheme } from '../hooks/useTheme'
 import {
-  Plus, Trash2, Flag, Calendar, X,
-  CheckCircle2, Circle, BellRing, Clock,
-  AlertTriangle, Edit2, Check, Search
+  Plus, Trash2, Calendar, X, Check,
+  Circle, Clock, ChevronDown, ChevronRight,
+  Share2, MoreHorizontal, CheckCircle2,
+  Folder, Layers, AlertCircle, Edit2
 } from 'lucide-react'
 
 const PRIORITY = {
@@ -13,533 +15,810 @@ const PRIORITY = {
   low:    { label: 'Low',    color: '#10b981', bg: 'var(--pastel-mint)' },
 }
 
-const isOverdue  = (d, s) => d && s !== 'done' && new Date(d) < new Date()
-const isDueSoon  = (d, s) => { if (!d || s === 'done') return false; const ms = new Date(d) - new Date(); return ms > 0 && ms < 86400000 }
-const relTime    = (d) => {
-  if (!d) return ''
-  const ms = new Date(d) - new Date(), neg = ms < 0, abs = Math.abs(ms)
-  const days = Math.floor(abs / 86400000), hrs = Math.floor(abs / 3600000), mins = Math.floor(abs / 60000)
-  if (days > 0)  return neg ? `${days}d ago` : `in ${days}d`
-  if (hrs > 0)   return neg ? `${hrs}h ago`  : `in ${hrs}h`
-  return neg ? `${mins}m ago` : `in ${mins}m`
+const CATEGORIES = ['This week', 'This month', 'Personal', 'Books read']
+
+const CARD_IMAGES = [
+  '/fluid_art_pink.png',
+  '/fluid_art_blue.png',
+  '/fluid_art_green.png'
+]
+
+const getStartOfWeek = (d) => {
+  const date = new Date(d)
+  const day = date.getDay()
+  const diff = date.getDate() - day + (day === 0 ? -6 : 1) // adjust when day is sunday
+  const start = new Date(date.setDate(diff))
+  start.setHours(0, 0, 0, 0)
+  return start
 }
-const fmtDate = (d) => {
-  if (!d) return ''
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+
+const getWeekNumber = (d) => {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const dayNum = date.getUTCDay() || 7
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7)
 }
+
+const getWeekHeaderLabel = (weekStart) => {
+  const optionsMonth = { month: 'long' }
+  const startMonth = weekStart.toLocaleDateString([], optionsMonth)
+  const startYear = weekStart.getFullYear()
+  
+  const endOfWeek = new Date(weekStart)
+  endOfWeek.setDate(weekStart.getDate() + 6)
+  const endMonth = endOfWeek.toLocaleDateString([], optionsMonth)
+  const endYear = endOfWeek.getFullYear()
+  
+  if (startYear !== endYear) {
+    return `${startMonth} ${startYear} - ${endMonth} ${endYear}`
+  }
+  if (startMonth !== endMonth) {
+    return `${startMonth} - ${endMonth} ${startYear}`
+  }
+  return `${startMonth} ${startYear}`
+}
+
+const TASK_TYPES = [
+  { label: 'Data at risk', bg: '#fecfef', iconColor: '#d6688b' },
+  { label: 'Meet', bg: '#d7e3f4', iconColor: '#3f6296' },
+  { label: 'Design team', bg: '#d1ede6', iconColor: '#2b7a66' },
+  { label: 'Development team', bg: '#fbcfee', iconColor: '#b24f8d' },
+  { label: 'General', bg: '#f4f4f5', iconColor: '#71717a' },
+]
 
 export default function TodosPage() {
   const { toast } = useToast()
-  const [todos, setTodos]           = useState([])
-  const [search, setSearch]         = useState('')
-  const [form, setForm]             = useState({ title: '', priority: 'medium', due_date: '' })
-  const [showForm, setShowForm]     = useState(false)
-  const [editingId, setEditingId]   = useState(null)
-  const [editForm, setEditForm]     = useState({ title: '', priority: 'medium', due_date: '', description: '' })
-  const [filterPri, setFilterPri]   = useState('all')
-
-  useEffect(() => { api.getTodos().then(setTodos) }, [])
-
-  const active   = todos.filter(t => t.status !== 'done')
-  const done     = todos.filter(t => t.status === 'done')
-  const reminders = active.filter(t => t.due_date).sort((a, b) => new Date(a.due_date) - new Date(b.due_date))
-  const todoReminders = active.filter(t => !t.due_date)
-
-  const filtered = active.filter(t => {
-    const matchSearch = !search || t.title.toLowerCase().includes(search.toLowerCase())
-    const matchPri    = filterPri === 'all' || t.priority === filterPri
-    return matchSearch && matchPri
+  const { theme } = useTheme() || {}
+  const [todos, setTodos] = useState([])
+  const [expanded, setExpanded] = useState({
+    'This week': true,
+    'This month': false,
+    'Personal': true,
+    'Books read': false
+  })
+  
+  // Sidebar input state for each folder
+  const [inputVals, setInputVals] = useState({
+    'This week': '',
+    'This month': '',
+    'Personal': '',
+    'Books read': ''
   })
 
-  const addTodo = async () => {
-    if (!form.title.trim()) return
+  // Edit/Create modal state
+  const [editingId, setEditingId] = useState(null) // 'new' or todo ID
+  const [editForm, setEditForm] = useState({
+    title: '',
+    priority: 'medium',
+    category: 'This week',
+    due_date: '',
+    description: '',
+    task_type: 'General'
+  })
+
+  // Active day selection in timeline
+  const [activeDay, setActiveDay] = useState(() => {
+    const day = new Date().getDay()
+    return (day + 6) % 7
+  })
+
+  // Selected calendar week start date
+  const [currentWeekStart, setCurrentWeekStart] = useState(() => getStartOfWeek(new Date()))
+
+  // Selected task type filter state ('all' or type label)
+  const [selectedTaskType, setSelectedTaskType] = useState('all')
+
+  useEffect(() => {
+    api.getTodos().then(setTodos).catch(() => toast.error('Failed to load tasks'))
+  }, [toast])
+
+  const toggleFolder = (folder) => {
+    setExpanded(prev => ({ ...prev, [folder]: !prev[folder] }))
+  }
+
+  const handleInputChange = (folder, val) => {
+    setInputVals(prev => ({ ...prev, [folder]: val }))
+  }
+
+  // Add todo inline in specific category
+  const handleAddInline = async (folder) => {
+    const title = inputVals[folder].trim()
+    if (!title) return
     try {
-      const t = await api.createTodo({ ...form, status: 'todo', description: '' })
+      const t = await api.createTodo({
+        title,
+        priority: 'medium',
+        due_date: '',
+        category: folder,
+        status: 'todo',
+        description: ''
+      })
       setTodos(prev => [t, ...prev])
-      setForm({ title: '', priority: 'medium', due_date: '' })
-      setShowForm(false)
-      toast.success(`"${t.title}" added`)
-    } catch { toast.error('Failed to add') }
+      setInputVals(prev => ({ ...prev, [folder]: '' }))
+      toast.success(`"${title}" added to ${folder}`)
+    } catch {
+      toast.error('Failed to add task')
+    }
   }
 
-  const complete = async (id) => {
+  // Toggle todo status between done and todo
+  const toggleTodo = async (todo) => {
     try {
-      const todo = todos.find(x => x.id === id)
-      await api.deleteTodo(id)
-      setTodos(prev => prev.filter(x => x.id !== id))
-      toast.success(`"${todo?.title || 'Task'}" completed and removed! 🎉`)
-    } catch { toast.error('Failed to complete') }
+      const newStatus = todo.status === 'done' ? 'todo' : 'done'
+      const updated = await api.updateTodo(todo.id, { status: newStatus })
+      setTodos(prev => prev.map(x => x.id === todo.id ? updated : x))
+      if (newStatus === 'done') {
+        toast.success(`"${todo.title}" completed! 🎉`)
+      } else {
+        toast.success(`"${todo.title}" is active again`)
+      }
+    } catch {
+      toast.error('Failed to update task')
+    }
   }
 
-  const uncomplete = async (id) => {
-    try {
-      const t = await api.updateTodo(id, { status: 'todo' })
-      setTodos(prev => prev.map(x => x.id === id ? t : x))
-    } catch { toast.error('Failed') }
-  }
-
+  // Delete todo
   const deleteTodo = async (id, title) => {
+    if (!window.confirm(`Delete "${title}"?`)) return
     try {
       await api.deleteTodo(id)
       setTodos(prev => prev.filter(x => x.id !== id))
       toast.success(`"${title}" deleted`)
-    } catch { toast.error('Failed to delete') }
+    } catch {
+      toast.error('Failed to delete')
+    }
   }
 
-  const openEdit = (t) => { setEditingId(t.id); setEditForm({ title: t.title, priority: t.priority || 'medium', due_date: t.due_date || '', description: t.description || '' }) }
+  const openEdit = (t) => {
+    setEditingId(t.id)
+    setEditForm({
+      title: t.title,
+      priority: t.priority || 'medium',
+      category: t.category || 'This week',
+      due_date: t.due_date || '',
+      description: t.description || '',
+      task_type: t.task_type || 'General'
+    })
+  }
 
   const saveEdit = async () => {
     if (!editForm.title.trim()) return
     try {
-      const t = await api.updateTodo(editingId, editForm)
-      setTodos(prev => prev.map(x => x.id === editingId ? t : x))
+      if (editingId === 'new') {
+        const t = await api.createTodo({
+          title: editForm.title.trim(),
+          priority: editForm.priority,
+          category: editForm.category,
+          due_date: editForm.due_date,
+          status: 'todo',
+          description: editForm.description,
+          task_type: editForm.task_type || 'General'
+        })
+        setTodos(prev => [t, ...prev])
+        toast.success(`"${t.title}" created!`)
+      } else {
+        const t = await api.updateTodo(editingId, editForm)
+        setTodos(prev => prev.map(x => x.id === editingId ? t : x))
+        toast.success('Task updated')
+      }
       setEditingId(null)
-      toast.success('Task updated')
-    } catch { toast.error('Failed to update') }
+    } catch {
+      toast.error('Failed to save task')
+    }
   }
 
-  const S = {
-    page: { display: 'grid', gridTemplateColumns: '1fr 300px', gap: 24, alignItems: 'start', paddingBottom: 40 },
-    card: { background: 'var(--card)', borderRadius: 24, border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow)' },
+  // Task type filter predicate
+  const matchesTaskType = (todo) => {
+    if (selectedTaskType === 'all') return true
+    return (todo.task_type || 'General').toLowerCase() === selectedTaskType.toLowerCase()
+  }
+
+  // Filter tasks based on the active task type selector
+  const filteredTodos = todos.filter(matchesTaskType)
+
+  // Map a date string into a calendar day index (0-6) and time slot
+  const getDayIndexAndSlot = (dateStr) => {
+    if (!dateStr) return null
+    try {
+      const date = new Date(dateStr)
+      if (isNaN(date.getTime())) return null
+      
+      // Check if todo falls in the current active week
+      const weekStart = new Date(currentWeekStart)
+      weekStart.setHours(0, 0, 0, 0)
+      const weekEnd = new Date(weekStart)
+      weekEnd.setDate(weekStart.getDate() + 7)
+      
+      if (date < weekStart || date >= weekEnd) {
+        return null
+      }
+      
+      const day = (date.getDay() + 6) % 7 // Monday = 0, Sunday = 6
+      const hours = date.getHours()
+      const minutes = date.getMinutes()
+      
+      const isAllDay = !dateStr.includes('T') || (hours === 0 && minutes === 0)
+      const slot = isAllDay ? 'All Day' : `${hours}:00`
+      const timeLabel = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      return { day, slot, hour: hours, isAllDay, timeLabel }
+    } catch {
+      return null
+    }
+  }
+
+  // Parse actual DB todos into calendar events
+  const dbEvents = filteredTodos
+    .map(todo => {
+      const mapped = getDayIndexAndSlot(todo.due_date)
+      if (!mapped) return null
+      
+      let bg = 'var(--pastel-mint)'
+      let border = 'rgba(16, 185, 129, 0.25)'
+      let color = 'var(--text)'
+      if (todo.priority === 'high') {
+        bg = 'var(--pastel-pink)'
+        border = 'rgba(239, 68, 68, 0.25)'
+      } else if (todo.priority === 'medium') {
+        bg = 'var(--pastel-yellow)'
+        border = 'rgba(245, 158, 11, 0.25)'
+      }
+      
+      return {
+        id: todo.id,
+        todo,
+        day: mapped.day,
+        time: mapped.slot,
+        hour: mapped.hour,
+        isAllDay: mapped.isAllDay,
+        title: todo.title,
+        timeLabel: mapped.timeLabel,
+        bg,
+        border,
+        color,
+        isDb: true
+      }
+    })
+    .filter(Boolean)
+
+  const mergedEvents = dbEvents
+
+  // Default grid hours range: 9 AM to 5 PM
+  let startHour = 9
+  let endHour = 17
+  
+  const visibleEventHours = dbEvents.filter(e => !e.isAllDay).map(e => e.hour)
+  if (visibleEventHours.length > 0) {
+    startHour = Math.min(startHour, ...visibleEventHours)
+    endHour = Math.max(endHour, ...visibleEventHours)
+  }
+  
+  const timeSlots = ['All Day']
+  for (let h = startHour; h <= endHour; h++) {
+    timeSlots.push(`${h}:00`)
+  }
+
+  // Handle cell clicks to schedule a new task
+  const handleCellClick = (dayIndex, timeSlot) => {
+    const targetDate = new Date(currentWeekStart)
+    targetDate.setDate(currentWeekStart.getDate() + dayIndex)
+    
+    let hourNum = 9
+    let minNum = 0
+    if (timeSlot !== 'All Day') {
+      const [hourVal] = timeSlot.split(':')
+      hourNum = parseInt(hourVal, 10)
+    }
+    targetDate.setHours(hourNum, minNum, 0, 0)
+    
+    const year = targetDate.getFullYear()
+    const month = String(targetDate.getMonth() + 1).padStart(2, '0')
+    const day = String(targetDate.getDate()).padStart(2, '0')
+    const hoursStr = String(targetDate.getHours()).padStart(2, '0')
+    const minutesStr = String(targetDate.getMinutes()).padStart(2, '0')
+    const defaultDate = `${year}-${month}-${day}T${hoursStr}:${minutesStr}`
+    
+    setEditingId('new')
+    setEditForm({
+      title: '',
+      priority: 'medium',
+      category: 'This week',
+      due_date: defaultDate,
+      task_type: selectedTaskType === 'all' ? 'General' : selectedTaskType,
+      description: ''
+    })
+  }
+
+  // Handle event blocks click
+  const handleEventClick = (e, block) => {
+    e.stopPropagation()
+    if (block.isDb) {
+      openEdit(block.todo)
+    }
+  }
+
+  // Slice todos list for bottom tasks deck
+  const inProgressList = todos.filter(t => t.status !== 'done').slice(0, 8)
+
+  const weekDates = []
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(currentWeekStart)
+    d.setDate(currentWeekStart.getDate() + i)
+    weekDates.push(d)
+  }
+
+  const WEEK_DAYS = weekDates.map((dateObj, idx) => {
+    const dayOfMonth = dateObj.getDate()
+    const numStr = dayOfMonth < 10 ? `0${dayOfMonth}` : `${dayOfMonth}`
+    const labels = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+    
+    const today = new Date()
+    const isToday = dateObj.getDate() === today.getDate() &&
+                    dateObj.getMonth() === today.getMonth() &&
+                    dateObj.getFullYear() === today.getFullYear()
+
+    return {
+      num: numStr,
+      label: labels[idx],
+      date: dateObj,
+      active: activeDay === idx,
+      isToday
+    }
+  })
+
+  const handleTaskTypeToggle = (label) => {
+    setSelectedTaskType(prev => prev === label ? 'all' : label)
+  }
+
+  const navigateWeek = (weeksToMove) => {
+    const nextWeek = new Date(currentWeekStart)
+    nextWeek.setDate(currentWeekStart.getDate() + weeksToMove * 7)
+    setCurrentWeekStart(nextWeek)
+  }
+
+  const formatSlotHeader = (slot) => {
+    if (slot === 'All Day') return 'All Day'
+    const hour = parseInt(slot.split(':')[0], 10)
+    if (hour === 12) return 'noon'
+    const ampm = hour >= 12 ? 'pm' : 'am'
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12
+    return `${displayHour} ${ampm}`
+  }
+
+  const getTaskTypeCount = (label) => {
+    return todos.filter(t => (t.task_type || 'General').toLowerCase() === label.toLowerCase()).length
   }
 
   return (
-    <div style={S.page}>
-
-      {/* ── LEFT — Todo list ─────────────────────────────────────────── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-          <div>
-            <h1 style={{ fontWeight: 800, fontSize: '1.6rem', color: 'var(--text)', letterSpacing: '-0.03em' }}>To-Do List</h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginTop: 2 }}>
-              {active.length} tasks · {done.length} completed
-            </p>
-          </div>
-          <button onClick={() => setShowForm(v => !v)} style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            background: 'var(--accent)', color: '#fff', border: 'none',
-            borderRadius: 16, padding: '11px 20px', fontWeight: 700, fontSize: '0.88rem',
-            cursor: 'pointer', boxShadow: '0 4px 20px rgba(107,92,231,0.3)',
-            transition: 'all 0.2s',
-          }}
-            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-            onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
-          >
-            <Plus size={16} /> Add Task
-          </button>
-        </div>
-
-        {/* Progress bar */}
-        <div style={{ ...S.card, padding: '16px 20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-            <span>Overall progress</span>
-            <span style={{ color: 'var(--accent)' }}>{todos.length > 0 ? Math.round((done.length / todos.length) * 100) : 0}%</span>
-          </div>
-          <div style={{ height: 8, background: 'var(--bg)', borderRadius: 99, overflow: 'hidden' }}>
-            <div style={{
-              height: '100%', borderRadius: 99, transition: 'width 0.8s ease',
-              width: `${todos.length > 0 ? (done.length / todos.length) * 100 : 0}%`,
-              background: 'linear-gradient(90deg, var(--accent), var(--accent-3))',
-            }} />
-          </div>
-          <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
-            {[
-              { label: 'Active',    val: active.length, color: 'var(--accent)' },
-              { label: 'Done',      val: done.length,   color: '#10b981' },
-              { label: 'Overdue',   val: reminders.filter(t => isOverdue(t.due_date, t.status)).length, color: '#ef4444' },
-            ].map(s => (
-              <div key={s.label} style={{ flex: 1, background: 'var(--bg)', borderRadius: 12, padding: '10px 12px' }}>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: s.color, lineHeight: 1 }}>{s.val}</div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginTop: 3 }}>{s.label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Add form */}
-        {showForm && (
-          <div style={{ ...S.card, padding: '20px', animation: 'floatUp 0.2s ease-out' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text)' }}>New Task</span>
-              <button onClick={() => setShowForm(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}><X size={16} /></button>
-            </div>
-            <input
-              autoFocus
-              placeholder="What needs to be done?"
-              value={form.title}
-              onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-              onKeyDown={e => e.key === 'Enter' && addTodo()}
-              style={{
-                width: '100%', padding: '11px 14px', borderRadius: 14,
-                border: '1.5px solid var(--glass-border)', background: 'var(--bg)',
-                fontSize: '0.9rem', color: 'var(--text)', outline: 'none', marginBottom: 12,
-                fontFamily: 'inherit',
-              }}
-              onFocus={e => e.target.style.borderColor = 'rgba(107,92,231,0.4)'}
-              onBlur={e => e.target.style.borderColor = 'var(--glass-border)'}
-            />
-            <div style={{ display: 'flex', gap: 10 }}>
-              <select
-                value={form.priority}
-                onChange={e => setForm(f => ({ ...f, priority: e.target.value }))}
-                style={{ flex: 1, padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
+    <div className="flex h-[calc(100vh-var(--topbar-h))] overflow-hidden -m-8 font-sans bg-[var(--bg)] text-[var(--text)] transition-colors duration-200">
+      
+      {/* ─── LEFT SIDEBAR (Theme-integrated Side Panel) ─── */}
+      <aside className="w-[280px] bg-[var(--bg-2)] text-[var(--text-secondary)] flex flex-col p-6 shrink-0 h-full overflow-y-auto scrollbar-none border-r border-[var(--border)]">
+        <div className="space-y-6 flex-1">
+          {/* Header */}
+          <div className="flex items-center justify-between pb-2 select-none">
+            <span className="font-heading text-lg font-bold text-[var(--text)] tracking-wide">Todos</span>
+            <div className="flex gap-2">
+              <button 
+                onClick={() => {
+                  setEditingId('new')
+                  setEditForm({ title: '', priority: 'medium', category: 'This week', due_date: '', description: '' })
+                }} 
+                className="w-7 h-7 flex items-center justify-center rounded-lg bg-[var(--surface)] hover:bg-[var(--glass-hover)] text-[var(--text-secondary)] border border-[var(--border)]/40 transition-colors"
+                title="Create task"
               >
-                <option value="low">🟢 Low</option>
-                <option value="medium">🟡 Medium</option>
-                <option value="high">🔴 High</option>
-              </select>
-              <input
-                type="datetime-local"
-                value={form.due_date}
-                onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))}
-                style={{ flex: 1, padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
-              />
+                <Plus size={14} />
+              </button>
+              <button className="w-7 h-7 flex items-center justify-center rounded-lg bg-[var(--surface)] hover:bg-[var(--glass-hover)] text-[var(--text-secondary)] border border-[var(--border)]/40 transition-colors">
+                <MoreHorizontal size={14} />
+              </button>
             </div>
-            <button onClick={addTodo} disabled={!form.title.trim()} style={{
-              marginTop: 12, width: '100%', padding: '11px', borderRadius: 14,
-              background: form.title.trim() ? 'var(--accent)' : 'var(--bg)',
-              color: form.title.trim() ? '#fff' : 'var(--text-muted)',
-              border: 'none', fontWeight: 700, fontSize: '0.88rem', cursor: form.title.trim() ? 'pointer' : 'default',
-              transition: 'all 0.2s', fontFamily: 'inherit',
-            }}>Add Task</button>
           </div>
-        )}
 
-        {/* Search + filter */}
-        <div style={{ display: 'flex', gap: 10 }}>
-          <div style={{ flex: 1, position: 'relative' }}>
-            <Search size={15} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-            <input
-              placeholder="Search tasks…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              style={{
-                width: '100%', padding: '9px 12px 9px 36px',
-                borderRadius: 14, border: '1.5px solid var(--glass-border)',
-                background: 'var(--card)', color: 'var(--text)',
-                fontSize: '0.82rem', outline: 'none', fontFamily: 'inherit',
-              }}
-            />
-          </div>
-          <select
-            value={filterPri}
-            onChange={e => setFilterPri(e.target.value)}
-            style={{ padding: '9px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--card)', color: 'var(--text)', fontSize: '0.82rem', fontFamily: 'inherit' }}
-          >
-            <option value="all">All priorities</option>
-            <option value="high">🔴 High</option>
-            <option value="medium">🟡 Medium</option>
-            <option value="low">🟢 Low</option>
-          </select>
-        </div>
+          {/* Folder Categories Tree */}
+          <nav className="space-y-4">
+            {CATEGORIES.map(folder => {
+              const isFolderExpanded = expanded[folder]
+              const folderTasks = filteredTodos.filter(t => (t.category || 'This week') === folder)
+              const val = inputVals[folder]
 
-        {/* Active tasks */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {filtered.length === 0 && (
-            <div style={{ ...S.card, padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              <CheckCircle2 size={36} style={{ margin: '0 auto 12px', opacity: 0.2 }} />
-              {search || filterPri !== 'all' ? 'No tasks match your filter' : 'All done! Add a new task above.'}
-            </div>
-          )}
-          {filtered.map(todo => {
-            const pri = PRIORITY[todo.priority] || PRIORITY.medium
-            const overdue  = isOverdue(todo.due_date, todo.status)
-            const dueSoon  = isDueSoon(todo.due_date, todo.status)
-            return (
-              <div key={todo.id} style={{
-                display: 'flex', alignItems: 'center', gap: 14,
-                background: 'var(--card)', borderRadius: 18, padding: '14px 16px',
-                border: `1.5px solid ${overdue ? 'rgba(239,68,68,0.3)' : dueSoon ? 'rgba(245,158,11,0.3)' : 'var(--glass-border)'}`,
-                boxShadow: 'var(--glass-shadow)',
-                transition: 'all 0.15s',
-                borderLeft: `4px solid ${pri.color}`,
-              }}>
-                {/* Checkbox */}
-                <button onClick={() => complete(todo.id)} style={{
-                  width: 24, height: 24, borderRadius: 8, flexShrink: 0,
-                  border: `2px solid ${pri.color}`, background: 'transparent',
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  transition: 'all 0.15s',
-                }}
-                  onMouseEnter={e => { e.currentTarget.style.background = `${pri.color}20` }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-                >
-                  <Circle size={10} color={pri.color} />
-                </button>
-
-                {/* Content */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text)', marginBottom: 3 }}>
-                    {todo.title}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {/* Priority pill */}
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, color: pri.color, background: `${pri.color}14`, borderRadius: 20, padding: '2px 8px' }}>
-                      {pri.label}
+              return (
+                <div key={folder} className="space-y-2">
+                  {/* Category Header */}
+                  <button
+                    onClick={() => toggleFolder(folder)}
+                    className="w-full flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] font-heading hover:text-[var(--text)] py-1.5 transition-colors focus:outline-none"
+                  >
+                    <span>{folder}</span>
+                    <span className="text-[var(--text-muted)]">
+                      {isFolderExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     </span>
-                    {/* Due date */}
-                    {todo.due_date && (
-                      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: overdue ? '#ef4444' : dueSoon ? '#f59e0b' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        {overdue ? <AlertTriangle size={11} /> : <Clock size={11} />}
-                        {fmtDate(todo.due_date)} · {relTime(todo.due_date)}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                  </button>
 
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                  <button onClick={() => openEdit(todo)} style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid var(--glass-border)', background: 'var(--bg)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                    <Edit2 size={13} />
-                  </button>
-                  <button onClick={() => deleteTodo(todo.id, todo.title)} style={{ width: 32, height: 32, borderRadius: 10, border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
-                    <Trash2 size={13} />
-                  </button>
+                  {/* Category Tasks List */}
+                  {isFolderExpanded && (
+                    <div className="space-y-1.5 pl-1.5 animate-fade-in">
+                      {folderTasks.map(todo => {
+                        const isDone = todo.status === 'done'
+                        return (
+                          <div 
+                            key={todo.id} 
+                            className="flex items-start justify-between group gap-2 p-1.5 hover:bg-[var(--glass-hover)] rounded-lg transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1" onClick={() => toggleTodo(todo)}>
+                              <button className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0 ${
+                                isDone 
+                                  ? 'border-[var(--accent)] bg-[var(--accent-light)] text-[var(--accent)]' 
+                                  : 'border-[var(--border)] text-transparent hover:border-[var(--accent)]/70'
+                              }`}>
+                                {isDone && <Check size={10} strokeWidth={3} />}
+                              </button>
+                              <span className={`text-xs font-medium leading-normal break-words ${
+                                isDone ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-secondary)]'
+                              }`}>
+                                {todo.title}
+                              </span>
+                            </div>
+                            
+                            {/* Hover action menu */}
+                            <div className="opacity-0 group-hover:opacity-100 flex gap-1.5 shrink-0 transition-opacity self-center">
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); openEdit(todo) }} 
+                                className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                                title="Edit"
+                              >
+                                <Edit2 size={11} />
+                              </button>
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); deleteTodo(todo.id, todo.title) }} 
+                                className="text-[var(--text-muted)] hover:text-red-400"
+                                title="Delete"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+
+                      {/* Inline Quick Add Task input */}
+                      <div className="flex items-center gap-2.5 p-1.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg mt-2 focus-within:border-[var(--text-muted)]/40 transition-colors">
+                        <Plus size={13} className="text-[var(--text-muted)] shrink-0" />
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => handleInputChange(folder, e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && handleAddInline(folder)}
+                          placeholder="Todo"
+                          className="bg-transparent border-none text-xs text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none w-full"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </nav>
+        </div>
+      </aside>
+
+      {/* ─── MAIN CONTENT AREA (Theme Background) ─── */}
+      <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden p-8 gap-6">
+        
+        {/* Row 1: Timeline Calendar Header */}
+        <div className="flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3 select-none">
+            <span className="font-heading text-lg font-black text-[var(--text)] font-mono">
+              {getWeekHeaderLabel(currentWeekStart)}
+            </span>
+            <span className="text-[var(--text-muted)] font-bold">/</span>
+            <div className="flex items-center gap-1 cursor-pointer group text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors">
+              <span className="font-heading text-xs font-bold uppercase tracking-wider">
+                W{getWeekNumber(currentWeekStart)}
+              </span>
+              <ChevronDown size={14} className="text-[var(--text-muted)] group-hover:text-[var(--text)]" />
+            </div>
+            
+            <div className="flex items-center gap-1.5 ml-4">
+              <button 
+                onClick={() => navigateWeek(-1)}
+                className="w-6 h-6 rounded-lg bg-[var(--card)] hover:bg-[var(--glass-hover)] border border-[var(--border)] flex items-center justify-center text-[var(--text-secondary)] shadow-sm transition-colors"
+              >
+                <span className="text-xs font-bold font-mono">←</span>
+              </button>
+              <button 
+                onClick={() => navigateWeek(1)}
+                className="w-6 h-6 rounded-lg bg-[var(--card)] hover:bg-[var(--glass-hover)] border border-[var(--border)] flex items-center justify-center text-[var(--text-secondary)] shadow-sm transition-colors"
+              >
+                <span className="text-xs font-bold font-mono">→</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <button 
+              onClick={() => {
+                const todayStart = getStartOfWeek(new Date())
+                setCurrentWeekStart(todayStart)
+                const day = new Date().getDay()
+                setActiveDay((day + 6) % 7)
+              }}
+              className="text-xs font-bold px-4 py-2 bg-[var(--surface)] border border-[var(--border)] rounded-xl hover:bg-[var(--glass-hover)] transition-colors text-[var(--text-secondary)] hover:text-[var(--text)] shadow-sm"
+            >
+              Today
+            </button>
+          </div>
         </div>
 
-        {/* Done section */}
-        {done.length > 0 && (
-          <div>
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 10, marginTop: 8 }}>
-              Completed ({done.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {done.slice(0, 5).map(todo => (
-                <div key={todo.id} style={{
-                  display: 'flex', alignItems: 'center', gap: 14,
-                  background: 'var(--bg)', borderRadius: 16, padding: '11px 14px',
-                  border: '1.5px solid var(--glass-border)', opacity: 0.65,
-                }}>
-                  <button onClick={() => uncomplete(todo.id)} style={{ width: 24, height: 24, borderRadius: 8, border: 'none', background: '#10b981', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Check size={13} color="#fff" strokeWidth={3} />
-                  </button>
-                  <span style={{ flex: 1, fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-muted)', textDecoration: 'line-through' }}>{todo.title}</span>
-                  <button onClick={() => deleteTodo(todo.id, todo.title)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── RIGHT — Reminders ────────────────────────────────────────── */}
-      <div style={{ position: 'sticky', top: 96, display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-        {/* Header */}
-        <div style={{ ...S.card, padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-            <div style={{ width: 36, height: 36, borderRadius: 12, background: 'var(--pastel-yellow)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <BellRing size={16} color="#b45309" />
-            </div>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Reminders</div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{reminders.length} with due dates</div>
-            </div>
-          </div>
-
-          {/* Alert counts */}
-          <div style={{ display: 'flex', gap: 8 }}>
-            {[
-              { label: 'Overdue', val: reminders.filter(t => isOverdue(t.due_date, t.status)).length, color: '#ef4444', bg: 'var(--pastel-pink)' },
-              { label: 'Due soon', val: reminders.filter(t => isDueSoon(t.due_date, t.status)).length, color: '#f59e0b', bg: 'var(--pastel-yellow)' },
-            ].map(({ label, val, color, bg }) => (
-              <div key={label} style={{ flex: 1, background: bg, borderRadius: 14, padding: '10px 12px', textAlign: 'center' }}>
-                <div style={{ fontWeight: 800, fontSize: '1.4rem', color: '#111', lineHeight: 1 }}>{val}</div>
-                <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#555', marginTop: 3 }}>{label}</div>
+        {/* Row 2: Timeline Schedule Grid */}
+        <div className="flex-1 min-h-0 bg-[var(--card)] border border-[var(--border)]/60 rounded-[28px] shadow-sm flex flex-col p-6 overflow-hidden">
+          {/* Day Headers row */}
+          <div className="grid grid-cols-8 gap-4 pb-4 border-b border-[var(--border)]/60 select-none">
+            {/* Hour marker blank box */}
+            <div />
+            {WEEK_DAYS.map((d, index) => (
+              <div 
+                key={d.num} 
+                onClick={() => setActiveDay(index)}
+                className={`flex flex-col items-center cursor-pointer transition-all ${
+                  d.active 
+                    ? 'text-[var(--text)] scale-105 font-bold' 
+                    : d.isToday 
+                      ? 'text-[var(--accent)] font-semibold' 
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                <span className="font-heading text-2xl font-black leading-none font-mono">{d.num}</span>
+                <span className="text-[9px] font-bold uppercase tracking-wider mt-1">{d.label}</span>
+                {d.active && <div className="w-4 h-[2px] bg-[var(--accent)] mt-2.5 rounded-full" />}
               </div>
             ))}
           </div>
-        </div>
 
-        {/* Reminder list */}
-        <div style={{ ...S.card, padding: '16px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>Upcoming</div>
-          {reminders.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '28px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              <Clock size={28} style={{ opacity: 0.2, margin: '0 auto 8px' }} />
-              No reminders set.<br />Add a due date to a task.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {reminders.map(todo => {
-                const overdue = isOverdue(todo.due_date, todo.status)
-                const soon    = isDueSoon(todo.due_date, todo.status)
-                const pri     = PRIORITY[todo.priority] || PRIORITY.medium
-                return (
-                  <div key={todo.id} style={{
-                    borderRadius: 16, padding: '12px 14px',
-                    background: overdue ? 'rgba(239,68,68,0.05)' : soon ? 'rgba(245,158,11,0.05)' : 'var(--bg)',
-                    border: `1.5px solid ${overdue ? 'rgba(239,68,68,0.25)' : soon ? 'rgba(245,158,11,0.25)' : 'var(--glass-border)'}`,
-                    display: 'flex', alignItems: 'flex-start', gap: 10,
-                    cursor: 'pointer', transition: 'all 0.15s',
-                  }}
-                    onClick={() => openEdit(todo)}
-                  >
-                    <div style={{
-                      width: 8, height: 8, borderRadius: '50%', flexShrink: 0, marginTop: 5,
-                      background: overdue ? '#ef4444' : soon ? '#f59e0b' : pri.color,
-                      animation: soon ? 'pulse 1.5s ease-in-out infinite' : 'none',
-                    }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 3 }}>
-                        {todo.title}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: overdue ? '#ef4444' : soon ? '#f59e0b' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        {overdue ? <AlertTriangle size={10} /> : <Calendar size={10} />}
-                        {fmtDate(todo.due_date)} · <strong>{relTime(todo.due_date)}</strong>
-                      </div>
-                    </div>
-                    <button onClick={e => { e.stopPropagation(); complete(todo.id) }} style={{
-                      width: 26, height: 26, borderRadius: 8, border: 'none',
-                      background: 'rgba(16,185,129,0.12)', color: '#10b981',
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                    }} title="Mark done">
-                      <Check size={13} />
-                    </button>
+          {/* Timeline scroll cells */}
+          <div className="flex-1 overflow-y-auto scrollbar-none py-4 relative">
+            {timeSlots.map(time => {
+              return (
+                <div key={time} className="grid grid-cols-8 gap-4 min-h-[58px] border-b border-[var(--border)]/30 items-center relative">
+                  {/* Left time label */}
+                  <div className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest text-right pr-2 select-none">
+                    {formatSlotHeader(time)}
                   </div>
-                )
-              })}
-            </div>
-          )}
+
+                  {/* Day cells */}
+                  {[0, 1, 2, 3, 4, 5, 6].map(dayIndex => {
+                    const block = mergedEvents.find(b => b.day === dayIndex && b.time === time)
+
+                    return (
+                      <div 
+                        key={dayIndex} 
+                        onClick={() => handleCellClick(dayIndex, time)}
+                        className="h-full w-full relative flex items-center justify-center min-h-[50px] border-r border-[var(--border)]/30 last:border-r-0 hover:bg-[var(--glass-hover)] transition-colors cursor-pointer group"
+                      >
+                        {/* Interactive hovered Plus icon indicating cell schedule capability */}
+                        {!block && (
+                          <Plus size={11} className="text-[var(--text-muted)]/50 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        )}
+
+                        {block && (
+                          <div 
+                            onClick={(e) => handleEventClick(e, block)}
+                            style={{ backgroundColor: block.bg, color: block.color, borderColor: block.border }}
+                            className="absolute inset-x-0 inset-y-1 rounded-xl p-2.5 flex flex-col justify-between shadow-sm hover:scale-[1.02] hover:shadow-md transition-all font-sans border cursor-pointer"
+                            title="Click to edit task details"
+                          >
+                            <div className="font-bold text-[10px] truncate leading-tight flex items-center gap-1">
+                              <span>{block.title}</span>
+                            </div>
+                            <div className="text-[8px] font-semibold opacity-75">{block.timeLabel}</div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
         </div>
 
-        {/* To-Do Reminders list */}
-        <div style={{ ...S.card, padding: '16px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>To-Do Reminders</div>
-          {todoReminders.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '28px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-              <Clock size={28} style={{ opacity: 0.2, margin: '0 auto 8px' }} />
-              No to-do reminders set.
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {todoReminders.map(todo => {
+        {/* Row 3: Tasks in Progress Slider (Full Width) */}
+        <div className="bg-[var(--card)] border border-[var(--border)]/60 rounded-[28px] p-5 h-[210px] flex flex-col overflow-hidden shrink-0 select-none">
+          <h3 className="font-heading text-xs font-black text-[var(--text)] uppercase tracking-wider mb-3 flex items-center justify-between">
+            <span>Tasks in progress</span>
+            <span className="text-[10px] text-[var(--text-muted)] font-mono font-bold">
+              {inProgressList.length} Active Tasks
+            </span>
+          </h3>
+          <div className="flex-1 flex gap-4 overflow-x-auto scrollbar-none pb-1">
+            {inProgressList.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center text-[var(--text-muted)] text-xs font-medium border border-dashed border-[var(--border)] rounded-2xl select-none">
+                No tasks currently in progress. Add some above!
+              </div>
+            ) : (
+              inProgressList.map((todo, index) => {
+                const imgPath = CARD_IMAGES[index % CARD_IMAGES.length]
+                const isDone = todo.status === 'done'
                 const pri = PRIORITY[todo.priority] || PRIORITY.medium
+
                 return (
-                  <div key={todo.id} style={{
-                    borderRadius: 16, padding: '12px 14px',
-                    background: 'var(--bg)',
-                    border: '1.5px solid var(--glass-border)',
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    cursor: 'pointer', transition: 'all 0.15s',
-                  }}
-                    onClick={() => openEdit(todo)}
+                  <div 
+                    key={todo.id}
+                    className="w-[240px] h-full rounded-2xl shrink-0 flex flex-col justify-between p-4 shadow-md relative overflow-hidden group hover:-translate-y-1 hover:shadow-xl hover:border-white/20 transition-all duration-300 border border-white/10 cursor-pointer bg-zinc-950 text-white"
+                    onClick={() => toggleTodo(todo)}
+                    title="Click to toggle completion status"
                   >
-                    <div style={{
-                      width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
-                      background: pri.color,
-                    }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {/* Premium CGI Fluid art background image with hover zoom */}
+                    <img 
+                      src={imgPath} 
+                      alt="CGI abstract sculpture background"
+                      className="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:opacity-65 group-hover:scale-105 transition-all duration-500 select-none pointer-events-none"
+                    />
+                    {/* Dark overlay gradient to ensure high readability */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent pointer-events-none" />
+                    
+                    {/* Top row: tags */}
+                    <div className="z-10 flex justify-between items-start gap-1">
+                      <span className="text-[9px] font-black px-2 py-0.5 rounded-full border border-white/5 bg-white/10 backdrop-blur-sm tracking-wide">
+                        {todo.category || 'This week'}
+                      </span>
+                      <span 
+                        style={{ backgroundColor: `${pri.color}20`, borderColor: `${pri.color}40`, color: pri.color }} 
+                        className="text-[9px] font-black px-2.5 py-0.5 rounded-full border backdrop-blur-sm tracking-wider uppercase"
+                      >
+                        {pri.label}
+                      </span>
+                    </div>
+
+                    {/* Middle row: title + description */}
+                    <div className="z-10 mt-2.5 flex-1 flex flex-col justify-center">
+                      <div className={`text-[13px] font-black text-white leading-snug line-clamp-2 ${isDone ? 'line-through text-white/50' : ''}`} title={todo.title}>
                         {todo.title}
                       </div>
+                      {todo.description && (
+                        <p className="text-[10px] text-white/60 line-clamp-1 mt-1 font-medium font-sans">
+                          {todo.description}
+                        </p>
+                      )}
                     </div>
-                    <button onClick={e => { e.stopPropagation(); complete(todo.id) }} style={{
-                      width: 26, height: 26, borderRadius: 8, border: 'none',
-                      background: 'rgba(16,185,129,0.12)', color: '#10b981',
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                    }} title="Mark done">
-                      <Check size={13} />
-                    </button>
+
+                    {/* Bottom row: status badge and check toggle */}
+                    <div className="z-10 flex justify-between items-center gap-2 mt-2 pt-1 border-t border-white/5">
+                      {isDone ? (
+                        <span className="text-[9px] font-extrabold px-2 py-1 bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-lg flex items-center gap-1 shadow-sm font-sans tracking-wide">
+                          <Check size={9} strokeWidth={3} />
+                          Completed
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-extrabold px-2 py-1 bg-white/10 border border-white/15 text-white/90 rounded-lg flex items-center gap-1 shadow-sm font-sans tracking-wide">
+                          <Clock size={9} strokeWidth={3} />
+                          In progress
+                        </span>
+                      )}
+                      
+                      {/* Check toggle indicator */}
+                      <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                        isDone 
+                          ? 'border-emerald-400 bg-emerald-400 text-black shadow-[0_0_8px_rgba(52,211,153,0.5)]' 
+                          : 'border-white/30 group-hover:border-white/60 text-transparent'
+                      }`}>
+                        <Check size={10} strokeWidth={3} />
+                      </div>
+                    </div>
                   </div>
                 )
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
         </div>
 
-        {/* Priority breakdown */}
-        <div style={{ ...S.card, padding: '16px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text)', marginBottom: 12 }}>By priority</div>
-          {['high', 'medium', 'low'].map(p => {
-            const meta  = PRIORITY[p]
-            const count = active.filter(t => t.priority === p).length
-            const total = active.length || 1
-            return (
-              <div key={p} style={{ marginBottom: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5, fontSize: '0.78rem', fontWeight: 600 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
-                  <span style={{ color: meta.color, fontWeight: 700 }}>{count}</span>
-                </div>
-                <div style={{ height: 6, background: 'var(--bg)', borderRadius: 99, overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${(count / total) * 100}%`, background: meta.color, borderRadius: 99, transition: 'width 0.6s ease' }} />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      </main>
 
-      {/* ── Edit Modal ─────────────────────────────────────────────────── */}
+      {/* Create / Edit Modal popup */}
       {editingId && (
-        <div onClick={() => setEditingId(null)} style={{ position: 'fixed', inset: 0, zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(6px)', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{
-            background: 'var(--card)', borderRadius: 28, padding: 28, width: '100%', maxWidth: 440,
-            border: '1.5px solid var(--glass-border)', boxShadow: 'var(--glass-shadow-lg)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Edit2 size={16} color="var(--accent)" />
-                <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text)' }}>Edit Task</span>
-              </div>
-              <button onClick={() => setEditingId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', display: 'flex' }}><X size={18} /></button>
+        <div onClick={() => setEditingId(null)} className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/45 backdrop-blur-md p-4 animate-fade-in">
+          <div onClick={e => e.stopPropagation()} className="bg-[var(--card)] rounded-[28px] border border-[var(--border)] shadow-2xl p-6 w-full max-w-md my-auto mx-auto flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <span className="font-heading text-sm font-black text-[var(--text)]">
+                {editingId === 'new' ? 'Schedule New Task' : 'Edit Task Details'}
+              </span>
+              <button onClick={() => setEditingId(null)} className="text-[var(--text-muted)] hover:text-[var(--text)]">
+                <X size={18} />
+              </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Title</label>
-                <input value={editForm.title} onChange={e => setEditForm(p => ({ ...p, title: e.target.value }))}
-                  style={{ width: '100%', padding: '11px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.9rem', outline: 'none', fontFamily: 'inherit' }}
-                  onFocus={e => e.target.style.borderColor = 'rgba(107,92,231,0.4)'}
-                  onBlur={e => e.target.style.borderColor = 'var(--glass-border)'}
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest block font-heading">Title</label>
+                <input 
+                  type="text"
+                  value={editForm.title} 
+                  onChange={e => setEditForm(p => ({ ...p, title: e.target.value }))}
+                  placeholder="Task title..."
+                  className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--text)] font-medium focus:outline-none focus:border-[var(--text-muted)] transition-colors"
                 />
               </div>
-              <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Notes</label>
-                <textarea value={editForm.description} onChange={e => setEditForm(p => ({ ...p, description: e.target.value }))}
-                  rows={3} placeholder="Optional notes…"
-                  style={{ width: '100%', padding: '11px 14px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontSize: '0.85rem', outline: 'none', fontFamily: 'inherit', resize: 'none' }}
-                />
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest block font-heading">Category / Folder</label>
+                <select
+                  value={editForm.category}
+                  onChange={e => setEditForm(p => ({ ...p, category: e.target.value }))}
+                  className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--text)] font-semibold focus:outline-none"
+                >
+                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Priority</label>
-                  <select value={editForm.priority} onChange={e => setEditForm(p => ({ ...p, priority: e.target.value }))}
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' }}>
-                    <option value="low">🟢 Low</option>
-                    <option value="medium">🟡 Medium</option>
-                    <option value="high">🔴 High</option>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest block font-heading">Priority</label>
+                  <select 
+                    value={editForm.priority} 
+                    onChange={e => setEditForm(p => ({ ...p, priority: e.target.value }))}
+                    className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--text)] font-semibold focus:outline-none"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
                   </select>
                 </div>
-                <div>
-                  <label style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>Due Date</label>
-                  <input type="datetime-local" value={editForm.due_date} onChange={e => setEditForm(p => ({ ...p, due_date: e.target.value }))}
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: 12, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text)', fontFamily: 'inherit' }} />
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest block font-heading">Due Date</label>
+                  <input 
+                    type="datetime-local" 
+                    value={editForm.due_date} 
+                    onChange={e => setEditForm(p => ({ ...p, due_date: e.target.value }))}
+                    className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--text)] font-medium focus:outline-none"
+                  />
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest block font-heading">Notes / Description</label>
+                <textarea 
+                  value={editForm.description} 
+                  onChange={e => setEditForm(p => ({ ...p, description: e.target.value }))}
+                  rows={3} 
+                  placeholder="Notes..."
+                  className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--text)] font-medium focus:outline-none focus:border-[var(--text-muted)] transition-colors resize-none"
+                />
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-              <button onClick={() => setEditingId(null)} style={{ flex: 1, padding: '11px', borderRadius: 14, border: '1.5px solid var(--glass-border)', background: 'var(--bg)', color: 'var(--text-secondary)', fontWeight: 600, fontSize: '0.88rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+            <div className="flex gap-3 mt-2">
+              {editingId !== 'new' && (
+                <button
+                  onClick={async () => {
+                    const todoToDel = todos.find(t => t.id === editingId)
+                    if (todoToDel) {
+                      await deleteTodo(todoToDel.id, todoToDel.title)
+                      setEditingId(null)
+                    }
+                  }}
+                  className="px-4 py-2.5 border border-red-500/30 text-red-500 hover:bg-red-500/10 rounded-xl font-semibold text-xs transition-colors shrink-0"
+                >
+                  Delete
+                </button>
+              )}
+              <button 
+                onClick={() => setEditingId(null)} 
+                className="flex-1 px-4 py-2.5 border border-[var(--border)] text-[var(--text-secondary)] rounded-xl hover:bg-[var(--glass-hover)] font-semibold text-xs transition-colors"
+              >
                 Cancel
               </button>
-              <button onClick={saveEdit} disabled={!editForm.title.trim()} style={{ flex: 2, padding: '11px', borderRadius: 14, border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer', fontFamily: 'inherit' }}>
-                Save Changes
+              <button 
+                onClick={saveEdit} 
+                disabled={!editForm.title.trim()}
+                className="flex-1 px-4 py-2.5 bg-[var(--accent)] text-[var(--bg)] rounded-xl hover:opacity-90 font-bold text-xs transition-colors shadow-md disabled:opacity-50"
+              >
+                {editingId === 'new' ? 'Schedule Task' : 'Save Changes'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <style>{`@keyframes floatUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }`}</style>
     </div>
   )
 }

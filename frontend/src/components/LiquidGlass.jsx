@@ -31,8 +31,8 @@ function load() {
   } catch { return null }
 }
 
-export default function LiquidGlass() {
-  const [open, setOpen] = useState(false)
+export default function LiquidGlass({ headless = false, inline = false }) {
+  const [open, setOpen] = useState(inline ? true : false)
   const [vals, setVals] = useState(() => load() || DEFAULT)
   const panelRef = useRef(null)
 
@@ -41,7 +41,7 @@ export default function LiquidGlass() {
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return
+    if (!open || inline) return
     const handler = (e) => {
       if (panelRef.current && !panelRef.current.contains(e.target)) setOpen(false)
     }
@@ -52,9 +52,81 @@ export default function LiquidGlass() {
       clearTimeout(timer)
       document.removeEventListener('click', handler)
     }
-  }, [open])
+  }, [open, inline])
 
   const set = (key, value) => setVals(v => ({ ...v, [key]: value }))
+
+  if (headless) {
+    return null
+  }
+
+  if (inline) {
+    return (
+      <div className="w-full flex flex-col gap-6" id="liquid-glass-settings-panel">
+        {/* Presets row */}
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2.5 block font-heading">Preset Styles</span>
+          <div className="flex gap-2 flex-wrap">
+            {PRESETS.map(p => (
+              <button
+                key={p.name}
+                className={`lg-preset-chip !m-0 ${vals.name === p.name ? 'active' : ''}`}
+                onClick={() => setVals({ ...p, name: p.name })}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Sliders */}
+        <div className="space-y-4">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1 block font-heading">Custom Sliders</span>
+          <SliderRow
+            label="Blur"
+            value={vals.blur}
+            min={0} max={72} step={1}
+            display={`${Math.round(vals.blur)}px`}
+            onChange={v => set('blur', v)}
+          />
+          <SliderRow
+            label="Opacity"
+            value={vals.opacity}
+            min={0.1} max={0.95} step={0.01}
+            display={`${Math.round(vals.opacity * 100)}%`}
+            onChange={v => set('opacity', v)}
+          />
+          <SliderRow
+            label="Tint"
+            value={vals.tint}
+            min={0} max={1} step={0.01}
+            display={`${Math.round(vals.tint * 100)}%`}
+            onChange={v => set('tint', v)}
+          />
+          <SliderRow
+            label="Glow"
+            value={vals.glow}
+            min={0} max={0.5} step={0.01}
+            display={`${Math.round(vals.glow * 100)}%`}
+            onChange={v => set('glow', v)}
+          />
+          <SliderRow
+            label="Border"
+            value={vals.border}
+            min={0} max={0.5} step={0.01}
+            display={`${Math.round(vals.border * 100)}%`}
+            onChange={v => set('border', v)}
+          />
+        </div>
+
+        {/* Live preview swatch */}
+        <div className="flex items-center gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg-2)] mt-2">
+          <div className="lg-preview-swatch" id="liquid-glass-preview-swatch" />
+          <span className="text-xs text-[var(--text-muted)] italic">Live preview swatch</span>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div ref={panelRef} className="lg-root" id="liquid-glass-panel">

@@ -22,7 +22,6 @@ const HLDPage           = lazy(() => import('./pages/HLDPage'))
 const BookmarksPage     = lazy(() => import('./pages/BookmarksPage'))
 const GmailPage         = lazy(() => import('./pages/GmailPage'))
 const AIPage            = lazy(() => import('./pages/AIPage'))
-const NotionPage        = lazy(() => import('./pages/NotionPage'))
 const CodeEditorPage    = lazy(() => import('./pages/CodeEditorPage'))
 const PomodoroPage      = lazy(() => import('./pages/PomodoroPage'))
 const HabitsPage        = lazy(() => import('./pages/HabitsPage'))
@@ -50,7 +49,6 @@ const PAGES = {
   hld:            HLDPage,
   bookmarks:      BookmarksPage,
   gmail:          GmailPage,
-  notion:         NotionPage,
   editor:         CodeEditorPage,
   ai:             AIPage,
   pomodoro:       PomodoroPage,
@@ -80,7 +78,6 @@ const PAGE_LABELS = {
   hld:            'System Design',
   bookmarks:      'Bookmarks',
   gmail:          'Gmail',
-  notion:         'Notion',
   editor:         'Code Editor',
   ai:             'AI Assistant',
   pomodoro:       'Pomodoro',
@@ -238,66 +235,59 @@ export default function App() {
   const Page = PAGES[active] || HomePage
   const pageLabel = PAGE_LABELS[active] || active
 
-  // ── Fixed top bar ──────────────────────────────────────────────────────────
   const TopBar = (
     <div
-      className="flex items-center gap-2 px-5 h-[var(--topbar-h)] liquid-glass-topbar"
+      className="w-full sticky top-0 left-0 z-40 liquid-glass-topbar transition-all duration-200"
       style={{
-        position: 'fixed',
-        top: '16px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: 'calc(100% - 80px)',
-        maxWidth: '1240px',
-        zIndex: 40,
-        borderRadius: '16px',
         backdropFilter: 'blur(var(--lg-blur)) saturate(180%)',
         WebkitBackdropFilter: 'blur(var(--lg-blur)) saturate(180%)',
       }}
     >
-      <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
-        style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
-        <ArrowLeft size={15} />
-      </button>
+      <div className={`${isFullscreen ? 'w-full px-5 md:px-8' : 'max-w-[1280px] mx-auto w-full px-5 md:px-8'} flex items-center gap-2 h-[var(--topbar-h)]`}>
+        <button onClick={goBack} disabled={historyIndex === 0} title="Go back (⌘[)" className="icon-btn"
+          style={{ opacity: historyIndex > 0 ? 1 : 0.28, cursor: historyIndex > 0 ? 'pointer' : 'default' }}>
+          <ArrowLeft size={15} />
+        </button>
 
-      <button onClick={goForward} disabled={historyIndex >= history.length - 1} title="Go forward (⌘])" className="icon-btn"
-        style={{ opacity: historyIndex < history.length - 1 ? 1 : 0.28, cursor: historyIndex < history.length - 1 ? 'pointer' : 'default' }}>
-        <ArrowRight size={15} />
-      </button>
+        <button onClick={goForward} disabled={historyIndex >= history.length - 1} title="Go forward (⌘])" className="icon-btn"
+          style={{ opacity: historyIndex < history.length - 1 ? 1 : 0.28, cursor: historyIndex < history.length - 1 ? 'pointer' : 'default' }}>
+          <ArrowRight size={15} />
+        </button>
 
-      {historyIndex > 0 && (
-        <div className="flex items-center gap-1.5 text-xs text-foreground-muted overflow-hidden ml-1">
-          <button onClick={goBack} className="bg-transparent border-none cursor-pointer text-foreground-muted font-medium whitespace-nowrap hover:text-foreground transition-colors">
-            {PAGE_LABELS[history[historyIndex - 1]]}
-          </button>
-          <ChevronLeft size={11} className="opacity-40 shrink-0" />
-        </div>
-      )}
+        {historyIndex > 0 && (
+          <div className="flex items-center gap-1.5 text-xs text-foreground-muted overflow-hidden ml-1">
+            <button onClick={goBack} className="bg-transparent border-none cursor-pointer text-foreground-muted font-medium whitespace-nowrap hover:text-foreground transition-colors">
+              {PAGE_LABELS[history[historyIndex - 1]]}
+            </button>
+            <ChevronLeft size={11} className="opacity-40 shrink-0" />
+          </div>
+        )}
 
-      <span className="font-semibold text-sm text-foreground whitespace-nowrap ml-0.5 tracking-tight">
-        {pageLabel}
-      </span>
+        <span className="font-semibold text-sm text-foreground whitespace-nowrap ml-0.5 tracking-tight">
+          {pageLabel}
+        </span>
 
-      <div className="flex-1" />
+        <div className="flex-1" />
 
-      <SearchBar onNavigate={(type, id) => {
-        const map = { todo:'todos', note:'notes', hld:'hld', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
-        if (map[type]) {
-          if (id) {
-            const cleanId = String(id).replace(/^[a-z]+-/, '')
-            localStorage.setItem('dashboard_pending_item_select', cleanId)
+        <SearchBar onNavigate={(type, id) => {
+          const map = { todo:'todos', note:'notes', hld:'hld', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
+          if (map[type]) {
+            if (id) {
+              const cleanId = String(id).replace(/^[a-z]+-/, '')
+              localStorage.setItem('dashboard_pending_item_select', cleanId)
+            }
+            navigate(map[type])
           }
-          navigate(map[type])
-        }
-      }} />
+        }} />
 
-      <TopbarClock />
+        <TopbarClock />
 
-      <button onClick={() => setIsFullscreen(v => !v)}
-        title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F11)'}
-        className={`icon-btn ${isFullscreen ? 'bg-accent-light text-foreground' : ''}`}>
-        {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-      </button>
+        <button onClick={() => setIsFullscreen(v => !v)}
+          title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen (F11)'}
+          className={`icon-btn ${isFullscreen ? 'bg-accent-light text-foreground' : ''}`}>
+          {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+      </div>
     </div>
   )
 
@@ -308,8 +298,7 @@ export default function App() {
         <NavDock active={active} setActive={navigate} user={user} logout={logout} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
         {TopBar}
-        {/* pt accounts for fixed topbar (16px top + ~52px height + 8px gap) */}
-        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24" style={{ paddingTop: '88px' }}>
+        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
@@ -319,7 +308,7 @@ export default function App() {
           </ErrorBoundary>
         </div>
         <FloatingAI active={active} onNavigate={navigate} />
-        <LiquidGlass />
+        <LiquidGlass headless />
       </div>
     )
   }
@@ -331,8 +320,7 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-h-screen transition-all duration-200 ease-out">
         {TopBar}
-        {/* pt accounts for fixed topbar */}
-        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12" style={{ paddingTop: '88px' }}>
+        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12">
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
@@ -344,7 +332,7 @@ export default function App() {
       </main>
 
       <FloatingAI active={active} onNavigate={navigate} />
-      <LiquidGlass />
+      <LiquidGlass headless />
     </div>
   )
 }
