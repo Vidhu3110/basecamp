@@ -445,6 +445,23 @@ export const api = {
   createBookmark: (data) => mutate('/bookmarks',       { method: 'POST',  body: JSON.stringify(data) }, '/bookmarks'),
   deleteBookmark: (id)   => mutate(`/bookmarks/${id}`, { method: 'DELETE' }, '/bookmarks'),
 
+
+  downloadBookmarkPage: (id) => {
+    const token = getToken()
+    return fetch(`${BASE}/bookmarks/${id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).then(async (r) => {
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        return Promise.reject(err.detail || 'Download failed')
+      }
+      const disposition = r.headers.get('Content-Disposition') || ''
+      const match = disposition.match(/filename="?([^"]+)"?/)
+      const blob = await r.blob()
+      return { blob, filename: match?.[1] || 'page.html' }
+    })
+  },
+
   // Gmail
   getGmailConfig:  ()       => cachedGet('/gmail/config'),
   saveGmailConfig: (data)   => mutate('/gmail/config',       { method: 'POST', body: JSON.stringify(data) }, '/gmail'),
@@ -480,9 +497,16 @@ export const api = {
 
   // Prep Checklist
   getPrep:    ()         => cachedGet('/prep'),
-  addPrep:    (data)     => mutate('/prep',       { method: 'POST',   body: JSON.stringify(data) }, '/prep'),
-  updatePrep: (id, data) => mutate(`/prep/${id}`, { method: 'PUT',    body: JSON.stringify(data) }, '/prep'),
-  deletePrep: (id)       => mutate(`/prep/${id}`, { method: 'DELETE' }, '/prep'),
+  getPrepOverview: ()    => cachedGet('/prep/overview'),
+  addPrep:    (data)     => mutate('/prep',       { method: 'POST',   body: JSON.stringify(data) }, '/prep', '/prep/overview'),
+  updatePrep: (id, data) => mutate(`/prep/${id}`, { method: 'PUT',    body: JSON.stringify(data) }, '/prep', '/prep/overview'),
+  deletePrep: (id)       => mutate(`/prep/${id}`, { method: 'DELETE' }, '/prep', '/prep/overview'),
+
+  // Goals
+  getGoals:    ()         => cachedGet('/goals'),
+  addGoal:     (data)     => mutate('/goals',           { method: 'POST', body: JSON.stringify(data) }, '/goals', '/prep/overview'),
+  updateGoal:  (id, data) => mutate(`/goals/${id}`,     { method: 'PUT',  body: JSON.stringify(data) }, '/goals', '/prep/overview'),
+  deleteGoal:  (id)       => mutate(`/goals/${id}`,     { method: 'DELETE' }, '/goals', '/prep/overview'),
 
   // Full-text Search
   search: (q) => cachedGet(`/search?q=${encodeURIComponent(q)}`),

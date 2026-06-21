@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, F
 from collections import defaultdict
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse
 from pydantic import BaseModel
 from typing import Optional, List
 import sqlite3, hashlib, secrets, json, time, os, re, shutil, asyncio
@@ -17,6 +17,7 @@ import platform, subprocess
 import random
 import rag
 from dsa_topics import all_topic_keys, find_topic, parse_topics_text, rows_to_categories, IMPORT_FORMAT_HELP
+from services.prep_service import build_prep_overview
 
 # ─── AI Provider config ────────────────────────────────────────────────────────
 # Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects with strong
@@ -1714,6 +1715,85 @@ def delete_bookmark(bm_id: int, uid: int = Depends(verify_token)):
     rag.delete_item(uid, "bookmark", bm_id)
     return {"message": "Deleted"}
 
+def _is_safe_bookmark_url(url: str) -> bool:
+    from urllib.parse import urlparse
+    import ipaddress
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return False
+    except ValueError:
+        pass
+    return True
+
+def _bookmark_download_filename(title: str, content_type: str) -> str:
+    ext_map = {
+        "text/html": ".html",
+        "application/pdf": ".pdf",
+        "text/plain": ".txt",
+        "application/json": ".json",
+        "text/css": ".css",
+        "application/javascript": ".js",
+        "text/javascript": ".js",
+    }
+    ext = ext_map.get(content_type.split(";")[0].strip().lower(), ".html")
+    safe = re.sub(r"[^\w\s\-]", "", title or "bookmark").strip() or "bookmark"
+    return f"{safe[:80]}{ext}"
+
+async def _fetch_external_html(url: str) -> str:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as client:
+        resp = await client.get(
+            url,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                ),
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            },
+        )
+        resp.raise_for_status()
+    content_type = resp.headers.get("content-type", "text/html").split(";")[0].strip().lower()
+    if "html" not in content_type and content_type not in ("text/plain", "application/xhtml+xml"):
+        raise HTTPException(400, f"Unsupported content type: {content_type}")
+    return resp.text
+
+@app.get("/api/bookmarks/{bm_id}/download")
+async def download_bookmark_page(bm_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM bookmarks WHERE id=? AND user_id=?", (bm_id, uid)
+    ).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Bookmark not found")
+
+    url = row["url"]
+    if not url.startswith("http"):
+        url = "https://" + url
+    if not _is_safe_bookmark_url(url):
+        raise HTTPException(400, "URL not allowed for download")
+
+    try:
+        html = await _fetch_external_html(url)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"Could not fetch page: {exc}") from exc
+
+    content_type = "text/html"
+    resp_content = html.encode("utf-8")
+    filename = _bookmark_download_filename(row["title"], content_type)
+    return StreamingResponse(
+        iter([resp_content]),
+        media_type=content_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
 # ─── GMAIL CONFIG ─────────────────────────────────────────────────────────────
 
 class GmailConfig(BaseModel):
@@ -3351,6 +3431,14 @@ def delete_prep(item_id: int, uid: int = Depends(verify_token)):
     conn = get_db()
     conn.execute("DELETE FROM prep_checklist WHERE id=? AND user_id=?", (item_id, uid))
     conn.commit(); conn.close()
+
+@app.get("/api/prep/overview")
+def prep_overview(uid: int = Depends(verify_token)):
+    conn = get_db()
+    try:
+        return build_prep_overview(conn, uid)
+    finally:
+        conn.close()
 
 
 # ─── DSA TOPIC SELECTOR ────────────────────────────────────────────────────────

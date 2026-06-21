@@ -356,6 +356,70 @@ graph TD
   }
 }
 
+const HLD_META_RE = /^<!-- HLD_META (.+?) -->\r?\n?/
+
+function slugifyHeading(text) {
+  return text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+function parseHldContent(content = '') {
+  const match = content.match(HLD_META_RE)
+  if (!match) return content || ''
+  return content.replace(HLD_META_RE, '').trimStart()
+}
+
+function HldMarkdownPreview({ content, emptyLabel = 'No content yet' }) {
+  if (!content) {
+    return (
+      <div className="flex flex-col justify-center items-center gap-2 text-foreground-muted opacity-60 min-h-[200px] italic select-none p-6">
+        <FileText size={28} className="opacity-45" />
+        <p className="text-xs font-sans text-center max-w-xs">{emptyLabel}</p>
+      </div>
+    )
+  }
+  return (
+    <div className="hld-md-preview p-4 min-h-0">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        transformUri={uri => uri}
+        components={{
+          h1: ({ children }) => {
+            const text = String(children)
+            return <h1 id={`hd-${slugifyHeading(text)}`} className="font-heading">{children}</h1>
+          },
+          h2: ({ children }) => {
+            const text = String(children)
+            return <h2 id={`hd-${slugifyHeading(text)}`} className="font-heading">{children}</h2>
+          },
+          h3: ({ children }) => {
+            const text = String(children)
+            return <h3 id={`hd-${slugifyHeading(text)}`} className="font-heading">{children}</h3>
+          },
+          h4: ({ children }) => {
+            const text = String(children)
+            return <h4 id={`hd-${slugifyHeading(text)}`} className="font-heading">{children}</h4>
+          },
+          a({ href, children, ...props }) {
+            return (
+              <a href={href} className="text-[var(--accent)] hover:underline inline-flex items-center gap-0.5" target="_blank" rel="noopener noreferrer" {...props}>
+                {children} <ExternalLink size={10} />
+              </a>
+            )
+          },
+          code({ inline, className, children, ...props }) {
+            const match = /language-(\w+)/.exec(className || '')
+            const codeText = String(children).replace(/\n$/, '')
+            if (!inline && match?.[1] === 'mermaid') return <Mermaid chart={codeText} />
+            return <code className={className} {...props}>{children}</code>
+          },
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  )
+}
+
 const STATUS_MAP = {
   todo: { label: 'To Do', color: 'var(--text-muted)', bg: 'rgba(100, 116, 139, 0.12)', border: 'rgba(100, 116, 139, 0.25)', glow: 'shadow-[0_0_10px_rgba(100,116,139,0.2)]' },
   studying: { label: 'Studying', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.25)', glow: 'shadow-[0_0_10px_rgba(245,158,11,0.35)]' },
@@ -376,7 +440,7 @@ export default function HLDPage({ setActive }) {
   const [newForm, setNewForm] = useState({ title: '', content: '', folder: 'HLD', tags: ['hld'] })
   const [tagInput, setTagInput] = useState('')
   const [mobileView, setMobileView] = useState('list') // 'list' | 'detail'
-  
+
   // Custom Drawers
   const [showCalc, setShowCalc] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
@@ -448,8 +512,9 @@ export default function HLDPage({ setActive }) {
   }
 
   const getContentSnippet = (content) => {
-    if (!content) return "No content yet. Click to start drafting..."
-    const clean = content
+    const main = parseHldContent(content)
+    if (!main) return "No content yet. Click to start drafting..."
+    const clean = main
       .replace(/^#+\s+/gm, '') 
       .replace(/```[\s\S]*?```/gm, '') 
       .replace(/!\[.*?\]\(.*?\)/g, '') 
@@ -538,7 +603,7 @@ export default function HLDPage({ setActive }) {
   const startEditing = () => {
     setEditForm({
       title: selected.title,
-      content: selected.content || '',
+      content: parseHldContent(selected.content),
       folder: selected.folder || 'HLD',
       tags: [...(selected.tags || [])]
     })
@@ -549,7 +614,7 @@ export default function HLDPage({ setActive }) {
     clearTimeout(autosaveTimer.current)
     setSaveStatus('saving')
     try {
-      const n = await api.updateNote(selected.id, editForm)
+      const n = await api.updateNote(selected.id, { ...editForm })
       setNotes(prev => prev.map(x => x.id === n.id ? n : x))
       setSelected(n)
       setEditing(false)
@@ -572,7 +637,8 @@ export default function HLDPage({ setActive }) {
       if (!selected) return
       setSaveStatus('saving')
       try {
-        const n = await api.updateNote(selected.id, editFormRef.current)
+        const form = editFormRef.current
+        const n = await api.updateNote(selected.id, { ...form })
         setNotes(prev => prev.map(x => x.id === n.id ? n : x))
         setSelected(n)
         setSaveStatus('saved')
@@ -934,8 +1000,9 @@ export default function HLDPage({ setActive }) {
 
   const { writeQps, readQps, dailyIngestStr, totalStorageStr, bandwidthStr } = calculateEstimates()
 
-  const slugify = (text) =>
-    text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '')
+  const slugify = slugifyHeading
+
+  const selectedMainContent = selected ? parseHldContent(selected.content) : ''
 
   const parseTOC = (content) => {
     if (!content) return []
@@ -947,7 +1014,7 @@ export default function HLDPage({ setActive }) {
     return items
   }
 
-  const tocItems = parseTOC(selected?.content)
+  const tocItems = parseTOC(selectedMainContent)
 
   const handleCopyCalc = () => {
     const table = `### Capacity & Storage Estimations
@@ -1303,7 +1370,6 @@ export default function HLDPage({ setActive }) {
 
             {/* Note Canvas Container */}
             <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
-
               {/* Table of Contents Sidebar */}
               {!editing && showTOC && tocItems.length > 0 && (
                 <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
@@ -1488,59 +1554,10 @@ export default function HLDPage({ setActive }) {
                     title="Click to edit notes"
                     className="hld-md-preview min-h-full transition-all duration-300"
                   >
-                    {selected.content ? (
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        transformUri={uri => uri}
-                        components={{
-                          h1: ({ children }) => {
-                            const text = String(children)
-                            return <h1 id={`hd-${slugify(text)}`} className="font-heading">{children}</h1>
-                          },
-                          h2: ({ children }) => {
-                            const text = String(children)
-                            return <h2 id={`hd-${slugify(text)}`} className="font-heading">{children}</h2>
-                          },
-                          h3: ({ children }) => {
-                            const text = String(children)
-                            return <h3 id={`hd-${slugify(text)}`} className="font-heading">{children}</h3>
-                          },
-                          h4: ({ children }) => {
-                            const text = String(children)
-                            return <h4 id={`hd-${slugify(text)}`} className="font-heading">{children}</h4>
-                          },
-                          a({ node, href, children, ...props }) {
-                            return (
-                              <a href={href} className="text-[var(--accent)] hover:underline flex items-center gap-0.5 inline-flex" target="_blank" rel="noopener noreferrer" {...props}>
-                                {children} <ExternalLink size={10} />
-                              </a>
-                            )
-                          },
-                          code({ node, inline, className, children, ...props }) {
-                            const match = /language-(\w+)/.exec(className || '')
-                            const codeText = String(children).replace(/\n$/, '')
-
-                            if (!inline && match && match[1] === 'mermaid') {
-                                return <Mermaid chart={codeText} />
-                            }
-
-                            return (
-                              <code className={className} {...props}>
-                                {children}
-                              </code>
-                            )
-                          }
-                        }}
-                      >
-                        {selected.content}
-                      </ReactMarkdown>
-                    ) : (
-                      <div className="flex flex-col justify-center items-center gap-3 text-foreground-muted opacity-60 min-h-[350px] italic select-none">
-                        <Edit3 size={36} className="opacity-45" />
-                        <p className="text-sm font-bold font-heading">No contents written yet.</p>
-                        <p className="text-xs text-center max-w-xs opacity-75 leading-relaxed font-sans">Click inside this workspace or tap the edit button at the top to draft your design specifications.</p>
-                      </div>
-                    )}
+                    <HldMarkdownPreview
+                      content={selectedMainContent}
+                      emptyLabel="No contents written yet. Click here or use Edit Note to draft your design specifications."
+                    />
                   </div>
                 )}
               </div>
