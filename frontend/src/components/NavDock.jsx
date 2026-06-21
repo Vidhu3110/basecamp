@@ -1,80 +1,93 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   LayoutDashboard, CheckSquare, FileText, Sparkles, Palette,
-  LayoutGrid, X, Search, LogOut, Code2, BookOpen, ClipboardList,
-  BookMarked, Mic, Timer, Flame, PenLine, NotebookPen, CalendarClock,
-  Wallet, Tv2, MoonStar, CookingPot, Mail, Bookmark, NotebookText,
-  FolderOpen, UserCircle, CalendarPlus, Settings, Eye, EyeOff, Target
+  LayoutGrid, X, Search, LogOut, Code2, Timer, Flame, PenLine, CalendarClock,
+  Mail, Bookmark, FolderOpen, UserCircle,
+  Settings, Eye, EyeOff, Target, ChevronLeft,
 } from 'lucide-react'
+import { HUB_TABS } from '../constants/interviewHub'
+
+const REMOVED_PAGES = new Set([
+  'journal', 'ai-planner', 'expenses', 'media', 'sleep', 'cook-tracker',
+  'leetcode', 'flashcards', 'hld', 'interview', 'goals', 'dsa-topics', 'prep',
+])
+
+const LAUNCHPAD_DEFAULTS_VERSION = 4
+const HIDDEN_BY_DEFAULT = [
+  'editor', 'profile', 'gmail', 'bookmarks',
+]
+
+function loadDisabledItems() {
+  let disabled = new Set()
+  try {
+    const saved = localStorage.getItem('launchpad_disabled_items')
+    if (saved) {
+      disabled = new Set(JSON.parse(saved).filter((id) => !REMOVED_PAGES.has(id)))
+    }
+  } catch { /* ignore */ }
+
+  const version = parseInt(localStorage.getItem('launchpad_defaults_version') || '0', 10)
+  if (version < LAUNCHPAD_DEFAULTS_VERSION) {
+    REMOVED_PAGES.forEach((id) => disabled.delete(id))
+    HIDDEN_BY_DEFAULT.forEach((id) => disabled.add(id))
+    localStorage.setItem('launchpad_disabled_items', JSON.stringify([...disabled]))
+    localStorage.setItem('launchpad_defaults_version', String(LAUNCHPAD_DEFAULTS_VERSION))
+  }
+  return disabled
+}
 
 const GROUPS = [
   {
     label: 'WORKSPACE',
     items: [
-      { id: 'home',      label: 'Overview',      icon: LayoutDashboard },
-      { id: 'todos',     label: 'Kanban',        icon: CheckSquare },
-      { id: 'notes',     label: 'Notes',         icon: FileText },
-      { id: 'editor',    label: 'Code Editor',   icon: Code2 },
-      { id: 'ai',        label: 'AI Assistant',  icon: Sparkles,    badge: 'AI' },
-      { id: 'profile',   label: 'My Profile',    icon: UserCircle },
+      { id: 'home',    label: 'Overview',     icon: LayoutDashboard },
+      { id: 'todos',   label: 'Kanban',       icon: CheckSquare },
+      { id: 'notes',   label: 'Notes',        icon: FileText },
+      { id: 'ai',      label: 'AI Assistant', icon: Sparkles, badge: 'AI' },
+      { id: 'editor',  label: 'Code Editor',  icon: Code2 },
+      { id: 'profile', label: 'My Profile',   icon: UserCircle },
     ],
   },
   {
-    label: 'PREP & DSA',
+    label: 'INTERVIEW PREP',
     items: [
-      { id: 'leetcode',  label: 'LeetCode',       icon: Code2 },
-      { id: 'dsa-topics',label: 'DSA Topics',     icon: Target },
-      { id: 'hld',       label: 'System Design',  icon: BookOpen },
-      { id: 'prep',      label: 'Prep Checklist', icon: ClipboardList },
-      { id: 'flashcards',label: 'Flashcards',     icon: BookMarked },
-      { id: 'interview', label: 'Mock Interview', icon: Mic, badge: 'AI' },
+      { id: 'prep-hub', label: 'Interview Hub', icon: Target, badge: 'All' },
     ],
   },
   {
-    label: 'PRODUCTIVITY',
+    label: 'TOOLS',
     items: [
-      { id: 'pomodoro',  label: 'Pomodoro',       icon: Timer },
-      { id: 'habits',    label: 'Habits',         icon: Flame },
-      { id: 'draw',      label: 'Drawing Board',  icon: PenLine },
-      { id: 'journal',   label: 'Journal',        icon: NotebookPen },
-      { id: 'timetable', label: 'Timetable',      icon: CalendarClock },
-      { id: 'ai-planner',label: 'AI Planner',     icon: CalendarPlus, badge: 'AI' },
+      { id: 'draw',      label: 'Drawing Board', icon: PenLine },
+      { id: 'documents', label: 'Doc Vault',     icon: FolderOpen },
+      { id: 'bookmarks', label: 'Bookmarks',     icon: Bookmark },
+      { id: 'gmail',     label: 'Emails',        icon: Mail },
     ],
   },
   {
-    label: 'LIFE',
+    label: 'DAILY',
     items: [
-      { id: 'expenses',  label: 'Expenses',       icon: Wallet },
-      { id: 'media',     label: 'Media Tracker',  icon: Tv2 },
-      { id: 'sleep',     label: 'Sleep & Energy', icon: MoonStar },
-      { id: 'cook-tracker', label: 'Cook Tracker', icon: CookingPot },
-    ],
-  },
-  {
-    label: 'CONNECT',
-    items: [
-      { id: 'gmail',     label: 'Emails',         icon: Mail },
-      { id: 'bookmarks', label: 'Bookmarks',      icon: Bookmark },
-      { id: 'documents', label: 'Documents',      icon: FolderOpen },
+      { id: 'pomodoro',  label: 'Pomodoro',  icon: Timer },
+      { id: 'habits',    label: 'Habits',    icon: Flame },
+      { id: 'timetable', label: 'Timetable', icon: CalendarClock },
     ],
   },
 ]
 
-export default function NavDock({ active, setActive, user, logout }) {
+export default function NavDock({ active, setActive, user, logout, hubTab = 'overview', setHubTab }) {
   const [launchpadOpen, setLaunchpadOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [isCustomizing, setIsCustomizing] = useState(false)
-  const [disabledItems, setDisabledItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('launchpad_disabled_items')
-      return saved ? new Set(JSON.parse(saved)) : new Set()
-    } catch {
-      return new Set()
-    }
-  })
+  const [disabledItems, setDisabledItems] = useState(loadDisabledItems)
   const searchInputRef = useRef(null)
+  const hubTabsRef = useRef(null)
 
-  // Auto-focus search input when launchpad opens
+  const isHubMode = active === 'prep-hub' && !launchpadOpen
+
+  useEffect(() => {
+    document.body.classList.toggle('interview-hub-mode', isHubMode)
+    return () => document.body.classList.remove('interview-hub-mode')
+  }, [isHubMode])
+
   useEffect(() => {
     if (launchpadOpen) {
       setTimeout(() => searchInputRef.current?.focus(), 80)
@@ -84,7 +97,6 @@ export default function NavDock({ active, setActive, user, logout }) {
     }
   }, [launchpadOpen])
 
-  // ESC key listener to close launchpad
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && launchpadOpen) {
@@ -95,28 +107,29 @@ export default function NavDock({ active, setActive, user, logout }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [launchpadOpen])
 
+  // Scroll active hub tab into view in dock
+  useEffect(() => {
+    if (!isHubMode || !hubTabsRef.current) return
+    const el = hubTabsRef.current.querySelector(`[data-hub-tab="${hubTab}"]`)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+  }, [hubTab, isHubMode])
+
   const toggleItemDisabled = (id) => {
     setDisabledItems(prev => {
       const next = new Set(prev)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       localStorage.setItem('launchpad_disabled_items', JSON.stringify(Array.from(next)))
-      // Trigger event so other parts of UI (like dock) can sync
       window.dispatchEvent(new Event('launchpad-disabled-items-changed'))
       return next
     })
   }
 
-  // Filter items based on search query
   const filteredGroups = GROUPS.map(group => {
     const items = group.items.filter(item => {
       const matches = item.label.toLowerCase().includes(searchQuery.toLowerCase()) ||
                       group.label.toLowerCase().includes(searchQuery.toLowerCase())
       if (!matches) return false
-      // In normal mode, hide disabled items
       if (!isCustomizing && disabledItems.has(item.id)) return false
       return true
     })
@@ -128,58 +141,130 @@ export default function NavDock({ active, setActive, user, logout }) {
     setLaunchpadOpen(false)
   }
 
-  // Minimal dock — only core items; everything else lives in Launchpad
+  const selectHubTab = (tabId) => {
+    setHubTab?.(tabId)
+    localStorage.setItem('interview_hub_tab', tabId)
+    if (active !== 'prep-hub') setActive('prep-hub')
+  }
+
+  const exitHub = () => setActive('home')
+
   const dockItems = [
     { id: 'home',      label: 'Overview',   icon: LayoutDashboard },
+    { id: 'prep-hub',  label: 'Interview Hub', icon: Target },
     { id: 'todos',     label: 'Kanban',     icon: CheckSquare },
-    { id: 'notes',     label: 'Notes',      icon: FileText },
     { id: 'ai',        label: 'AI',         icon: Sparkles },
     { id: 'launchpad', label: 'Launchpad',  icon: LayoutGrid, isSpecial: true, onClick: () => setLaunchpadOpen(true) },
     { id: 'profile',   label: 'Profile',    icon: UserCircle, isAvatar: true },
   ].filter(item => item.id === 'launchpad' || item.id === 'profile' || !disabledItems.has(item.id))
 
+  const currentHubTab = HUB_TABS.find(t => t.id === hubTab) || HUB_TABS[0]
+
   return (
     <>
-      {/* ── Floating bottom dock ── */}
-      <div className="nav-dock-container">
-        <div className="nav-dock-wrapper">
-          {dockItems.map((item) => {
-            const Icon = item.icon
-            const isActive = active === item.id && !launchpadOpen
-            const tooltipText = item.id === 'profile' ? (user?.username || 'Profile') : item.label
+      {isHubMode ? (
+        <div className="nav-dock-container nav-dock-container--hub">
+          <div className="nav-dock-wrapper nav-dock-wrapper--hub">
+            <button type="button" onClick={exitHub} className="hub-dock-exit" title="Back to dashboard">
+              <ChevronLeft size={16} />
+              <span className="hub-dock-exit-label">Exit</span>
+            </button>
 
-            return (
-              <div key={item.id} className="nav-dock-item-container">
-                <button
-                  onClick={item.onClick ? item.onClick : () => handlePageSelect(item.id)}
-                  className={`nav-dock-btn ${isActive ? 'active' : ''} ${item.isSpecial ? 'special-btn' : ''}`}
-                >
-                  {item.isAvatar ? (
-                    <div className="nav-dock-avatar">
-                      {user?.username?.[0]?.toUpperCase() || 'U'}
-                    </div>
-                  ) : (
-                    <Icon size={18} className="nav-dock-icon" />
-                  )}
-                  {isActive && <span className="nav-dock-active-dot" />}
-                </button>
-                <span className="nav-dock-tooltip">{tooltipText}</span>
+            <div className="hub-dock-divider" aria-hidden />
+
+            <div className="hub-dock-brand">
+              <div className="hub-dock-brand-icon">
+                <Target size={15} />
               </div>
-            )
-          })}
-        </div>
-      </div>
+              <div className="hub-dock-brand-text">
+                <span className="hub-dock-brand-title">Interview Hub</span>
+                <span className="hub-dock-brand-sub">{currentHubTab.label}</span>
+              </div>
+            </div>
 
-      {/* ── Fullscreen Launchpad Overlay ── */}
+            <div className="hub-dock-divider hub-dock-divider--hide-sm" aria-hidden />
+
+            <div className="hub-dock-tabs" ref={hubTabsRef}>
+              {HUB_TABS.map(t => {
+                const Icon = t.icon
+                const isTabActive = hubTab === t.id
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    data-hub-tab={t.id}
+                    onClick={() => selectHubTab(t.id)}
+                    className={`hub-dock-tab ${isTabActive ? 'hub-dock-tab--active' : ''}`}
+                    title={t.label}
+                  >
+                    <span className="hub-dock-tab-icon">
+                      <Icon size={16} />
+                    </span>
+                    <span className="hub-dock-tab-label hub-dock-tab-label--full">{t.label}</span>
+                    <span className="hub-dock-tab-label hub-dock-tab-label--short">{t.shortLabel}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="hub-dock-divider hub-dock-divider--hide-sm" aria-hidden />
+
+            <button
+              type="button"
+              onClick={() => setActive('ai')}
+              className="hub-dock-ai"
+              title="AI Assistant"
+            >
+              <Sparkles size={16} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="nav-dock-container">
+          <div className="nav-dock-wrapper">
+            {dockItems.map((item) => {
+              const Icon = item.icon
+              const isActive = active === item.id && !launchpadOpen
+              const tooltipText = item.id === 'profile' ? (user?.username || 'Profile') : item.label
+
+              return (
+                <div key={item.id} className="nav-dock-item-container">
+                  <button
+                    type="button"
+                    onClick={item.onClick ? item.onClick : () => handlePageSelect(item.id)}
+                    className={`nav-dock-btn ${isActive ? 'active' : ''} ${item.isSpecial ? 'special-btn' : ''}`}
+                  >
+                    {item.isAvatar ? (
+                      <div className="nav-dock-avatar">
+                        {user?.username?.[0]?.toUpperCase() || 'U'}
+                      </div>
+                    ) : (
+                      <Icon size={18} className="nav-dock-icon" />
+                    )}
+                    {isActive && <span className="nav-dock-active-dot" />}
+                  </button>
+                  <span className="nav-dock-tooltip">{tooltipText}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {launchpadOpen && (
         <div className="launchpad-overlay">
-          {/* Close button */}
-          <button onClick={() => setLaunchpadOpen(false)} className="launchpad-close-btn">
+          <button onClick={() => setLaunchpadOpen(false)} className="launchpad-close-btn" aria-label="Close launchpad">
             <X size={20} />
           </button>
 
           <div className="launchpad-content">
-            {/* Search Input */}
+            <div className="launchpad-header">
+              <div>
+                <h2 className="launchpad-title">Launchpad</h2>
+                <p className="launchpad-subtitle">Jump to any module · press <kbd className="launchpad-kbd">Esc</kbd> to close</p>
+              </div>
+            </div>
+
             <div className="launchpad-search-container">
               <Search size={18} className="launchpad-search-icon" />
               <input
@@ -187,7 +272,7 @@ export default function NavDock({ active, setActive, user, logout }) {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search basecamp modules..."
+                placeholder="Search modules…"
                 className="launchpad-search-input"
               />
               {searchQuery && (
@@ -197,7 +282,6 @@ export default function NavDock({ active, setActive, user, logout }) {
               )}
             </div>
 
-            {/* Grid of Modules */}
             <div className="launchpad-groups-grid">
               {filteredGroups.map((group) => (
                 <div key={group.label} className="launchpad-group-card">
@@ -211,12 +295,10 @@ export default function NavDock({ active, setActive, user, logout }) {
                       return (
                         <button
                           key={item.id}
+                          type="button"
                           onClick={() => {
-                            if (isCustomizing) {
-                              toggleItemDisabled(item.id)
-                            } else {
-                              handlePageSelect(item.id)
-                            }
+                            if (isCustomizing) toggleItemDisabled(item.id)
+                            else handlePageSelect(item.id)
                           }}
                           className={`launchpad-item-btn ${isItemActive ? 'active' : ''}`}
                           style={isDisabled ? { opacity: 0.35 } : {}}
@@ -245,7 +327,6 @@ export default function NavDock({ active, setActive, user, logout }) {
               ))}
             </div>
 
-            {/* Bottom Footer Details */}
             <div className="launchpad-footer">
               <div className="launchpad-user-info">
                 <div className="launchpad-user-avatar">
@@ -259,6 +340,7 @@ export default function NavDock({ active, setActive, user, logout }) {
 
               <div className="launchpad-actions">
                 <button
+                  type="button"
                   onClick={() => setIsCustomizing(!isCustomizing)}
                   className={`launchpad-footer-btn ${isCustomizing ? 'active text-emerald-400 border-emerald-500/30' : ''}`}
                   style={isCustomizing ? { background: 'var(--accent-light)', borderColor: 'var(--accent)' } : {}}
@@ -267,20 +349,16 @@ export default function NavDock({ active, setActive, user, logout }) {
                   {isCustomizing ? 'Done Customizing' : 'Customise'}
                 </button>
                 <button
-                  onClick={() => {
-                    setLaunchpadOpen(false)
-                    setActive('themes')
-                  }}
+                  type="button"
+                  onClick={() => { setLaunchpadOpen(false); setActive('themes') }}
                   className="launchpad-footer-btn"
                 >
                   <Palette size={15} />
                   Themes
                 </button>
                 <button
-                  onClick={() => {
-                    setLaunchpadOpen(false)
-                    logout()
-                  }}
+                  type="button"
+                  onClick={() => { setLaunchpadOpen(false); logout() }}
                   className="launchpad-footer-btn logout"
                 >
                   <LogOut size={15} />

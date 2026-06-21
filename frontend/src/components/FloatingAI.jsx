@@ -13,6 +13,7 @@ const PAGE_LABELS = {
   editor: 'Code Editor', ai: 'AI Assistant', pomodoro: 'Pomodoro', habits: 'Habits',
   draw: 'Drawing Board', prep: 'Prep Checklist', 'dsa-topics': 'DSA Topics', journal: 'Journal', flashcards: 'Flashcards',
   documents: 'Documents', timetable: 'Timetable', profile: 'My Profile',
+  'prep-hub': 'Prep Hub', goals: 'Goals', interview: 'Mock Interview',
 }
 
 const TOOL_LABELS = {
@@ -43,6 +44,8 @@ const PAGE_CONTEXT = {
   hld:        "The user is on the System Design (HLD) page. Help with architecture concepts.",
   bookmarks:  "The user is on the Bookmarks page.",
   gmail:      "The user is on the Gmail/Emails page. Help find or summarize emails.",
+  'prep-hub': "The user is on the Prep Hub — a unified interview prep dashboard. Summarize their weak patterns, goals progress, revision queue, and suggest what to study today.",
+  interview:  "The user is on the Mock Interview page. Help them practice, evaluate answers, or pick topics to drill.",
   ai:         null,
 }
 
@@ -50,7 +53,7 @@ const PAGE_SUGGESTIONS = {
   home:       ["Give me a full daily briefing", "What should I focus on today?", "How am I doing overall?"],
   habits:     ["Log all my habits for today", "What's my best habit streak?", "Add a new habit: Morning run"],
   goals:      ["How am I progressing on my goals?", "Update my LeetCode goal by 5", "Create a goal: 50 LC problems by July"],
-  journal:    ["Write a journal entry about today", "How has my mood been this week?", "What did I write yesterday?"],
+  journal:    ["Create a note about today's study session", "Summarize my prep progress", "What should I review next?"],
   flashcards: ["Create 5 BGP flashcards", "Show cards I haven't mastered", "Generate TCP/IP flashcards"],
   prep:       ["What topics haven't I completed?", "Add BGP and OSPF to my checklist", "Mark OSPF as done"],
   pomodoro:   ["What should I focus on next session?", "Create a todo for my next task", "How many sessions should I do today?"],
@@ -58,6 +61,8 @@ const PAGE_SUGGESTIONS = {
   leetcode:   ["How many problems have I solved?", "Add Two Sum to my list", "What should I practice next?"],
   notes:      ["List all my notes", "Create a note about BGP", "Search my notes for OSPF"],
   hld:        ["Explain CAP theorem", "Create a note on microservices", "What design patterns should I know?"],
+  'prep-hub': ["What should I study today?", "Summarize my weak patterns", "How am I doing on prep overall?"],
+  interview:  ["Give me a medium DP question", "Evaluate my last mock score", "What topics should I mock next?"],
   gmail:      ["Any interview emails?", "Summarize my recent emails", "Any emails from recruiters?"],
 }
 
@@ -114,10 +119,19 @@ const MD_COMPONENTS = {
   h3: ({ children }) => <div className="floating-ai-md-h3">{children}</div>,
 }
 
+const REMOVED_PAGE_REDIRECT = {
+  journal: 'notes',
+  'ai-planner': 'timetable',
+  expenses: 'home',
+  media: 'home',
+  sleep: 'home',
+  'cook-tracker': 'home',
+}
+
 function handleDashboardNavigation(args, onNavigate) {
-  // Backend sends page_id from the open_dashboard_page tool
-  const page = args?.page_id || args?.page
-  if (!page) return
+  const raw = args?.page_id || args?.page
+  if (!raw) return
+  const page = REMOVED_PAGE_REDIRECT[raw] || raw
   if (args.item_id) {
     localStorage.setItem('dashboard_pending_item_select', args.item_id)
   }
@@ -281,15 +295,17 @@ function FloatingAI({ active, onNavigate }) {
       home: 'home', overview: 'home', dashboard: 'home',
       notes: 'notes', note: 'notes',
       todos: 'todos', tasks: 'todos', kanban: 'todos', todo: 'todos',
-      leetcode: 'leetcode', lc: 'leetcode', problems: 'leetcode',
-      'system design': 'hld', hld: 'hld', 'high level design': 'hld', 'system-design': 'hld',
+      leetcode: 'prep-hub', lc: 'prep-hub', problems: 'prep-hub',
+      'system design': 'prep-hub', hld: 'prep-hub', 'high level design': 'prep-hub', 'system-design': 'prep-hub',
       bookmarks: 'bookmarks', bookmark: 'bookmarks',
       gmail: 'gmail', email: 'gmail', emails: 'gmail',
       habits: 'habits', habit: 'habits', 'habit tracker': 'habits',
-      goals: 'goals', goal: 'goals',
-      journal: 'journal', diary: 'journal',
-      flashcards: 'flashcards', cards: 'flashcards', flashcard: 'flashcards',
-      prep: 'prep', checklist: 'prep', 'interview prep': 'prep',
+      goals: 'prep-hub', goal: 'prep-hub',
+      journal: 'notes', diary: 'notes',
+      'prep hub': 'prep-hub', 'interview hub': 'prep-hub', prep: 'prep-hub',
+      flashcards: 'prep-hub', cards: 'prep-hub', flashcard: 'prep-hub',
+      checklist: 'prep-hub', 'interview prep': 'prep-hub', interview: 'prep-hub', mock: 'prep-hub',
+      'dsa topics': 'prep-hub', 'dsa-topics': 'prep-hub',
       pomodoro: 'pomodoro', timer: 'pomodoro', focus: 'pomodoro',
       editor: 'editor', 'code editor': 'editor',
       drawing: 'draw', draw: 'draw', whiteboard: 'draw',

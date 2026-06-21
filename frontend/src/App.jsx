@@ -17,8 +17,7 @@ import {
 const HomePage          = lazy(() => import('./pages/HomePage'))
 const TodosPage         = lazy(() => import('./pages/TodosPage'))
 const NotesPage         = lazy(() => import('./pages/NotesPage'))
-const LeetCodePage      = lazy(() => import('./pages/LeetCodePage'))
-const HLDPage           = lazy(() => import('./pages/HLDPage'))
+
 const BookmarksPage     = lazy(() => import('./pages/BookmarksPage'))
 const GmailPage         = lazy(() => import('./pages/GmailPage'))
 const AIPage            = lazy(() => import('./pages/AIPage'))
@@ -26,27 +25,19 @@ const CodeEditorPage    = lazy(() => import('./pages/CodeEditorPage'))
 const PomodoroPage      = lazy(() => import('./pages/PomodoroPage'))
 const HabitsPage        = lazy(() => import('./pages/HabitsPage'))
 const DrawingPage       = lazy(() => import('./pages/DrawingPage'))
-const PrepChecklistPage = lazy(() => import('./pages/PrepChecklistPage'))
-const DSATopicsPage     = lazy(() => import('./pages/DSATopicsPage'))
-const JournalPage       = lazy(() => import('./pages/JournalPage'))
-const FlashcardsPage    = lazy(() => import('./pages/FlashcardsPage'))
+
 const DocumentsPage     = lazy(() => import('./pages/DocumentsPage'))
 const TimetablePage     = lazy(() => import('./pages/TimetablePage'))
 const ProfilePage       = lazy(() => import('./pages/ProfilePage'))
 const ThemesPage        = lazy(() => import('./pages/ThemesPage'))
-const ExpensePage       = lazy(() => import('./pages/ExpensePage'))
-const MediaTrackerPage  = lazy(() => import('./pages/MediaTrackerPage'))
-const SleepPage         = lazy(() => import('./pages/SleepPage'))
-const CookTrackerPage   = lazy(() => import('./pages/CookTracker'))
-const MockInterviewPage = lazy(() => import('./pages/MockInterviewPage'))
-const AIPlannerPage     = lazy(() => import('./pages/AIPlannerPage'))
+const PrepHubPage       = lazy(() => import('./pages/PrepHubPage'))
 
 const PAGES = {
   home:           HomePage,
   todos:          TodosPage,
   notes:          NotesPage,
-  leetcode:       LeetCodePage,
-  hld:            HLDPage,
+  leetcode:       PrepHubPage,
+  hld:            PrepHubPage,
   bookmarks:      BookmarksPage,
   gmail:          GmailPage,
   editor:         CodeEditorPage,
@@ -54,28 +45,24 @@ const PAGES = {
   pomodoro:       PomodoroPage,
   habits:         HabitsPage,
   draw:           DrawingPage,
-  prep:           PrepChecklistPage,
-  'dsa-topics':   DSATopicsPage,
-  journal:        JournalPage,
-  flashcards:     FlashcardsPage,
+  prep:           PrepHubPage,
+  'dsa-topics':   PrepHubPage,
+  flashcards:     PrepHubPage,
   documents:      DocumentsPage,
   timetable:      TimetablePage,
   profile:        ProfilePage,
   themes:         ThemesPage,
-  expenses:       ExpensePage,
-  media:          MediaTrackerPage,
-  sleep:          SleepPage,
-  'cook-tracker': CookTrackerPage,
-  interview:      MockInterviewPage,
-  'ai-planner':   AIPlannerPage,
+  interview:      PrepHubPage,
+  'prep-hub':     PrepHubPage,
+  goals:          PrepHubPage,
 }
 
 const PAGE_LABELS = {
   home:           'Overview',
   todos:          'Kanban',
   notes:          'Notes',
-  leetcode:       'LeetCode',
-  hld:            'System Design',
+  leetcode:       'Interview Hub',
+  hld:            'Interview Hub',
   bookmarks:      'Bookmarks',
   gmail:          'Gmail',
   editor:         'Code Editor',
@@ -83,20 +70,16 @@ const PAGE_LABELS = {
   pomodoro:       'Pomodoro',
   habits:         'Habits',
   draw:           'Drawing Board',
-  prep:           'Prep Checklist',
-  'dsa-topics':   'DSA Topics',
-  journal:        'Journal',
-  flashcards:     'Flashcards',
+  prep:           'Interview Hub',
+  'dsa-topics':   'Interview Hub',
+  flashcards:     'Interview Hub',
   documents:      'Documents',
   timetable:      'Timetable',
   profile:        'My Profile',
   themes:         'Themes',
-  expenses:       'Expenses',
-  media:          'Media Tracker',
-  sleep:          'Sleep & Energy',
-  'cook-tracker': 'Cook Tracker',
-  interview:      'Mock Interview',
-  'ai-planner':   'AI Planner',
+  interview:      'Interview Hub',
+  'prep-hub':     'Interview Hub',
+  goals:          'Interview Hub',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────
@@ -132,8 +115,19 @@ export default function App() {
   const { user, logout, loading } = useAuth()
   const toast = useToast()
 
+  const PREP_ALIASES = ['leetcode', 'flashcards', 'hld', 'interview', 'goals', 'dsa-topics', 'prep']
+
+  const [hubTab, setHubTab] = useState(() => {
+    const savedTab = localStorage.getItem('interview_hub_tab')
+    const savedPage = localStorage.getItem('dashboard_active_page')
+    if (savedTab) return savedTab
+    const map = { leetcode: 'leetcode', flashcards: 'flashcards', hld: 'hld', interview: 'interview', goals: 'goals', 'dsa-topics': 'dsa-topics', prep: 'checklist' }
+    return map[savedPage] || 'overview'
+  })
+
   const [active, setActive] = useState(() => {
     const saved = localStorage.getItem('dashboard_active_page')
+    if (saved && PREP_ALIASES.includes(saved)) return 'prep-hub'
     return saved && PAGES[saved] ? saved : 'home'
   })
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -146,6 +140,22 @@ export default function App() {
     const saved = localStorage.getItem('dashboard_fullscreen')
     return saved !== null ? saved === 'true' : true
   })
+
+  // Reset stale routes from removed modules; migrate old prep routes to hub
+  useEffect(() => {
+    const removed = ['journal', 'ai-planner', 'expenses', 'media', 'sleep', 'cook-tracker']
+    if (removed.includes(active)) {
+      setActive('home')
+      setHistory(['home'])
+      setHistoryIndex(0)
+      return
+    }
+    if (PREP_ALIASES.includes(active) && active !== 'prep-hub') {
+      const tabMap = { leetcode: 'leetcode', flashcards: 'flashcards', hld: 'hld', interview: 'interview', goals: 'goals', 'dsa-topics': 'dsa-topics', prep: 'checklist' }
+      setHubTab(tabMap[active] || 'overview')
+      setActive('prep-hub')
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Persist page selections and view mode to localStorage
   useEffect(() => {
@@ -179,8 +189,22 @@ export default function App() {
     }
   }, [user, loading])
 
-  const navigate = useCallback((page) => {
-    if (page === active) return
+  const prepToTab = {
+    leetcode: 'leetcode', flashcards: 'flashcards', hld: 'hld',
+    interview: 'interview', goals: 'goals', 'dsa-topics': 'dsa-topics', prep: 'checklist',
+  }
+
+  const navigate = useCallback((page, hubTabOverride) => {
+    let nextTab = hubTabOverride
+    if (prepToTab[page]) {
+      nextTab = nextTab || prepToTab[page]
+      page = 'prep-hub'
+    }
+    if (nextTab) {
+      setHubTab(nextTab)
+      localStorage.setItem('interview_hub_tab', nextTab)
+    }
+    if (page === active && !nextTab) return
     const newHistory = [...history.slice(0, historyIndex + 1), page]
     setHistory(newHistory)
     setHistoryIndex(newHistory.length - 1)
@@ -270,13 +294,14 @@ export default function App() {
         <div className="flex-1" />
 
         <SearchBar onNavigate={(type, id) => {
-          const map = { todo:'todos', note:'notes', hld:'hld', flashcard:'flashcards', journal:'journal', leetcode:'leetcode', habit:'habits', goal:'goals' }
+          const map = { todo:'todos', note:'notes', hld:'prep-hub', flashcard:'prep-hub', journal:'notes', leetcode:'prep-hub', habit:'habits', goal:'prep-hub' }
+          const hubTabs = { hld:'hld', flashcard:'flashcards', leetcode:'leetcode', goal:'goals' }
           if (map[type]) {
             if (id) {
               const cleanId = String(id).replace(/^[a-z]+-/, '')
               localStorage.setItem('dashboard_pending_item_select', cleanId)
             }
-            navigate(map[type])
+            navigate(map[type], hubTabs[type])
           }
         }} />
 
@@ -295,14 +320,14 @@ export default function App() {
   if (isFullscreen) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col bg-background overflow-hidden">
-        <NavDock active={active} setActive={navigate} user={user} logout={logout} />
+        <NavDock active={active} setActive={navigate} user={user} logout={logout} hubTab={hubTab} setHubTab={setHubTab} />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
         {TopBar}
-        <div className="flex-1 overflow-auto min-h-0 p-5 md:p-8 pb-24">
+        <div className={`flex-1 overflow-auto min-h-0 p-5 md:p-8 ${active === 'prep-hub' ? 'pb-36' : 'pb-24'}`}>
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
-                <Page setActive={navigate} onOpenPalette={() => setPaletteOpen(true)} />
+                <Page setActive={navigate} hubTab={hubTab} setHubTab={setHubTab} onOpenPalette={() => setPaletteOpen(true)} />
               </PageTransition>
             </Suspense>
           </ErrorBoundary>
@@ -315,16 +340,16 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      <NavDock active={active} setActive={navigate} user={user} logout={logout} />
+      <NavDock active={active} setActive={navigate} user={user} logout={logout} hubTab={hubTab} setHubTab={setHubTab} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
       <main className="flex-1 flex flex-col min-h-screen transition-all duration-200 ease-out">
         {TopBar}
-        <div className="flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 pb-12">
+        <div className={`flex-1 w-full max-w-[1280px] mx-auto p-5 md:p-8 ${active === 'prep-hub' ? 'pb-36' : 'pb-12'}`}>
           <ErrorBoundary key={active}>
             <Suspense fallback={<PageLoader />}>
               <PageTransition pageKey={active}>
-                <Page setActive={navigate} onOpenPalette={() => setPaletteOpen(true)} />
+                <Page setActive={navigate} hubTab={hubTab} setHubTab={setHubTab} onOpenPalette={() => setPaletteOpen(true)} />
               </PageTransition>
             </Suspense>
           </ErrorBoundary>

@@ -228,6 +228,14 @@ export default function HomePage({ setActive }) {
   const [dailyQuote, setDailyQuote] = useState(null)
   const [statMode, setStatMode] = useState('tasks')
   const [insightIndex, setInsightIndex] = useState(0)
+  const [focusTime, setFocusTime] = useState(1500)
+  const [focusActive, setFocusActive] = useState(false)
+  const [focusGoal, setFocusGoal] = useState(() => localStorage.getItem('basecamp_focus_goal') || '')
+  const [zenSound, setZenSound] = useState(null)
+  const [hoveredCell, setHoveredCell] = useState(null)
+  const audioCtxRef = useRef(null)
+  const sourceNodeRef = useRef(null)
+  const filterNodeRef = useRef(null)
 
   useEffect(() => {
     const dow = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1
@@ -281,11 +289,6 @@ export default function HomePage({ setActive }) {
     }
   }
 
-  // Focus Timer States
-  const [focusTime, setFocusTime] = useState(1500) // 25 minutes
-  const [focusActive, setFocusActive] = useState(false)
-  const [focusGoal, setFocusGoal] = useState(() => localStorage.getItem('basecamp_focus_goal') || '')
-
   useEffect(() => {
     let interval = null
     if (focusActive && focusTime > 0) {
@@ -319,12 +322,6 @@ export default function HomePage({ setActive }) {
     setFocusGoal(val)
     localStorage.setItem('basecamp_focus_goal', val)
   }
-
-  // Zen / Ambient Audio Synthesis (White Noise & Rain)
-  const [zenSound, setZenSound] = useState(null) // 'rain' | 'white' | null
-  const audioCtxRef = useRef(null)
-  const sourceNodeRef = useRef(null)
-  const filterNodeRef = useRef(null)
 
   const stopZen = () => {
     if (sourceNodeRef.current) {
@@ -519,8 +516,10 @@ export default function HomePage({ setActive }) {
     })
   }
 
-
-  const [hoveredCell, setHoveredCell] = useState(null)
+  const safeInsightIndex = insightsList.length
+    ? Math.min(insightIndex, insightsList.length - 1)
+    : 0
+  const currentInsight = insightsList[safeInsightIndex]
 
   // Helper to generate heatmap data
   const generateHeatmapData = () => {
@@ -582,7 +581,7 @@ export default function HomePage({ setActive }) {
 
   return (
 
-    <div className="overview-grid">
+    <div className="overview-grid" style={{ minHeight: '40vh' }}>
       {/* LEFT SECTION (Column 1 + Column 2) */}
       <div className="overview-left-section">
         <div className="overview-left-columns">
@@ -775,15 +774,15 @@ export default function HomePage({ setActive }) {
               )}
             </div>
 
-            {insightsList.length > 0 ? (
+            {currentInsight ? (
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                 <p style={{ fontSize: '0.78rem', color: 'var(--text)', margin: '4px 0 10px 0', lineHeight: 1.4, minHeight: 44 }}>
-                  {insightsList[insightIndex].text}
+                  {currentInsight.text}
                 </p>
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    insightsList[insightIndex].action();
+                    currentInsight.action();
                   }}
                   style={{
                     alignSelf: 'flex-start',
@@ -807,7 +806,7 @@ export default function HomePage({ setActive }) {
                     e.currentTarget.style.transform = 'scale(1)';
                   }}
                 >
-                  {insightsList[insightIndex].actionText} →
+                  {currentInsight.actionText} →
                 </button>
               </div>
             ) : (

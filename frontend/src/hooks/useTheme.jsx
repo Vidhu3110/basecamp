@@ -43,7 +43,11 @@ const ALL_CLASSES = [
   'theme-sakura-dark'
 ]
 
-const DARK_THEMES = ['dark', 'cat', 'cyberpunk', 'sunset', 'forest', 'sage-dark', 'frost-dark', 'lavender-dark', 'sakura-dark']
+export const DARK_THEMES = ['dark', 'cat', 'cyberpunk', 'sunset', 'forest', 'sage-dark', 'frost-dark', 'lavender-dark', 'sakura-dark']
+
+export function isDarkTheme(themeId) {
+  return DARK_THEMES.includes(themeId)
+}
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {

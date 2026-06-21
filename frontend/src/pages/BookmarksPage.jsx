@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
-import { Plus, Trash2, ExternalLink, X, Bookmark } from 'lucide-react'
+import { useToast } from '../components/Toast'
+import { Plus, Trash2, ExternalLink, X, Bookmark, Download, Loader2 } from 'lucide-react'
 import { Card, Button, Input, EmptyState, PageTransition } from '../components/shared'
 
 const CATEGORY_COLORS = {
@@ -16,10 +17,12 @@ function getFavicon(url) {
 }
 
 export default function BookmarksPage() {
+  const toast = useToast()
   const [bookmarks, setBms] = useState([])
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ title: '', url: '', category: 'General' })
   const [filterCat, setFilterCat] = useState('All')
+  const [downloadingId, setDownloadingId] = useState(null)
 
   useEffect(() => { api.getBookmarks().then(setBms) }, [])
 
@@ -48,6 +51,43 @@ export default function BookmarksPage() {
     setBms(prev => prev.filter(x => x.id !== id))
   }
 
+  const downloadPage = async (bookmark) => {
+    setDownloadingId(bookmark.id)
+    try {
+      const { blob, filename } = await api.downloadBookmarkPage(bookmark.id)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+      toast.success(`Downloaded "${bookmark.title}"`)
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'Could not download page')
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
+  const exportAllBookmarks = () => {
+    if (bookmarks.length === 0) return
+    const payload = {
+      exported_at: new Date().toISOString(),
+      count: bookmarks.length,
+      bookmarks: bookmarks.map(({ id, title, url, category, created_at }) => ({
+        id, title, url, category, created_at,
+      })),
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `bookmarks-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Bookmarks list exported')
+  }
+
   return (
     <PageTransition>
       <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-24">
@@ -59,9 +99,21 @@ export default function BookmarksPage() {
             </h1>
             <p className="text-[var(--text-secondary)] text-sm mt-1 font-medium">Save your favorite links, DSA sheets, and documentation reference sheets</p>
           </div>
-          <Button onClick={() => setShowForm(true)} variant="primary" className="flex items-center gap-1.5 py-2">
-            <Plus size={16} /> Add Link
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {bookmarks.length > 0 && (
+              <Button
+                onClick={exportAllBookmarks}
+                variant="glass"
+                className="flex items-center gap-1.5 py-2 text-xs"
+                title="Export bookmark list as JSON"
+              >
+                <Download size={15} /> Export List
+              </Button>
+            )}
+            <Button onClick={() => setShowForm(true)} variant="primary" className="flex items-center gap-1.5 py-2">
+              <Plus size={16} /> Add Link
+            </Button>
+          </div>
         </div>
 
         {/* Category filter */}
@@ -114,27 +166,70 @@ export default function BookmarksPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {bms.map(b => (
-                  <Card 
-                    key={b.id} 
-                    className="group relative flex items-center gap-3.5 p-3.5 border border-[var(--border)] bg-[var(--surface)]"
+                  <Card
+                    key={b.id}
+                    className="group flex flex-col justify-between p-3.5 border border-[var(--border)] bg-[var(--surface)] min-h-[132px]"
                   >
-                    <img src={getFavicon(b.url)} alt="" className="w-6 h-6 rounded-lg bg-black/20 p-0.5 shrink-0 flex-shrink-0"
-                         onError={e => e.target.style.display='none'} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-[var(--text)] truncate">{b.title}</p>
-                      <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5 font-mono">
-                        {new URL(b.url.startsWith('http') ? b.url : 'https://' + b.url).hostname}
-                      </p>
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={getFavicon(b.url)}
+                        alt=""
+                        className="w-6 h-6 rounded-lg bg-black/20 p-0.5 shrink-0"
+                        onError={e => { e.target.style.display = 'none' }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[var(--text)] truncate" title={b.title}>{b.title}</p>
+                        <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5 font-mono">
+                          {new URL(b.url.startsWith('http') ? b.url : 'https://' + b.url).hostname}
+                        </p>
+                      </div>
                     </div>
-                    <div className="flex gap-1 shrink-0">
-                      <a href={b.url} target="_blank" rel="noopener noreferrer"
-                          className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded hover:bg-[var(--glass-hover)] text-[var(--accent)]">
-                        <ExternalLink size={13} />
-                      </a>
-                      <button onClick={() => deleteBm(b.id)}
-                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded hover:bg-red-500/10 text-red-400 bg-transparent border-none cursor-pointer">
-                        <Trash2 size={13} />
-                      </button>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)]/30 pt-3 mt-3">
+                      <span
+                        className="text-[9px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border"
+                        style={{
+                          color: CATEGORY_COLORS[cat] || 'var(--text-muted)',
+                          borderColor: `color-mix(in srgb, ${CATEGORY_COLORS[cat] || '#64748b'} 35%, transparent)`,
+                          background: `color-mix(in srgb, ${CATEGORY_COLORS[cat] || '#64748b'} 12%, transparent)`,
+                        }}
+                      >
+                        {cat}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          onClick={() => downloadPage(b)}
+                          disabled={downloadingId === b.id}
+                          variant="glass"
+                          className="!text-[10px] !py-1.5 !px-2.5 gap-1"
+                          title="Download page snapshot"
+                        >
+                          {downloadingId === b.id
+                            ? <Loader2 size={12} className="animate-spin" />
+                            : <Download size={12} />}
+                          <span>Download</span>
+                        </Button>
+                        <a
+                          href={b.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open in new tab"
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold py-1.5 px-2.5 rounded-lg border border-[var(--border)]/30 bg-[var(--glass)] text-[var(--accent)] hover:bg-[var(--glass-hover)] transition-colors"
+                        >
+                          <ExternalLink size={12} />
+                          <span>Open</span>
+                        </a>
+                        <Button
+                          type="button"
+                          onClick={() => deleteBm(b.id)}
+                          variant="ghost"
+                          className="!p-1.5 text-[var(--text-muted)] hover:text-red-400 hover:bg-red-500/10"
+                          title="Delete bookmark"
+                        >
+                          <Trash2 size={13} />
+                        </Button>
+                      </div>
                     </div>
                   </Card>
                 ))}

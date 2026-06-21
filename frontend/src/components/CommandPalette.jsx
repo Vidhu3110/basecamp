@@ -2,17 +2,17 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { api } from '../utils/api'
 import { useToast } from './Toast'
 import {
-  Search, FileText, CheckSquare, Code2, Bookmark,
+  Search, FileText, CheckSquare, Code2, Bookmark, Download,
   Home, Brain, Mail, LayoutDashboard, ArrowRight, Hash,
-  Sparkles, Timer, Flame, CalendarClock, RotateCcw, Mic,
+  Sparkles, Timer, Flame, CalendarClock, RotateCcw, Mic, BookOpen,
 } from 'lucide-react'
 
 const QUICK_ACTIONS = [
   { id: 'qa-pomodoro',  label: 'Start Pomodoro',        icon: Timer,         sub: 'Quick action', page: 'pomodoro' },
-  { id: 'qa-interview', label: 'Start Mock Interview',  icon: Mic,           sub: 'Quick action', page: 'interview' },
+  { id: 'qa-interview', label: 'Start Mock Interview',  icon: Mic,           sub: 'Quick action', page: 'prep-hub', hubTab: 'interview' },
   { id: 'qa-habit',     label: 'Log Habits',            icon: Flame,         sub: 'Quick action', page: 'habits' },
   { id: 'qa-timetable', label: 'Edit Timetable',        icon: CalendarClock, sub: 'Quick action', page: 'timetable' },
-  { id: 'qa-revision',  label: 'Open Revision Queue',   icon: RotateCcw,     sub: 'Quick action', page: 'leetcode' },
+  { id: 'qa-revision',  label: 'Open Revision Queue',   icon: RotateCcw,     sub: 'Quick action', page: 'prep-hub', hubTab: 'leetcode' },
 ]
 
 // Simple fuzzy match: all query chars appear in order
@@ -25,14 +25,16 @@ function fuzzyMatch(query, text) {
 }
 
 const NAV_PAGES = [
-  { id: 'home',      label: 'Home',          icon: Home,          sub: 'Page' },
-  { id: 'todos',     label: 'Tasks / Kanban', icon: CheckSquare,   sub: 'Page' },
-  { id: 'notes',     label: 'Notes',          icon: FileText,      sub: 'Page' },
-  { id: 'leetcode',  label: 'LeetCode',       icon: Code2,         sub: 'Page' },
-  { id: 'hld',       label: 'System Design',  icon: LayoutDashboard, sub: 'Page' },
-  { id: 'bookmarks', label: 'Bookmarks',      icon: Bookmark,      sub: 'Page' },
-  { id: 'gmail',     label: 'Gmail / Emails', icon: Mail,          sub: 'Page' },
-  { id: 'ai',        label: 'AI Assistant',   icon: Brain,         sub: 'Page' },
+  { id: 'home',       label: 'Home',           icon: Home,            sub: 'Page' },
+  { id: 'prep-hub',   label: 'Interview Hub',  icon: Sparkles,        sub: 'LeetCode · Flashcards · SD · Mocks' },
+  { id: 'todos',      label: 'Tasks / Kanban', icon: CheckSquare,     sub: 'Page' },
+  { id: 'notes',      label: 'Notes',          icon: FileText,        sub: 'Page' },
+  { id: 'draw',       label: 'Drawing Board',  icon: LayoutDashboard, sub: 'Page' },
+  { id: 'documents',  label: 'Doc Vault',      icon: FileText,        sub: 'Page' },
+  { id: 'bookmarks',  label: 'Bookmarks',      icon: Bookmark,        sub: 'Page' },
+  { id: 'pomodoro',   label: 'Pomodoro',       icon: Timer,           sub: 'Page' },
+  { id: 'habits',     label: 'Habits',         icon: Flame,           sub: 'Page' },
+  { id: 'ai',         label: 'AI Assistant',   icon: Brain,           sub: 'Page' },
 ]
 
 export default function CommandPalette({ open, onClose, onNavigate }) {
@@ -142,12 +144,25 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       .slice(0, 4)
       .map(p => ({ type: 'lc', id: `lc-${p.id}`, label: p.title, sub: p.difficulty, icon: Code2, page: 'leetcode' }))
 
-    const bmHits = (allData?.bookmarks || [])
+    const matchingBookmarks = (allData?.bookmarks || [])
       .filter(b => b.title.toLowerCase().includes(q) || b.url.toLowerCase().includes(q) || b.category.toLowerCase().includes(q))
+
+    const bmHits = matchingBookmarks
       .slice(0, 3)
       .map(b => ({ type: 'bookmark', id: `bm-${b.id}`, label: b.title, sub: `🔖 ${b.category}`, icon: Bookmark, page: 'bookmarks' }))
 
-    const hits = [...pageHits, ...actionHits, ...noteHits, ...todoHits, ...lcHits, ...bmHits]
+    const bmDownloadHits = matchingBookmarks
+      .slice(0, 2)
+      .map(b => ({
+        type: 'bookmark-download',
+        id: `bm-dl-${b.id}`,
+        bookmarkId: b.id,
+        label: `Download page: ${b.title}`,
+        sub: b.url,
+        icon: Download,
+      }))
+
+    const hits = [...pageHits, ...actionHits, ...noteHits, ...todoHits, ...lcHits, ...bmHits, ...bmDownloadHits]
     // Free text always offers the AI quick-entry fallthrough (first when nothing else matches)
     const aiRow = {
       type: 'ai', id: 'ai-quick-entry', icon: Sparkles,
@@ -163,13 +178,28 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
       runQuickEntry(query)
       return
     }
+    if (item.type === 'bookmark-download') {
+      api.downloadBookmarkPage(item.bookmarkId)
+        .then(({ blob, filename }) => {
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = filename
+          a.click()
+          URL.revokeObjectURL(url)
+          toast.success('Page downloaded')
+        })
+        .catch((err) => toast.error(typeof err === 'string' ? err : 'Could not download page'))
+      onClose()
+      return
+    }
     if (item.id && item.page) {
       const cleanId = String(item.id).replace(/^[a-z]+-/, '')
       localStorage.setItem('dashboard_pending_item_select', cleanId)
     }
-    onNavigate(item.page || item.id)
+    onNavigate(item.page || item.id, item.hubTab)
     onClose()
-  }, [onNavigate, onClose, query, runQuickEntry])
+  }, [onNavigate, onClose, query, runQuickEntry, toast])
 
   const handleKeyDown = (e) => {
     if (e.key === 'ArrowDown')  { e.preventDefault(); setSelected(s => Math.min(s + 1, results.length - 1)) }
@@ -180,7 +210,10 @@ export default function CommandPalette({ open, onClose, onNavigate }) {
 
   if (!open) return null
 
-  const TYPE_LABELS = { page: 'Page', action: 'Action', ai: 'AI', note: 'Note', hld: 'System Design', todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark' }
+  const TYPE_LABELS = {
+    page: 'Page', action: 'Action', ai: 'AI', note: 'Note', hld: 'System Design',
+    todo: 'Task', lc: 'LeetCode', bookmark: 'Bookmark', 'bookmark-download': 'Download',
+  }
 
   return (
     <div

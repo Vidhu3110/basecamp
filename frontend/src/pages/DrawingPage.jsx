@@ -2,7 +2,12 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { useTheme } from '../hooks/useTheme'
+import {
+  useDashboardDark,
+  resolveViewBackgroundColor,
+  getExcalidrawCanvasState,
+  isStrokeInvisibleForTheme,
+} from '../hooks/useDashboardDark'
 import {
   Download, Upload, X, ChevronLeft, Plus, Loader2, Sparkles,
   Calendar, Palette, Edit3, Trash2, Check, Folder, FileText, Server, GitFork, Layout
@@ -64,6 +69,18 @@ function getCategoryStyle(cat = 'General') {
   }
 }
 
+const EXCALIDRAW_UI = {
+  canvasActions: {
+    toggleTheme: false,
+    changeViewBackgroundColor: true,
+    clearCanvas: true,
+    export: { saveFileToDisk: true },
+    loadScene: false,
+    saveToActiveFile: false,
+    saveAsImage: true,
+  },
+}
+
 const checkElementsChanged = (prev, curr) => {
   if (!prev) return true
   if (prev.length !== curr.length) return true
@@ -77,9 +94,10 @@ const checkElementsChanged = (prev, curr) => {
 
 export default function DrawingPage() {
   const toast = useToast()
-  const { theme } = useTheme() || {}
-  const isDark = theme === 'dark' || theme === 'cat'
-  const excalidrawTheme = isDark ? 'dark' : 'light'
+  const isDark = useDashboardDark()
+  const canvasState = getExcalidrawCanvasState(isDark, { includeToolColors: true })
+  const excalidrawTheme = canvasState.theme
+  const canvasBg = canvasState.viewBackgroundColor
 
   const [drawings, setDrawings] = useState([])
   const [loading, setLoading] = useState(true)
@@ -123,10 +141,26 @@ export default function DrawingPage() {
   const currentAppStateRef = useRef({})
   const saveTimeoutRef = useRef(null)
   const workspaceTitleRef = useRef(workspaceTitle)
+  const isDarkRef = useRef(isDark)
+  const themeSyncingRef = useRef(false)
 
   useEffect(() => {
     workspaceTitleRef.current = workspaceTitle
   }, [workspaceTitle])
+
+  useEffect(() => {
+    isDarkRef.current = isDark
+  }, [isDark])
+
+  const applyCanvasTheme = useCallback((api, { includeToolColors = false } = {}) => {
+    if (!api) return
+    const state = getExcalidrawCanvasState(isDarkRef.current, { includeToolColors })
+    themeSyncingRef.current = true
+    api.updateScene({ appState: state })
+    requestAnimationFrame(() => {
+      themeSyncingRef.current = false
+    })
+  }, [])
 
   // Get list of drawings
   const fetchDrawings = useCallback(async () => {
@@ -186,6 +220,37 @@ export default function DrawingPage() {
     }
   }, [isWorkspace, activeDrawing])
 
+  // Lock page scroll while workspace is open
+  useEffect(() => {
+    if (!isWorkspace) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [isWorkspace])
+
+  // Force correct theme after Excalidraw mounts (it may restore stale localStorage tool colors)
+  useEffect(() => {
+    if (!excalidrawAPI || !isWorkspace) return
+    applyCanvasTheme(excalidrawAPI, { includeToolColors: true })
+    const t1 = setTimeout(() => applyCanvasTheme(excalidrawAPI), 50)
+    const t2 = setTimeout(() => applyCanvasTheme(excalidrawAPI), 200)
+    return () => {
+      clearTimeout(t1)
+      clearTimeout(t2)
+    }
+  }, [excalidrawAPI, isWorkspace, applyCanvasTheme])
+
+  // Sync when dashboard theme changes at runtime
+  useEffect(() => {
+    if (!excalidrawAPI || !isWorkspace) return
+    applyCanvasTheme(excalidrawAPI, { includeToolColors: true })
+  }, [excalidrawAPI, isWorkspace, excalidrawTheme, isDark, applyCanvasTheme])
+
+  const handleExcalidrawAPI = useCallback((api) => {
+    setExcalidrawAPI(api)
+    applyCanvasTheme(api, { includeToolColors: true })
+  }, [applyCanvasTheme])
+
   // Group drawings by category
   const groupedDrawings = drawings.reduce((groups, item) => {
     const cat = item.category || 'General'
@@ -230,6 +295,16 @@ export default function DrawingPage() {
 
   // Canvas change handler
   const handleCanvasChange = (elements, appState, files) => {
+    const expected = getExcalidrawCanvasState(isDarkRef.current)
+    const themeDrifted = appState.theme !== expected.theme
+    const bgDrifted = (appState.viewBackgroundColor || '').toLowerCase() !== expected.viewBackgroundColor
+    const strokeInvisible = isStrokeInvisibleForTheme(appState.currentItemStrokeColor, isDarkRef.current)
+
+    if ((themeDrifted || bgDrifted || strokeInvisible) && excalidrawAPI && !themeSyncingRef.current) {
+      applyCanvasTheme(excalidrawAPI, { includeToolColors: themeDrifted || strokeInvisible })
+      return
+    }
+
     currentElementsRef.current = elements
     currentFilesRef.current = files
     currentAppStateRef.current = appState
@@ -270,7 +345,11 @@ export default function DrawingPage() {
       const doc = await api.createDrawing({
         title: newTitle.trim(),
         category: 'General',
-        content: '{"elements":[],"appState":{},"files":{}}'
+        content: JSON.stringify({
+          elements: [],
+          appState: getExcalidrawCanvasState(isDark, { includeToolColors: true }),
+          files: {},
+        })
       })
       toast.success('Drawing created!')
       setShowCreateModal(false)
@@ -388,7 +467,7 @@ export default function DrawingPage() {
       files: files,
       elements: elements.filter(el => !el.isDeleted),
       appState: {
-        viewBackgroundColor: appState.viewBackgroundColor || "#ffffff",
+        viewBackgroundColor: appState.viewBackgroundColor || canvasBg,
         gridSize: appState.gridSize || null,
       }
     }
@@ -425,7 +504,7 @@ export default function DrawingPage() {
         const contentObj = {
           elements,
           appState: {
-            viewBackgroundColor: data.appState?.viewBackgroundColor || "#ffffff",
+            viewBackgroundColor: resolveViewBackgroundColor(data.appState?.viewBackgroundColor, isDark),
             gridSize: data.appState?.gridSize || null,
           },
           files: data.files || {},
@@ -471,7 +550,7 @@ export default function DrawingPage() {
           excalidrawAPI.updateScene({
             elements,
             appState: {
-              viewBackgroundColor: data.appState?.viewBackgroundColor || "#ffffff",
+              viewBackgroundColor: resolveViewBackgroundColor(data.appState?.viewBackgroundColor, isDark),
               gridSize: data.appState?.gridSize || null,
               ...data.files && { files: data.files },
             }
@@ -515,107 +594,90 @@ export default function DrawingPage() {
 
   if (loading && !isWorkspace) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh] text-zinc-500 gap-2">
-        <Loader2 className="w-8 h-8 animate-spin text-purple-500" />
-        <p>Loading drawings vault...</p>
+      <div className="flex flex-col items-center justify-center min-h-[50vh] text-foreground-muted gap-2">
+        <Loader2 className="w-8 h-8 animate-spin text-accent" />
+        <p>Loading drawings vault…</p>
       </div>
     )
   }
 
-  // ── WORKSPACE DRAWING VIEW ──
+  const resolvedCanvasBg = resolveViewBackgroundColor(initialAppState.viewBackgroundColor, isDark)
+
   if (isWorkspace) {
     return createPortal(
-      <div className={`fixed inset-0 z-[1100] flex flex-col w-screen h-screen ${isDark ? 'bg-[#0a0f1e] text-white' : 'bg-slate-50 text-slate-900'} select-none`}>
+      <div
+        className={`drawing-workspace fixed inset-0 z-[1100] flex flex-col w-screen h-[100dvh] ${isDark ? 'dark drawing-workspace--dark' : 'drawing-workspace--light'}`}
+      >
         {runtimeError && (
-          <div className="absolute top-0 left-0 right-0 bg-red-600/90 backdrop-blur-md text-white p-3 text-sm font-bold text-center z-[1000000] flex items-center justify-between px-6">
-            <span>⚠️ Runtime Error: {runtimeError}</span>
-            <button onClick={() => setRuntimeError(null)} className="hover:opacity-80">Close</button>
+          <div className="drawing-workspace-error">
+            <span>Runtime error: {runtimeError}</span>
+            <button type="button" onClick={() => setRuntimeError(null)}>Dismiss</button>
           </div>
         )}
-        
-        {/* Floating Controls Overlay - Shifted to left-[64px] to prevent overlapping Excalidraw's hamburger menu button */}
-        <div className="absolute top-3.5 left-[64px] z-[999999] flex items-center gap-3 glass-l2 border border-[var(--glass-border)] px-4 py-2 shadow-lg rounded-2xl">
+
+        <header className="drawing-workspace-toolbar">
           <Button
             onClick={closeWorkspace}
             disabled={saving}
-            variant="primary"
-            className="!py-1.5 !px-3 font-semibold text-xs flex items-center gap-1.5"
-            title="Save and exit board"
+            variant="secondary"
+            className="drawing-toolbar-exit gap-1.5 !text-xs !py-2"
+            title="Save and exit"
           >
-            {saving ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <ChevronLeft size={14} />
-            )}
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <ChevronLeft size={14} />}
             <span>Exit</span>
           </Button>
 
-          {/* Inline Title Editor */}
-          <Input 
-            type="text"
-            value={workspaceTitle}
-            onChange={(e) => {
-              setWorkspaceTitle(e.target.value)
-              setSaveStatus('Unsaved changes')
-              triggerAutoSave()
-            }}
-            className={`font-semibold text-xs border border-[var(--glass-border)] rounded-xl px-3 py-1.5 max-w-[160px] focus:outline-none focus:border-[var(--accent)] transition-colors bg-[var(--glass)] ${
-              isDark ? 'text-white' : 'text-slate-900'
-            }`}
-            placeholder="Untitled Board"
-          />
-
-          {/* Syncing auto-save indicator */}
-          {saveStatus === 'Saved' && (
-            <Badge color="#10b981" className="text-[10px] px-2.5 py-1 font-medium select-none">Saved</Badge>
-          )}
-          {saveStatus === 'Saving...' && (
-            <Badge color="#38bdf8" className="text-[10px] px-2.5 py-1 font-medium select-none">Saving...</Badge>
-          )}
-          {saveStatus === 'Unsaved changes' && (
-            <Badge color="#fbbf24" className="text-[10px] px-2.5 py-1 font-medium select-none animate-pulse">Unsaved Changes</Badge>
-          )}
-          {saveStatus !== 'Saved' && saveStatus !== 'Saving...' && saveStatus !== 'Unsaved changes' && (
-            <Badge color="#ef4444" className="text-[10px] px-2.5 py-1 font-medium select-none">Error</Badge>
-          )}
-
-          {/* Import Excalidraw */}
-          <label 
-            className="icon-btn hover:bg-[var(--glass-hover)] border border-[var(--glass-border)] cursor-pointer flex items-center justify-center"
-            title="Import Excalidraw file into canvas"
-          >
-            <Upload size={14} className="text-foreground-muted" />
-            <input
-              type="file"
-              accept=".excalidraw,.json"
-              onChange={handleImportIntoWorkspace}
-              className="hidden"
+          <div className="drawing-toolbar-title-wrap">
+            <Palette size={14} className="text-accent shrink-0" />
+            <Input
+              type="text"
+              value={workspaceTitle}
+              onChange={(e) => {
+                setWorkspaceTitle(e.target.value)
+                setSaveStatus('Unsaved changes')
+                triggerAutoSave()
+              }}
+              className="drawing-toolbar-title"
+              placeholder="Untitled board"
             />
-          </label>
+          </div>
 
-          {/* Export Excalidraw */}
-          <Button 
-            variant="glass"
-            className="!w-8 !h-8 !p-0 rounded-xl flex items-center justify-center border border-[var(--glass-border)]"
-            onClick={handleExportExcalidraw}
-            title="Export board as .excalidraw"
-          >
-            <Download size={14} className="text-foreground-muted" />
-          </Button>
-        </div>
+          <div className="drawing-toolbar-status">
+            {saveStatus === 'Saved' && <Badge color="#10b981">Saved</Badge>}
+            {saveStatus === 'Saving...' && <Badge color="#38bdf8">Saving…</Badge>}
+            {saveStatus === 'Unsaved changes' && <Badge color="#fbbf24">Unsaved</Badge>}
+            {saveStatus !== 'Saved' && saveStatus !== 'Saving...' && saveStatus !== 'Unsaved changes' && (
+              <Badge color="#ef4444">Error</Badge>
+            )}
+          </div>
 
-        {/* Board Canvas Workspace */}
-        <div className="flex-1 w-full h-full relative">
+          <div className="drawing-toolbar-actions">
+            <label className="drawing-toolbar-icon-btn" title="Import into canvas">
+              <Upload size={15} />
+              <input type="file" accept=".excalidraw,.json" onChange={handleImportIntoWorkspace} className="hidden" />
+            </label>
+            <button type="button" className="drawing-toolbar-icon-btn" onClick={handleExportExcalidraw} title="Export .excalidraw">
+              <Download size={15} />
+            </button>
+          </div>
+        </header>
+
+        <div className="drawing-canvas-wrap flex-1 min-h-0 w-full">
           <Excalidraw
-            key={activeDrawing.id}
-            excalidrawAPI={(api) => setExcalidrawAPI(api)}
+            key={`${activeDrawing.id}-${excalidrawTheme}`}
+            excalidrawAPI={handleExcalidrawAPI}
             initialData={{
               elements: initialElements,
-              appState: initialAppState,
+              appState: {
+                gridSize: initialAppState.gridSize || null,
+                ...canvasState,
+                viewBackgroundColor: resolvedCanvasBg,
+              },
               files: initialFiles,
             }}
             onChange={handleCanvasChange}
             theme={excalidrawTheme}
+            UIOptions={EXCALIDRAW_UI}
           />
         </div>
       </div>,
@@ -748,8 +810,8 @@ export default function DrawingPage() {
                           className="flex flex-col justify-between h-[165px] group relative"
                         >
                           <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-purple-900/10 border border-purple-500/10 flex items-center justify-center shrink-0">
-                              <Palette size={18} className="text-purple-400" />
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-[var(--glass-border)]" style={{ background: `color-mix(in srgb, ${itemCatStyle.hex} 12%, transparent)`, color: itemCatStyle.hex }}>
+                              <Palette size={18} />
                             </div>
                             
                             <div className="flex-1 min-w-0">
@@ -773,7 +835,7 @@ export default function DrawingPage() {
                                     type="button" 
                                     variant="ghost"
                                     onClick={() => setRenameId(null)}
-                                    className="!p-1.5 !rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+                                    className="!p-1.5 !rounded-lg text-foreground-muted hover:text-foreground cursor-pointer"
                                   >
                                     <X size={12} />
                                   </Button>
@@ -848,7 +910,7 @@ export default function DrawingPage() {
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/55 backdrop-blur-md">
             <div className="w-full max-w-md glass-l2 p-6 scale-in select-none">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-base font-bold text-white font-heading">Create New Drawing Board</h3>
+                <h3 className="text-base font-bold text-foreground font-heading">Create New Drawing Board</h3>
                 <Button
                   variant="ghost"
                   onClick={() => {
