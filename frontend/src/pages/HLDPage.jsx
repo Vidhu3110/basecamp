@@ -628,7 +628,9 @@ export default function HLDPage({ setActive }) {
 
   // Autosave
   const editFormRef = useRef(editForm)
+  const saveEditRef = useRef(saveEdit)
   useEffect(() => { editFormRef.current = editForm }, [editForm])
+  useEffect(() => { saveEditRef.current = saveEdit })
 
   const triggerAutosave = () => {
     setSaveStatus('pending')
@@ -775,6 +777,11 @@ export default function HLDPage({ setActive }) {
     })
 
     editor.onKeyDown((e) => {
+      if (e.keyCode === monaco.KeyCode.Enter && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        saveEditRef.current()
+        return
+      }
       if (e.keyCode !== monaco.KeyCode.Enter) return
       const model = editor.getModel()
       const sel   = editor.getSelection()
@@ -898,13 +905,6 @@ export default function HLDPage({ setActive }) {
       forceMoveMarkers: true
     }])
     editor.focus()
-  }
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      saveEdit()
-      return
-    }
   }
 
   const deleteNote = async (id) => {
@@ -1298,24 +1298,22 @@ export default function HLDPage({ setActive }) {
                     <h2 className="text-lg font-bold truncate text-foreground leading-tight font-heading">{selected.title}</h2>
                   )}
 
-                  {/* Folder & Status */}
                   {!editing && (
                     <div className="flex flex-wrap items-center gap-3 mt-2 select-none">
                       <span className="text-[10px] font-bold px-2 py-0.5 border border-[var(--border)] rounded-lg bg-[var(--glass)] text-foreground-muted font-heading">{selected.folder}</span>
-                      
                       <div className="flex bg-[var(--bg-2)] p-0.5 rounded-xl border border-[var(--border)] shadow-inner">
                         {Object.entries(STATUS_MAP).map(([s, { label, color, bg, border }]) => {
                           const activeStatus = getNoteStatus(selected)
                           const isActive = activeStatus === s
                           return (
-                            <button 
-                              key={s} 
+                            <button
+                              key={s}
                               onClick={() => updateNoteStatus(selected, s)}
                               className="border-none text-[9px] uppercase font-bold px-3 py-1 rounded-lg cursor-pointer transition-colors"
                               style={{
                                 background: isActive ? bg : 'transparent',
                                 border: isActive ? `1px solid ${border}` : '1px solid transparent',
-                                color: isActive ? color : 'var(--text-muted)'
+                                color: isActive ? color : 'var(--text-muted)',
                               }}
                             >
                               {label}
@@ -1328,11 +1326,9 @@ export default function HLDPage({ setActive }) {
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="flex gap-2 items-center flex-shrink-0 select-none">
                 {editing ? (
                   <>
-                    {/* Autosave status pill */}
                     <span className={`text-[10px] font-semibold flex items-center gap-1.5 transition-all duration-200 px-2.5 py-1.5 rounded-lg border font-mono
                       ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/5' :
                         saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/5 animate-pulse' :
@@ -1368,9 +1364,8 @@ export default function HLDPage({ setActive }) {
               </div>
             </div>
 
-            {/* Note Canvas Container */}
-            <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
-              {/* Table of Contents Sidebar */}
+            {/* Note body — editor fills the page, no nested box */}
+            <div className="flex-1 flex overflow-hidden min-h-0 relative">
               {!editing && showTOC && tocItems.length > 0 && (
                 <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
                   <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5 font-heading">
@@ -1391,18 +1386,14 @@ export default function HLDPage({ setActive }) {
                 </div>
               )}
 
-              <div className={`flex-1 p-6 min-h-0 select-text ${
-                editing ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-hide'
-              }`}>
+              <div className={`flex-1 min-h-0 select-text ${editing ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-hide'}`}>
                 {editing ? (
-                  <div className="h-full flex flex-col gap-3 relative min-h-0">
-                    
-                    {/* Markdown Formatting Toolbar */}
-                    <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
+                  <div className="h-full flex flex-col min-h-0">
+                    <div className="flex items-center gap-1.5 px-4 py-2 border-b border-[var(--border)]/30 overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
                       {SLASH_COMMANDS.map(cmd => {
                         const Icon = cmd.icon
                         return (
-                          <button 
+                          <button
                             key={cmd.id}
                             type="button"
                             onMouseDown={(e) => { e.preventDefault(); applyToolbarCommand(cmd) }}
@@ -1413,10 +1404,7 @@ export default function HLDPage({ setActive }) {
                           </button>
                         )
                       })}
-                      
                       <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0" />
-
-                      {/* Image Upload Button */}
                       <button
                         type="button"
                         onClick={triggerImageUpload}
@@ -1426,8 +1414,6 @@ export default function HLDPage({ setActive }) {
                       >
                         {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
                       </button>
-
-                      {/* Mermaid Templates Selector Button */}
                       <button
                         type="button"
                         onClick={() => setShowPatternModal(true)}
@@ -1437,15 +1423,19 @@ export default function HLDPage({ setActive }) {
                         <Network size={14} />
                         <span className="text-[9px] font-bold font-heading">Patterns</span>
                       </button>
+                      <div className="flex-1" />
+                      <span className="text-[9px] text-foreground-muted flex items-center gap-1 shrink-0 font-sans opacity-60 pr-1">
+                        <CornerDownLeft size={8} /> Ctrl+Enter save
+                      </span>
                     </div>
-                    
-                    <div className="flex-1 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0">
+
+                    <div className="flex-1 min-h-0 hld-editor-pane">
                       <Editor
                         height="100%"
                         language="markdown"
                         theme={theme === 'light' ? 'light' : 'vs-dark'}
                         value={editForm.content}
-                        onChange={(value) => { setEditForm(f => ({...f, content: value})); triggerAutosave() }}
+                        onChange={(value) => { setEditForm(f => ({ ...f, content: value })); triggerAutosave() }}
                         onMount={handleEditorMount}
                         options={{
                           fontFamily: font,
@@ -1453,14 +1443,14 @@ export default function HLDPage({ setActive }) {
                           lineHeight: 24,
                           wordWrap: 'on',
                           minimap: { enabled: false },
-                          padding: { top: 16, bottom: 16 },
+                          padding: { top: 20, bottom: 24, left: 8 },
                           scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
-                          renderLineHighlight: 'gutter',
-                          scrollBeyondLastLine: false,
-                          quickSuggestions: false,           
-                          suggestOnTriggerCharacters: true,  
+                          renderLineHighlight: 'line',
+                          scrollBeyondLastLine: true,
+                          quickSuggestions: false,
+                          suggestOnTriggerCharacters: true,
                           acceptSuggestionOnEnter: 'on',
-                          tabCompletion: 'off',              
+                          tabCompletion: 'off',
                           wordBasedSuggestions: 'off',
                           tabSize: 2,
                           insertSpaces: true,
@@ -1479,32 +1469,6 @@ export default function HLDPage({ setActive }) {
                       />
                     </div>
 
-                    {/* Syntax hint bar */}
-                    <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[var(--glass)] border border-white/5 rounded-xl text-[10px] text-foreground-muted flex-shrink-0 select-none">
-                      <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide">
-                        {[
-                          { sym: '#', label: 'H1' },
-                          { sym: '##', label: 'H2' },
-                          { sym: '###', label: 'H3' },
-                          { sym: '-', label: 'list' },
-                          { sym: '---', label: 'divider' },
-                          { sym: '**text**', label: 'bold' },
-                          { sym: '`code`', label: 'inline code' },
-                          { sym: '> text', label: 'quote' },
-                        ].map(h => (
-                          <span key={h.sym} className="flex items-center gap-1.5 shrink-0 font-sans">
-                            <code className="font-mono bg-white/5 border border-white/10 px-1.5 py-0.5 rounded text-[9px] text-foreground-secondary">{h.sym}</code>
-                            <span className="opacity-50">{h.label}</span>
-                          </span>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0 opacity-60 font-sans">
-                        <CornerDownLeft size={8} />
-                        <span>Ctrl+Enter save</span>
-                      </div>
-                    </div>
-
-                    {/* ── Slash-command overlay ── */}
                     {slashMenu.active && filteredCmds.length > 0 && (
                       <div
                         className="glass-l2 fixed z-[9999] w-56 shadow-2xl overflow-hidden"
@@ -1512,7 +1476,7 @@ export default function HLDPage({ setActive }) {
                           top: Math.min(slashMenu.top, window.innerHeight - 320),
                           left: Math.min(slashMenu.left, window.innerWidth - 240),
                         }}
-                        onMouseDown={e => e.preventDefault()}  
+                        onMouseDown={e => e.preventDefault()}
                       >
                         <div className="px-3 py-1.5 border-b border-white/5">
                           <span className="text-[9px] font-bold tracking-wider uppercase text-foreground-muted font-heading">
@@ -1548,11 +1512,10 @@ export default function HLDPage({ setActive }) {
                     )}
                   </div>
                 ) : (
-                  /* Markdown Preview Mode (Click to edit) */
-                  <div 
+                  <div
                     onClick={startEditing}
                     title="Click to edit notes"
-                    className="hld-md-preview min-h-full transition-all duration-300"
+                    className="hld-md-preview min-h-full cursor-text"
                   >
                     <HldMarkdownPreview
                       content={selectedMainContent}
@@ -1890,6 +1853,16 @@ export default function HLDPage({ setActive }) {
         }
         .slide-in {
           animation: slideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Monaco editor blends into the note card — no nested box */
+        .hld-editor-pane .monaco-editor,
+        .hld-editor-pane .monaco-editor .margin,
+        .hld-editor-pane .monaco-editor-background {
+          background-color: var(--surface) !important;
+        }
+        .hld-editor-pane .monaco-scrollable-element > .scrollbar {
+          background: transparent !important;
         }
 
         /* Markdown Canvas Area (Explicit High Specificity Styles) */
