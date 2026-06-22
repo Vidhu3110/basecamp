@@ -1,53 +1,74 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import {
   Shuffle, CheckCircle2, RotateCcw, Sparkles, Code2, BookOpen,
-  ChevronRight, Trophy, Target, Layers, Search, X, Plus, Trash2, FileText
+  ChevronRight, Trophy, Target, Layers, Search, X, Plus, Trash2, FileText,
+  Zap, Orbit, Cpu
 } from 'lucide-react'
-import { Card, Button, Input, PageTransition, Badge } from '../components/shared'
+import { Card, Button, Input, PageTransition, Badge, AnimatedNumber } from '../components/shared'
 
 const STATUS_META = {
-  pending:  { label: 'To Study',  color: '#6366f1', bg: 'rgba(99,102,241,0.12)' },
-  revise:   { label: 'Revise',    color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
-  mastered: { label: 'Mastered',  color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
+  pending:  { label: 'To Study',  color: '#6366f1', bg: 'rgba(99,102,241,0.12)', glow: 'rgba(99,102,241,0.35)' },
+  revise:   { label: 'Revise',    color: '#f59e0b', bg: 'rgba(245,158,11,0.12)', glow: 'rgba(245,158,11,0.35)' },
+  mastered: { label: 'Mastered',  color: '#10b981', bg: 'rgba(16,185,129,0.12)', glow: 'rgba(16,185,129,0.35)' },
 }
 
 const FILTER_TABS = [
-  { id: 'all',      label: 'All Topics' },
+  { id: 'all',      label: 'All' },
   { id: 'pending',  label: 'To Study' },
   { id: 'revise',   label: 'Revise' },
   { id: 'mastered', label: 'Mastered' },
 ]
 
+function StatusDot({ color, glow }) {
+  return (
+    <span
+      className="w-2 h-2 rounded-full flex-shrink-0"
+      style={{ background: color, boxShadow: `0 0 8px ${glow}` }}
+    />
+  )
+}
+
 function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
   const meta = STATUS_META[status] || STATUS_META.pending
+  const pillClass = status === 'revise'
+    ? 'dsa-topic-pill dsa-topic-pill--revise'
+    : status === 'mastered'
+    ? 'dsa-topic-pill dsa-topic-pill--mastered'
+    : 'dsa-topic-pill'
+
   return (
     <motion.div
       layout
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`group relative rounded-2xl border transition-all ${
-        status === 'revise'
-          ? 'border-amber-500/30 bg-amber-500/5'
-          : status === 'mastered'
-          ? 'border-emerald-500/20 bg-emerald-500/5'
-          : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]/30'
-      } ${compact ? 'p-3' : 'p-4'}`}
+      className={`group ${pillClass} ${compact ? 'p-3' : 'p-4'}`}
+      style={{ '--pill-accent': category.color }}
     >
+      <div
+        className="absolute top-0 left-0 right-0 h-0.5"
+        style={{ background: `linear-gradient(90deg, ${category.color}, transparent)` }}
+      />
       <div className="flex items-start gap-3">
-        <div
-          className="w-1.5 rounded-full flex-shrink-0 self-stretch min-h-[2.5rem]"
-          style={{ background: category.color }}
-        />
+        <div className="flex flex-col items-center gap-2 flex-shrink-0 pt-0.5">
+          <StatusDot color={meta.color} glow={meta.glow} />
+          <div
+            className="w-1 rounded-full flex-shrink-0"
+            style={{
+              background: `linear-gradient(180deg, ${category.color}, transparent)`,
+              minHeight: compact ? '2rem' : '2.75rem',
+            }}
+          />
+        </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <span className={`font-semibold text-[var(--text)] ${compact ? 'text-sm' : 'text-[15px]'}`}>
+            <span className={`font-semibold text-[var(--text)] tracking-tight ${compact ? 'text-sm' : 'text-[15px]'}`}>
               {topic.name}
             </span>
             <Badge
-              className="text-[10px]"
+              className="text-[10px] font-mono"
               style={{ background: meta.bg, color: meta.color, border: `1px solid ${meta.color}33` }}
             >
               {meta.label}
@@ -57,9 +78,10 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-2">{topic.description}</p>
           )}
           <span
-            className="text-[10px] font-bold uppercase tracking-wider"
+            className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest font-mono"
             style={{ color: category.color }}
           >
+            <Cpu size={10} />
             {category.name}
           </span>
         </div>
@@ -67,7 +89,7 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
           {status === 'pending' && (
             <button
               onClick={() => onAction(topic.key, 'complete')}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border-none cursor-pointer transition-all bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border-none cursor-pointer transition-all bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 hover:shadow-[0_0_12px_rgba(16,185,129,0.25)]"
               title="Mark as done → moves to Revise"
             >
               <CheckCircle2 size={13} /> Done
@@ -76,7 +98,7 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
           {status === 'revise' && (
             <button
               onClick={() => onAction(topic.key, 'revise')}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border-none cursor-pointer transition-all bg-amber-500/15 text-amber-500 hover:bg-amber-500/25"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border-none cursor-pointer transition-all bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 hover:shadow-[0_0_12px_rgba(245,158,11,0.25)]"
               title="Mark as revised"
             >
               <RotateCcw size={13} /> Revised
@@ -105,12 +127,246 @@ function TopicPill({ topic, category, status, onAction, onDelete, compact }) {
   )
 }
 
+function StatOrb({ label, val, icon: Icon, color }) {
+  return (
+    <div className="dsa-stat-orb p-4">
+      <div className="flex items-center gap-3">
+        <div
+          className="relative w-10 h-10 rounded-xl flex items-center justify-center"
+          style={{ background: `${color}14`, color }}
+        >
+          <div
+            className="absolute inset-0 rounded-xl border opacity-40"
+            style={{ borderColor: color }}
+          />
+          <Icon size={18} />
+        </div>
+        <div>
+          <div className="text-2xl font-bold tabular-nums text-[var(--text)]">
+            <AnimatedNumber value={val} />
+          </div>
+          <div className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-widest">{label}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FilterSegment({ tabs, active, onChange, stats }) {
+  const containerRef = useRef(null)
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 })
+
+  useEffect(() => {
+    const el = containerRef.current?.querySelector(`[data-tab="${active}"]`)
+    if (el && containerRef.current) {
+      const parent = containerRef.current.getBoundingClientRect()
+      const rect = el.getBoundingClientRect()
+      setIndicator({ left: rect.left - parent.left, width: rect.width })
+    }
+  }, [active, stats])
+
+  return (
+    <div ref={containerRef} className="dsa-filter-segment w-fit flex-wrap">
+      <div
+        className="dsa-filter-indicator"
+        style={{ left: indicator.left, width: indicator.width }}
+      />
+      {tabs.map(tab => (
+        <button
+          key={tab.id}
+          data-tab={tab.id}
+          onClick={() => onChange(tab.id)}
+          className={`relative z-10 px-4 py-2 rounded-xl text-sm font-semibold border-none cursor-pointer transition-colors ${
+            active === tab.id
+              ? 'text-white'
+              : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'
+          }`}
+        >
+          {tab.label}
+          {tab.id !== 'all' && (
+            <span className="ml-1.5 opacity-70 font-mono text-xs">
+              {tab.id === 'pending' ? stats.pending : tab.id === 'revise' ? stats.revise : stats.mastered}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function RandomTopicOracle({
+  current,
+  slotPreview,
+  picking,
+  shuffleSpin,
+  stats,
+  onPick,
+  onMarkDone,
+  onLeetCode,
+  setActive,
+}) {
+  const displayTopic = picking && slotPreview ? slotPreview : current?.topic
+  const displayCategory = picking && slotPreview ? slotPreview.category : current?.category
+
+  return (
+    <div className="dsa-oracle">
+      <div className="dsa-oracle-corner dsa-oracle-corner--tl" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--tr" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--bl" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--br" />
+
+      <div className="absolute inset-0 dsa-grid-bg opacity-60 pointer-events-none" />
+
+      <div className="relative p-6 sm:p-8">
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-[0.2em] font-mono text-[var(--accent)] border border-[var(--accent)]/20 bg-[var(--accent)]/8">
+              <Orbit size={12} className={picking ? 'animate-spin' : ''} style={{ animationDuration: '2s' }} />
+              Neural Pick
+            </span>
+            <span className="text-[10px] font-mono text-[var(--text-muted)] hidden sm:inline">v2.4</span>
+          </div>
+          <div className="flex items-center gap-2 text-[10px] font-mono text-[var(--text-muted)]">
+            <Zap size={11} className="text-[var(--accent)]" />
+            <span>{stats.pending} queued</span>
+          </div>
+        </div>
+
+        <div className="flex flex-col lg:flex-row lg:items-stretch gap-6">
+          <div className="flex-1 min-w-0">
+            <div className="dsa-oracle-display p-5 sm:p-6 flex items-center gap-5">
+              <AnimatePresence mode="wait">
+                {!displayTopic && !picking ? (
+                  <motion.div
+                    key="idle"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="flex items-center gap-5 w-full"
+                  >
+                    <div className="relative flex-shrink-0">
+                      <div className="dsa-oracle-orb flex items-center justify-center">
+                        <Shuffle size={24} className="text-[var(--accent)] opacity-70" />
+                      </div>
+                      <div className="dsa-oracle-orb-ring" />
+                    </div>
+                    <div className="space-y-1.5 min-w-0">
+                      <h2 className="font-heading text-xl sm:text-2xl font-bold text-[var(--text-muted)]">
+                        {stats.pending > 0 ? 'Awaiting selection' : stats.total === 0 ? 'No data loaded' : 'Queue complete'}
+                      </h2>
+                      <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                        {stats.total === 0
+                          ? 'Import your DSA syllabus to initialize the neural picker.'
+                          : stats.pending > 0
+                          ? 'Initialize randomization to draw a topic from your study queue.'
+                          : 'All topics processed. Review your revise queue below.'}
+                      </p>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key={displayTopic?.key || 'picking'}
+                    initial={{ opacity: 0, y: 16, filter: 'blur(4px)' }}
+                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                    exit={{ opacity: 0, y: -12, filter: 'blur(4px)' }}
+                    transition={{ duration: 0.35 }}
+                    className="w-full space-y-3"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Sparkles size={14} className="text-[var(--accent)]" />
+                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] font-mono text-[var(--accent)]">
+                        {picking ? 'Scanning…' : 'Selected'}
+                      </span>
+                    </div>
+                    <h2
+                      className={`font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] leading-tight ${
+                        picking ? 'dsa-slot-text' : ''
+                      }`}
+                    >
+                      {displayTopic?.name}
+                    </h2>
+                    {displayTopic?.description && (
+                      <p className={`text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed ${picking ? 'opacity-60' : ''}`}>
+                        {displayTopic.description}
+                      </p>
+                    )}
+                    {displayCategory && (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg font-mono"
+                        style={{ background: `${displayCategory.color}18`, color: displayCategory.color, boxShadow: `0 0 12px ${displayCategory.color}22` }}
+                      >
+                        <Cpu size={11} />
+                        {displayCategory.name}
+                      </span>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 flex-shrink-0 lg:w-52 justify-center">
+            <button
+              onClick={onPick}
+              disabled={picking || stats.pending === 0}
+              className="dsa-shuffle-btn flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl text-sm font-bold text-white border-none cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none"
+            >
+              <motion.span
+                animate={shuffleSpin ? { rotate: 360 } : { rotate: 0 }}
+                transition={{ duration: 0.5 }}
+                className="inline-flex"
+              >
+                <Shuffle size={18} />
+              </motion.span>
+              {picking ? 'Randomizing…' : 'Randomize'}
+            </button>
+            {current?.topic && !picking && (
+              <Button
+                onClick={onMarkDone}
+                variant="glass"
+                className="flex items-center justify-center gap-2 py-3 px-5 text-sm font-semibold border-emerald-500/30 text-emerald-500 hover:shadow-[0_0_16px_rgba(16,185,129,0.2)]"
+              >
+                <CheckCircle2 size={18} /> Mark Done
+              </Button>
+            )}
+            {setActive && (
+              <Button
+                onClick={onLeetCode}
+                variant="glass"
+                className="flex items-center justify-center gap-2 py-3 px-4 text-sm"
+              >
+                <BookOpen size={16} /> LeetCode
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-6 pt-5 border-t border-[var(--border)]/40">
+          <div className="flex justify-between text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)] mb-2.5">
+            <span>Sync progress</span>
+            <span>{stats.studied}/{stats.total} · {stats.pct}%</span>
+          </div>
+          <div className="dsa-progress-track">
+            <motion.div
+              className="dsa-progress-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${stats.pct}%` }}
+              transition={{ duration: 0.8, ease: 'easeOut' }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function DSATopicsPage({ setActive }) {
   const toast = useToast()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [picking, setPicking] = useState(false)
   const [shuffleSpin, setShuffleSpin] = useState(false)
+  const [slotPreview, setSlotPreview] = useState(null)
   const [current, setCurrent] = useState(null)
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
@@ -155,8 +411,23 @@ export default function DSATopicsPage({ setActive }) {
   const pickRandom = async () => {
     setPicking(true)
     setShuffleSpin(true)
+    setCurrent(null)
+
+    const pending = allTopicsFlat().filter(t => t.status === 'pending')
+    let slotIdx = 0
+    const slotInterval = setInterval(() => {
+      if (pending.length > 0) {
+        setSlotPreview(pending[slotIdx % pending.length])
+        slotIdx++
+      }
+    }, 70)
+
+    const minSpin = new Promise(r => setTimeout(r, 550))
+
     try {
-      const res = await api.getRandomDSATopic()
+      const [res] = await Promise.all([api.getRandomDSATopic(), minSpin])
+      clearInterval(slotInterval)
+      setSlotPreview(null)
       if (!res.topic) {
         toast.info(res.message || 'No topics left to study')
         setCurrent(null)
@@ -164,6 +435,8 @@ export default function DSATopicsPage({ setActive }) {
         setCurrent(res)
       }
     } catch {
+      clearInterval(slotInterval)
+      setSlotPreview(null)
       toast.error('Failed to pick a topic')
     } finally {
       setPicking(false)
@@ -277,8 +550,14 @@ export default function DSATopicsPage({ setActive }) {
   if (loading) {
     return (
       <PageTransition>
-        <div className="flex items-center justify-center min-h-[50vh] text-[var(--text-muted)]">
-          <Sparkles size={20} className="animate-pulse mr-2" /> Loading DSA topics…
+        <div className="flex flex-col items-center justify-center min-h-[50vh] gap-4 text-[var(--text-muted)]">
+          <div className="relative">
+            <div className="dsa-oracle-orb flex items-center justify-center">
+              <Sparkles size={22} className="text-[var(--accent)] animate-pulse" />
+            </div>
+            <div className="dsa-oracle-orb-ring" />
+          </div>
+          <span className="text-sm font-mono uppercase tracking-widest">Initializing neural index…</span>
         </div>
       </PageTransition>
     )
@@ -286,28 +565,36 @@ export default function DSATopicsPage({ setActive }) {
 
   return (
     <PageTransition>
-      <div className="max-w-6xl mx-auto pb-32 space-y-8">
+      <div className="dsa-page max-w-6xl mx-auto pb-32 space-y-8">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="font-heading text-3xl font-bold tracking-tight text-[var(--text)] flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--accent)] to-[#a78bfa] flex items-center justify-center shadow-lg shadow-[var(--accent)]/20">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-[10px] font-bold uppercase tracking-[0.25em] font-mono text-[var(--accent)]">
+                Interview Hub
+              </span>
+              <span className="w-1 h-1 rounded-full bg-[var(--accent)] opacity-50" />
+              <span className="text-[10px] font-mono text-[var(--text-muted)]">DSA Module</span>
+            </div>
+            <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight flex items-center gap-3">
+              <div className="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-[var(--accent)] via-[#5b4cdb] to-[#34d399] flex items-center justify-center shadow-lg shadow-[var(--accent)]/30">
                 <Code2 size={22} color="white" />
+                <div className="absolute inset-0 rounded-2xl border border-white/20" />
               </div>
-              DSA Topic Selector
+              <span className="dsa-title-gradient">DSA Topic Selector</span>
             </h1>
-            <p className="text-sm text-[var(--text-secondary)] mt-2 max-w-lg">
-              Paste your DSA topic list as text — no hardcoded syllabus. Pick random topics, mark done, then revise.
+            <p className="text-sm text-[var(--text-secondary)] mt-2.5 max-w-lg leading-relaxed">
+              Import your syllabus, let the neural picker surface random topics, track mastery, and cycle through revision.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {stats.total > 0 && (
               <>
-                <Badge style={{ background: 'rgba(99,102,241,0.15)', color: '#6366f1' }}>
-                  {stats.total} topics
+                <Badge className="font-mono text-[10px]" style={{ background: 'rgba(99,102,241,0.15)', color: '#6366f1', border: '1px solid rgba(99,102,241,0.2)' }}>
+                  {stats.total} nodes
                 </Badge>
-                <Badge style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-                  {stats.pct}% studied
+                <Badge className="font-mono text-[10px]" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.2)' }}>
+                  {stats.pct}% synced
                 </Badge>
               </>
             )}
@@ -333,216 +620,116 @@ export default function DSATopicsPage({ setActive }) {
           </div>
         </div>
 
-        {/* Empty state — prompt to import */}
+        {/* Empty state */}
         {stats.total === 0 && (
           <Card
             hoverable={false}
-            className="p-8 sm:p-12 border border-dashed border-[var(--accent)]/30 text-center"
+            className="relative overflow-hidden p-8 sm:p-12 border border-dashed border-[var(--accent)]/30 text-center"
             style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.06), transparent)' }}
           >
-            <FileText size={40} className="mx-auto mb-4 text-[var(--accent)] opacity-80" />
-            <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-2">Paste your DSA topic list</h2>
-            <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto mb-6 leading-relaxed">
-              One topic per line. Use <code className="text-[var(--accent)]">## Category</code> for sections,
-              or <code className="text-[var(--accent)]">Graphs: BFS</code> per line. Your list is saved — nothing is hardcoded.
-            </p>
-            <Button onClick={() => setShowImport(true)} variant="primary" className="gap-2">
-              <FileText size={16} /> Import Topic List
-            </Button>
+            <div className="absolute inset-0 dsa-grid-bg opacity-40 pointer-events-none" />
+            <div className="relative">
+              <div className="relative w-16 h-16 mx-auto mb-5">
+                <div className="dsa-oracle-orb flex items-center justify-center w-full h-full">
+                  <FileText size={28} className="text-[var(--accent)] opacity-80" />
+                </div>
+                <div className="dsa-oracle-orb-ring" />
+              </div>
+              <h2 className="font-heading text-xl font-bold text-[var(--text)] mb-2">Initialize your topic graph</h2>
+              <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto mb-6 leading-relaxed">
+                One topic per line. Use <code className="text-[var(--accent)] font-mono text-xs">## Category</code> for sections,
+                or <code className="text-[var(--accent)] font-mono text-xs">Graphs: BFS</code> per line. Your list is saved — nothing is hardcoded.
+              </p>
+              <Button onClick={() => setShowImport(true)} variant="primary" className="gap-2">
+                <FileText size={16} /> Import Topic List
+              </Button>
+            </div>
           </Card>
         )}
 
         {/* Stats row */}
-        {stats.total > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { label: 'To Study', val: stats.pending, icon: Target, color: '#6366f1' },
-            { label: 'Revise', val: stats.revise, icon: RotateCcw, color: '#f59e0b' },
-            { label: 'Mastered', val: stats.mastered, icon: Trophy, color: '#10b981' },
-            { label: 'Total', val: stats.total, icon: Layers, color: 'var(--accent)' },
-          ].map(s => (
-            <Card key={s.label} hoverable={false} className="p-4 border border-[var(--border)]">
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center"
-                  style={{ background: `${s.color}18`, color: s.color }}
-                >
-                  <s.icon size={18} />
-                </div>
-                <div>
-                  <div className="text-2xl font-bold tabular-nums text-[var(--text)]">{s.val}</div>
-                  <div className="text-xs text-[var(--text-muted)] font-medium">{s.label}</div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>}
-
-        {/* Random picker hero */}
-        {stats.total > 0 && <Card
-          hoverable={false}
-          className="relative overflow-hidden p-0 border border-[var(--border)]"
-          style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(167,139,250,0.06) 50%, transparent 100%)' }}
-        >
-          <div className="absolute top-0 right-0 w-64 h-64 rounded-full blur-3xl opacity-30 pointer-events-none"
-            style={{ background: 'radial-gradient(circle, var(--accent) 0%, transparent 70%)' }}
-          />
-          <div className="relative p-6 sm:p-8">
-            <div className="flex flex-col lg:flex-row lg:items-center gap-6">
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-bold uppercase tracking-widest text-[var(--accent)] mb-3 flex items-center gap-2">
-                  <Sparkles size={14} /> Today's Pick
-                </div>
-                <AnimatePresence mode="wait">
-                  {current?.topic ? (
-                    <motion.div
-                      key={current.topic.key}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      className="space-y-2"
-                    >
-                      <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] leading-tight">
-                        {current.topic.name}
-                      </h2>
-                      <p className="text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed">
-                        {current.topic.description}
-                      </p>
-                      <span
-                        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg"
-                        style={{ background: `${current.category.color}18`, color: current.category.color }}
-                      >
-                        {current.category.name}
-                      </span>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="empty"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="space-y-2"
-                    >
-                      <h2 className="font-heading text-2xl font-bold text-[var(--text-muted)]">
-                        {stats.pending > 0 ? 'Ready to study?' : stats.total === 0 ? 'Import your list first' : 'All topics covered!'}
-                      </h2>
-                      <p className="text-sm text-[var(--text-secondary)]">
-                        {stats.total === 0
-                          ? 'Paste your DSA topics as text to get started.'
-                          : stats.pending > 0
-                          ? 'Hit the button to get a random topic from your list.'
-                          : 'Review topics in your Revise queue below.'}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3 flex-shrink-0">
-                <Button
-                  onClick={pickRandom}
-                  disabled={picking || stats.pending === 0}
-                  variant="primary"
-                  className="flex items-center justify-center gap-2 py-3 px-6 text-base font-semibold min-w-[180px]"
-                >
-                  <motion.span
-                    animate={shuffleSpin ? { rotate: 360 } : { rotate: 0 }}
-                    transition={{ duration: 0.5 }}
-                    className="inline-flex"
-                  >
-                    <Shuffle size={20} />
-                  </motion.span>
-                  {picking ? 'Picking…' : 'Random Topic'}
-                </Button>
-                {current?.topic && (
-                  <Button
-                    onClick={() => handleAction(current.topic.key, 'complete')}
-                    variant="glass"
-                    className="flex items-center justify-center gap-2 py-3 px-5 text-sm font-semibold border-emerald-500/30 text-emerald-500"
-                  >
-                    <CheckCircle2 size={18} /> Mark Done
-                  </Button>
-                )}
-                {setActive && (
-                  <Button
-                    onClick={() => setActive('leetcode')}
-                    variant="glass"
-                    className="flex items-center justify-center gap-2 py-3 px-4 text-sm"
-                  >
-                    <BookOpen size={16} /> LeetCode
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Progress bar */}
-            <div className="mt-6 pt-5 border-t border-[var(--border)]/50">
-              <div className="flex justify-between text-xs text-[var(--text-secondary)] mb-2">
-                <span>Overall progress</span>
-                <span className="font-mono">{stats.studied}/{stats.total}</span>
-              </div>
-              <div className="h-2 rounded-full bg-[var(--bg-2)] overflow-hidden">
-                <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-emerald-400"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${stats.pct}%` }}
-                  transition={{ duration: 0.8, ease: 'easeOut' }}
-                />
-              </div>
-            </div>
+        {stats.total > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <StatOrb label="To Study" val={stats.pending} icon={Target} color="#6366f1" />
+            <StatOrb label="Revise" val={stats.revise} icon={RotateCcw} color="#f59e0b" />
+            <StatOrb label="Mastered" val={stats.mastered} icon={Trophy} color="#10b981" />
+            <StatOrb label="Total" val={stats.total} icon={Layers} color="var(--accent)" />
           </div>
-        </Card>}
+        )}
+
+        {/* Random picker */}
+        {stats.total > 0 && (
+          <RandomTopicOracle
+            current={current}
+            slotPreview={slotPreview}
+            picking={picking}
+            shuffleSpin={shuffleSpin}
+            stats={stats}
+            onPick={pickRandom}
+            onMarkDone={() => handleAction(current.topic.key, 'complete')}
+            onLeetCode={() => setActive('leetcode')}
+            setActive={setActive}
+          />
+        )}
 
         {/* Revise section */}
-        {stats.total > 0 && <section>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
-              <RotateCcw size={20} className="text-amber-500" />
-              Revise Queue
-              {reviseTopics.length > 0 && (
-                <Badge style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>
-                  {reviseTopics.length}
-                </Badge>
-              )}
-            </h2>
-          </div>
-          {reviseTopics.length === 0 ? (
-            <Card hoverable={false} className="p-8 text-center border border-dashed border-[var(--border)]">
-              <RotateCcw size={28} className="mx-auto mb-3 text-[var(--text-muted)] opacity-40" />
-              <p className="text-sm text-[var(--text-secondary)]">
-                Topics you mark as done appear here for revision.
-              </p>
-            </Card>
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-3">
-              {reviseTopics.map(t => (
-                <TopicPill
-                  key={t.key}
-                  topic={t}
-                  category={t.category}
-                  status="revise"
-                  onAction={handleAction}
-                  onDelete={handleDelete}
-                  compact
-                />
-              ))}
+        {stats.total > 0 && (
+          <section>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-amber-500/10 border border-amber-500/20">
+                  <RotateCcw size={16} className="text-amber-500" />
+                </div>
+                Revise Queue
+                {reviseTopics.length > 0 && (
+                  <Badge className="font-mono text-[10px]" style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>
+                    {reviseTopics.length}
+                  </Badge>
+                )}
+              </h2>
             </div>
-          )}
-        </section>}
+            {reviseTopics.length === 0 ? (
+              <Card hoverable={false} className="p-8 text-center border border-dashed border-[var(--border)]">
+                <RotateCcw size={28} className="mx-auto mb-3 text-[var(--text-muted)] opacity-40" />
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Topics you mark as done appear here for revision.
+                </p>
+              </Card>
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-3">
+                {reviseTopics.map(t => (
+                  <TopicPill
+                    key={t.key}
+                    topic={t}
+                    category={t.category}
+                    status="revise"
+                    onAction={handleAction}
+                    onDelete={handleDelete}
+                    compact
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* All topics */}
-        {stats.total > 0 && <section>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-            <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
-              <Layers size={20} className="text-[var(--accent)]" />
-              All DSA Topics
-            </h2>
-            <div className="flex items-center gap-2 flex-wrap">
+        {stats.total > 0 && (
+          <section>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+              <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]/10 border border-[var(--accent)]/20">
+                  <Layers size={16} className="text-[var(--accent)]" />
+                </div>
+                Topic Index
+              </h2>
               <div className="relative">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                 <Input
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  placeholder="Search topics…"
-                  className="pl-8 py-1.5 text-sm w-48"
+                  placeholder="Search nodes…"
+                  className="pl-8 py-1.5 text-sm w-52 font-mono"
                 />
                 {search && (
                   <button
@@ -554,101 +741,95 @@ export default function DSATopicsPage({ setActive }) {
                 )}
               </div>
             </div>
-          </div>
 
-          {/* Filter tabs */}
-          <div className="flex gap-1.5 mb-5 p-1 rounded-2xl bg-[var(--bg-2)] border border-[var(--border)]/50 w-fit flex-wrap">
-            {FILTER_TABS.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold border-none cursor-pointer transition-all ${
-                  filter === tab.id
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
-                    : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'
-                }`}
-              >
-                {tab.label}
-                {tab.id !== 'all' && (
-                  <span className="ml-1.5 opacity-70 font-mono text-xs">
-                    {tab.id === 'pending' ? stats.pending : tab.id === 'revise' ? stats.revise : stats.mastered}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+            <div className="mb-5">
+              <FilterSegment tabs={FILTER_TABS} active={filter} onChange={setFilter} stats={stats} />
+            </div>
 
-          {/* Category accordion */}
-          <div className="space-y-3">
-            {filteredCategories().map(cat => {
-              const isOpen = !collapsedCats.has(cat.id)
-              const catDone = cat.topics.filter(t => getStatus(t.key) !== 'pending').length
-              return (
-                <Card key={cat.id} hoverable={false} className="overflow-hidden border border-[var(--border)] p-0">
-                  <button
-                    onClick={() => setCollapsedCats(prev => {
-                      const next = new Set(prev)
-                      if (next.has(cat.id)) next.delete(cat.id)
-                      else next.add(cat.id)
-                      return next
-                    })}
-                    className="w-full flex items-center justify-between p-4 border-none bg-transparent cursor-pointer text-left hover:bg-[var(--glass-hover)] transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-3 h-3 rounded-full flex-shrink-0"
-                        style={{ background: cat.color, boxShadow: `0 0 12px ${cat.color}55` }}
-                      />
-                      <div>
-                        <span className="font-semibold text-[var(--text)]">{cat.name}</span>
-                        <span className="ml-2 text-xs text-[var(--text-muted)] font-mono">
-                          {catDone}/{cat.topics.length}
-                        </span>
-                      </div>
-                    </div>
-                    <motion.span
-                      animate={{ rotate: isOpen ? 90 : 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="text-[var(--text-muted)]"
+            <div className="space-y-3">
+              {filteredCategories().map(cat => {
+                const isOpen = !collapsedCats.has(cat.id)
+                const catDone = cat.topics.filter(t => getStatus(t.key) !== 'pending').length
+                const catPct = cat.topics.length ? Math.round((catDone / cat.topics.length) * 100) : 0
+                return (
+                  <div key={cat.id} className="dsa-category-panel">
+                    <button
+                      onClick={() => setCollapsedCats(prev => {
+                        const next = new Set(prev)
+                        if (next.has(cat.id)) next.delete(cat.id)
+                        else next.add(cat.id)
+                        return next
+                      })}
+                      className="dsa-category-header w-full flex items-center justify-between p-4 border-none bg-transparent cursor-pointer text-left hover:bg-[var(--glass-hover)] transition-colors"
                     >
-                      <ChevronRight size={18} />
-                    </motion.span>
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25 }}
-                        className="overflow-hidden"
-                      >
-                        <div className="px-4 pb-4 grid sm:grid-cols-2 gap-2.5">
-                          {cat.topics.map(t => (
-                            <TopicPill
-                              key={t.key}
-                              topic={t}
-                              category={cat}
-                              status={getStatus(t.key)}
-                              onAction={handleAction}
-                              onDelete={handleDelete}
-                              compact
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div
+                          className="w-3 h-3 rounded-full flex-shrink-0"
+                          style={{ background: cat.color, boxShadow: `0 0 14px ${cat.color}66` }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[var(--text)]">{cat.name}</span>
+                            <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                              {catDone}/{cat.topics.length}
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1 rounded-full bg-[var(--bg-2)] overflow-hidden max-w-[200px]">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${catPct}%`,
+                                background: `linear-gradient(90deg, ${cat.color}, ${cat.color}88)`,
+                                boxShadow: `0 0 8px ${cat.color}44`,
+                              }}
                             />
-                          ))}
+                          </div>
                         </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                      </div>
+                      <motion.span
+                        animate={{ rotate: isOpen ? 90 : 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="text-[var(--text-muted)] flex-shrink-0 ml-3"
+                      >
+                        <ChevronRight size={18} />
+                      </motion.span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.25 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="px-4 pb-4 grid sm:grid-cols-2 gap-2.5">
+                            {cat.topics.map(t => (
+                              <TopicPill
+                                key={t.key}
+                                topic={t}
+                                category={cat}
+                                status={getStatus(t.key)}
+                                onAction={handleAction}
+                                onDelete={handleDelete}
+                                compact
+                              />
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )
+              })}
+              {filteredCategories().length === 0 && (
+                <Card hoverable={false} className="p-8 text-center text-sm text-[var(--text-muted)]">
+                  No topics match your filter.
                 </Card>
-              )
-            })}
-            {filteredCategories().length === 0 && (
-              <Card hoverable={false} className="p-8 text-center text-sm text-[var(--text-muted)]">
-                No topics match your filter.
-              </Card>
-            )}
-          </div>
-        </section>}
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {showImport && (
