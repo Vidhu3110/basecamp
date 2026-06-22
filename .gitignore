@@ -15,7 +15,7 @@ env/
 *.env
 
 # ── Database & sensitive data ─────────────────────────────────────────────────
-backend/dashboard.db
+# backend/dashboard.db   # intentionally tracked so DB state can be shared/pushed
 backend/backups/
 backend/user_documents/
 
