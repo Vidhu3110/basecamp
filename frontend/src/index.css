@@ -3637,20 +3637,232 @@ body.interview-hub-mode .liquid-glass-topbar {
   transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1), width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.dsa-category-panel {
-  border-radius: 1.25rem;
-  border: 1px solid var(--border);
-  background: var(--card);
+/* ── Topic Index panel ── */
+.dsa-index-panel {
+  position: relative;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.14);
+  background:
+    linear-gradient(160deg, rgba(var(--accent-rgb), 0.05) 0%, transparent 40%),
+    var(--card);
+  box-shadow:
+    0 0 0 1px rgba(var(--accent-rgb), 0.04) inset,
+    0 16px 48px rgba(var(--accent-rgb), 0.06);
   overflow: hidden;
+}
+
+.dsa-index-toolbar {
+  padding: 0.75rem;
+  border-radius: 1rem;
+  background: rgba(var(--accent-rgb), 0.03);
+  border: 1px solid rgba(var(--accent-rgb), 0.08);
+}
+
+.dsa-index-search__input {
+  background: rgba(var(--accent-rgb), 0.04);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
+  color: var(--text);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.dsa-category-panel:hover {
-  border-color: rgba(var(--accent-rgb), 0.15);
+.dsa-index-search__input::placeholder {
+  color: var(--text-muted);
 }
 
-.dsa-category-header {
-  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.04) 0%, transparent 100%);
+.dsa-index-search__input:focus {
+  border-color: rgba(var(--accent-rgb), 0.35);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1), 0 0 20px rgba(var(--accent-rgb), 0.08);
+}
+
+.dsa-index-ctrl {
+  background: rgba(var(--accent-rgb), 0.06);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
+  color: var(--text-secondary);
+  transition: all 0.2s ease;
+}
+
+.dsa-index-ctrl:hover {
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--text);
+  border-color: rgba(var(--accent-rgb), 0.22);
+}
+
+.dsa-index-empty {
+  border-radius: 1rem;
+  border: 1px dashed rgba(var(--accent-rgb), 0.15);
+  background: rgba(var(--accent-rgb), 0.02);
+}
+
+/* ── Category modules ── */
+.dsa-category-module {
+  border-radius: 1.15rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  overflow: hidden;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.dsa-category-module:hover {
+  border-color: color-mix(in srgb, var(--module-color) 35%, var(--border));
+}
+
+.dsa-category-module--open {
+  border-color: color-mix(in srgb, var(--module-color) 40%, rgba(var(--accent-rgb), 0.2));
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--module-color) 12%, transparent);
+}
+
+.dsa-category-module__header {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--module-color) 8%, transparent) 0%, transparent 65%);
+  transition: background 0.2s ease;
+}
+
+.dsa-category-module__header:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--module-color) 12%, transparent) 0%, rgba(var(--accent-rgb), 0.03) 100%);
+}
+
+.dsa-category-module__chip {
+  font-size: 9px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.dsa-category-module__body {
+  border-top: 1px solid rgba(var(--accent-rgb), 0.06);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.02) 0%, transparent 100%);
+}
+
+.dsa-category-ring {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.dsa-category-ring__svg {
+  display: block;
+}
+
+.dsa-category-ring__progress {
+  filter: drop-shadow(0 0 4px var(--ring-color));
+  transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dsa-category-ring__label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* ── Topic nodes (index rows) ── */
+.dsa-topic-node {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 0.9rem;
+  border: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.02) 0%, transparent 40%), var(--surface);
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.dsa-topic-node:hover {
+  border-color: color-mix(in srgb, var(--node-accent) 30%, var(--border));
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--node-accent) 10%, transparent);
+  transform: translateX(2px);
+}
+
+.dsa-topic-node--revise {
+  border-color: rgba(245, 158, 11, 0.2);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.05) 0%, transparent 50%), var(--surface);
+}
+
+.dsa-topic-node--mastered {
+  border-color: rgba(16, 185, 129, 0.18);
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.04) 0%, transparent 50%), var(--surface);
+  opacity: 0.92;
+}
+
+.dsa-topic-node__rail {
+  width: 3px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, var(--node-accent), color-mix(in srgb, var(--node-status) 60%, var(--node-accent)));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--node-accent) 40%, transparent);
+}
+
+.dsa-topic-node__index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  border-right: 1px solid rgba(var(--accent-rgb), 0.06);
+  background: rgba(var(--accent-rgb), 0.03);
+}
+
+.dsa-topic-node__actions {
+  opacity: 0.4;
+  transition: opacity 0.2s ease;
+}
+
+.dsa-topic-node:hover .dsa-topic-node__actions {
+  opacity: 1;
+}
+
+.dsa-topic-node__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.65rem;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dsa-topic-node__btn--done {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+.dsa-topic-node__btn--done:hover {
+  background: rgba(16, 185, 129, 0.22);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
+}
+
+.dsa-topic-node__btn--revise {
+  background: rgba(245, 158, 11, 0.12);
+  color: #f59e0b;
+}
+
+.dsa-topic-node__btn--revise:hover {
+  background: rgba(245, 158, 11, 0.22);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+.dsa-topic-node__btn--ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.dsa-topic-node__btn--ghost:hover {
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--text);
+}
+
+.dsa-topic-node__btn--danger:hover {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
 }
 
 .dsa-progress-track {

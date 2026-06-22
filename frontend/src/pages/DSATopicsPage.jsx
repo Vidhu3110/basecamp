@@ -5,7 +5,7 @@ import { useToast } from '../components/Toast'
 import {
   Shuffle, CheckCircle2, RotateCcw, Sparkles, Code2, BookOpen,
   ChevronRight, Trophy, Target, Layers, Search, X, Plus, Trash2, FileText,
-  Zap, Orbit, Cpu
+  Zap, Orbit, Cpu, LayoutGrid, ChevronsDown, ChevronsUp, Hash, Undo2
 } from 'lucide-react'
 import { Card, Button, Input, PageTransition, Badge, AnimatedNumber } from '../components/shared'
 
@@ -16,10 +16,10 @@ const STATUS_META = {
 }
 
 const FILTER_TABS = [
-  { id: 'all',      label: 'All' },
-  { id: 'pending',  label: 'To Study' },
-  { id: 'revise',   label: 'Revise' },
-  { id: 'mastered', label: 'Mastered' },
+  { id: 'all',      label: 'All',       icon: LayoutGrid },
+  { id: 'pending',  label: 'To Study',  icon: Target },
+  { id: 'revise',   label: 'Revise',    icon: RotateCcw },
+  { id: 'mastered', label: 'Mastered',  icon: Trophy },
 ]
 
 function StatusDot({ color, glow }) {
@@ -171,26 +171,347 @@ function FilterSegment({ tabs, active, onChange, stats }) {
         className="dsa-filter-indicator"
         style={{ left: indicator.left, width: indicator.width }}
       />
-      {tabs.map(tab => (
-        <button
-          key={tab.id}
-          data-tab={tab.id}
-          onClick={() => onChange(tab.id)}
-          className={`relative z-10 px-4 py-2 rounded-xl text-sm font-semibold border-none cursor-pointer transition-colors ${
-            active === tab.id
-              ? 'text-white'
-              : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'
-          }`}
-        >
-          {tab.label}
-          {tab.id !== 'all' && (
-            <span className="ml-1.5 opacity-70 font-mono text-xs">
-              {tab.id === 'pending' ? stats.pending : tab.id === 'revise' ? stats.revise : stats.mastered}
-            </span>
-          )}
-        </button>
-      ))}
+      {tabs.map(tab => {
+        const Icon = tab.icon
+        const count = tab.id === 'pending' ? stats.pending : tab.id === 'revise' ? stats.revise : tab.id === 'mastered' ? stats.mastered : null
+        return (
+          <button
+            key={tab.id}
+            data-tab={tab.id}
+            onClick={() => onChange(tab.id)}
+            className={`relative z-10 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold border-none cursor-pointer transition-colors ${
+              active === tab.id
+                ? 'text-white'
+                : 'bg-transparent text-[var(--text-secondary)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Icon size={14} className="opacity-80" />
+            <span>{tab.label}</span>
+            {count != null && (
+              <span className="opacity-70 font-mono text-[10px]">{count}</span>
+            )}
+          </button>
+        )
+      })}
     </div>
+  )
+}
+
+function CategoryRing({ pct, color, size = 44 }) {
+  const r = (size - 6) / 2
+  const circ = 2 * Math.PI * r
+  const offset = circ - (pct / 100) * circ
+  return (
+    <div className="dsa-category-ring" style={{ width: size, height: size, '--ring-color': color }}>
+      <svg width={size} height={size} className="dsa-category-ring__svg">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="rgba(var(--accent-rgb), 0.08)"
+          strokeWidth="3"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          className="dsa-category-ring__progress"
+        />
+      </svg>
+      <span className="dsa-category-ring__label font-mono">{pct}%</span>
+    </div>
+  )
+}
+
+function TopicNode({ topic, category, status, index, onAction, onDelete }) {
+  const meta = STATUS_META[status] || STATUS_META.pending
+  const nodeClass = status === 'revise'
+    ? 'dsa-topic-node dsa-topic-node--revise'
+    : status === 'mastered'
+    ? 'dsa-topic-node dsa-topic-node--mastered'
+    : 'dsa-topic-node'
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: Math.min(index * 0.03, 0.24) }}
+      className={`group ${nodeClass}`}
+      style={{ '--node-accent': category.color, '--node-status': meta.color }}
+    >
+      <div className="dsa-topic-node__rail" />
+      <div className="dsa-topic-node__index font-mono">
+        {String(index + 1).padStart(2, '0')}
+      </div>
+      <div className="flex-1 min-w-0 py-3.5 pl-1 pr-3">
+        <div className="flex items-start gap-2 flex-wrap mb-1">
+          <StatusDot color={meta.color} glow={meta.glow} />
+          <span className="font-semibold text-[var(--text)] text-sm tracking-tight truncate">
+            {topic.name}
+          </span>
+          <Badge
+            className="text-[9px] font-mono shrink-0"
+            style={{ background: meta.bg, color: meta.color, border: `1px solid ${meta.color}33` }}
+          >
+            {meta.label}
+          </Badge>
+        </div>
+        {topic.description && (
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2 mb-1.5 pl-4">
+            {topic.description}
+          </p>
+        )}
+        <span
+          className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest font-mono pl-4"
+          style={{ color: category.color }}
+        >
+          <Hash size={9} />
+          {category.name}
+        </span>
+      </div>
+      <div className="dsa-topic-node__actions flex items-center gap-1 pr-3">
+        {status === 'pending' && (
+          <button
+            onClick={() => onAction(topic.key, 'complete')}
+            className="dsa-topic-node__btn dsa-topic-node__btn--done"
+            title="Mark as done"
+          >
+            <CheckCircle2 size={14} />
+          </button>
+        )}
+        {status === 'revise' && (
+          <button
+            onClick={() => onAction(topic.key, 'revise')}
+            className="dsa-topic-node__btn dsa-topic-node__btn--revise"
+            title="Mark as revised"
+          >
+            <RotateCcw size={14} />
+          </button>
+        )}
+        {status !== 'pending' && (
+          <button
+            onClick={() => onAction(topic.key, 'reset')}
+            className="dsa-topic-node__btn dsa-topic-node__btn--ghost"
+            title="Reset to To Study"
+          >
+            <Undo2 size={13} />
+          </button>
+        )}
+        {onDelete && (
+          <button
+            onClick={() => onDelete(topic)}
+            className="dsa-topic-node__btn dsa-topic-node__btn--ghost dsa-topic-node__btn--danger"
+            title="Delete topic"
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
+      </div>
+    </motion.div>
+  )
+}
+
+function CategoryModule({ cat, isOpen, catDone, catPct, onToggle, getStatus, onAction, onDelete }) {
+  const pendingInCat = cat.topics.filter(t => getStatus(t.key) === 'pending').length
+  const masteredInCat = cat.topics.filter(t => getStatus(t.key) === 'mastered').length
+
+  return (
+    <motion.div
+      layout
+      className={`dsa-category-module ${isOpen ? 'dsa-category-module--open' : ''}`}
+      style={{ '--module-color': cat.color }}
+    >
+      <button
+        onClick={onToggle}
+        className="dsa-category-module__header w-full flex items-center gap-4 p-4 sm:p-5 border-none bg-transparent cursor-pointer text-left"
+      >
+        <CategoryRing pct={catPct} color={cat.color} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span className="text-[10px] font-bold uppercase tracking-[0.2em] font-mono text-[var(--text-muted)]">
+              Module
+            </span>
+            <span
+              className="text-[10px] font-mono px-2 py-0.5 rounded-md"
+              style={{ background: `${cat.color}14`, color: cat.color, border: `1px solid ${cat.color}28` }}
+            >
+              {cat.topics.length} nodes
+            </span>
+          </div>
+          <h3 className="font-heading text-base sm:text-lg font-bold text-[var(--text)] tracking-tight">
+            {cat.name}
+          </h3>
+          <div className="flex items-center gap-3 mt-2 flex-wrap">
+            <span className="text-[10px] font-mono text-[var(--text-muted)]">
+              {catDone}/{cat.topics.length} synced
+            </span>
+            <div className="flex items-center gap-2">
+              {pendingInCat > 0 && (
+                <span className="dsa-category-module__chip" style={{ color: '#6366f1', background: 'rgba(99,102,241,0.1)' }}>
+                  {pendingInCat} study
+                </span>
+              )}
+              {masteredInCat > 0 && (
+                <span className="dsa-category-module__chip" style={{ color: '#10b981', background: 'rgba(16,185,129,0.1)' }}>
+                  {masteredInCat} done
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <motion.span
+          animate={{ rotate: isOpen ? 90 : 0 }}
+          transition={{ duration: 0.2 }}
+          className="text-[var(--text-muted)] flex-shrink-0"
+        >
+          <ChevronRight size={20} />
+        </motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="dsa-category-module__body px-3 sm:px-4 pb-4 space-y-2">
+              {cat.topics.map((t, i) => (
+                <TopicNode
+                  key={t.key}
+                  topic={t}
+                  category={cat}
+                  status={getStatus(t.key)}
+                  index={i}
+                  onAction={onAction}
+                  onDelete={onDelete}
+                />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  )
+}
+
+function TopicIndexSection({
+  search,
+  onSearchChange,
+  filter,
+  onFilterChange,
+  stats,
+  categories,
+  collapsedCats,
+  onToggleCat,
+  onExpandAll,
+  onCollapseAll,
+  getStatus,
+  onAction,
+  onDelete,
+}) {
+  const filteredCount = categories.reduce((sum, c) => sum + c.topics.length, 0)
+  const allCollapsed = categories.length > 0 && categories.every(c => collapsedCats.has(c.id))
+
+  return (
+    <section className="dsa-index-panel">
+      <div className="dsa-oracle-corner dsa-oracle-corner--tl" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--tr" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--bl" />
+      <div className="dsa-oracle-corner dsa-oracle-corner--br" />
+      <div className="absolute inset-0 dsa-grid-bg opacity-40 pointer-events-none" />
+
+      <div className="relative p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--accent)]/10 border border-[var(--accent)]/25 shadow-[0_0_20px_rgba(var(--accent-rgb),0.12)]">
+              <Layers size={18} className="text-[var(--accent)]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] font-mono text-[var(--accent)]">
+                  Data Index
+                </span>
+                <Badge className="font-mono text-[9px]" style={{ background: 'rgba(var(--accent-rgb),0.12)', color: 'var(--accent)' }}>
+                  {filteredCount} visible
+                </Badge>
+              </div>
+              <h2 className="font-heading text-xl font-bold text-[var(--text)]">Topic Index</h2>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={allCollapsed ? onExpandAll : onCollapseAll}
+              className="dsa-index-ctrl flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border-none cursor-pointer"
+            >
+              {allCollapsed ? <ChevronsDown size={14} /> : <ChevronsUp size={14} />}
+              {allCollapsed ? 'Expand all' : 'Collapse all'}
+            </button>
+          </div>
+        </div>
+
+        <div className="dsa-index-toolbar flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="dsa-index-search relative flex-1 max-w-md">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--accent)] opacity-70" />
+            <input
+              value={search}
+              onChange={e => onSearchChange(e.target.value)}
+              placeholder="Query nodes by name, description, or module…"
+              className="dsa-index-search__input w-full pl-10 pr-9 py-2.5 text-sm font-mono rounded-xl border-none outline-none"
+            />
+            {search && (
+              <button
+                onClick={() => onSearchChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 border-none bg-transparent cursor-pointer text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <FilterSegment tabs={FILTER_TABS} active={filter} onChange={onFilterChange} stats={stats} />
+        </div>
+
+        <div className="space-y-3">
+          {categories.map(cat => {
+            const isOpen = !collapsedCats.has(cat.id)
+            const catDone = cat.topics.filter(t => getStatus(t.key) !== 'pending').length
+            const catPct = cat.topics.length ? Math.round((catDone / cat.topics.length) * 100) : 0
+            return (
+              <CategoryModule
+                key={cat.id}
+                cat={cat}
+                isOpen={isOpen}
+                catDone={catDone}
+                catPct={catPct}
+                onToggle={() => onToggleCat(cat.id)}
+                getStatus={getStatus}
+                onAction={onAction}
+                onDelete={onDelete}
+              />
+            )
+          })}
+          {categories.length === 0 && (
+            <div className="dsa-index-empty py-12 text-center">
+              <Search size={32} className="mx-auto mb-3 text-[var(--text-muted)] opacity-30" />
+              <p className="text-sm text-[var(--text-secondary)] font-medium">No nodes match your query</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1 font-mono">Try a different filter or search term</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -713,122 +1034,28 @@ export default function DSATopicsPage({ setActive }) {
           </section>
         )}
 
-        {/* All topics */}
+        {/* Topic index */}
         {stats.total > 0 && (
-          <section>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-              <h2 className="font-heading text-lg font-bold text-[var(--text)] flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-[var(--accent)]/10 border border-[var(--accent)]/20">
-                  <Layers size={16} className="text-[var(--accent)]" />
-                </div>
-                Topic Index
-              </h2>
-              <div className="relative">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <Input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Search nodes…"
-                  className="pl-8 py-1.5 text-sm w-52 font-mono"
-                />
-                {search && (
-                  <button
-                    onClick={() => setSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 border-none bg-transparent cursor-pointer text-[var(--text-muted)]"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="mb-5">
-              <FilterSegment tabs={FILTER_TABS} active={filter} onChange={setFilter} stats={stats} />
-            </div>
-
-            <div className="space-y-3">
-              {filteredCategories().map(cat => {
-                const isOpen = !collapsedCats.has(cat.id)
-                const catDone = cat.topics.filter(t => getStatus(t.key) !== 'pending').length
-                const catPct = cat.topics.length ? Math.round((catDone / cat.topics.length) * 100) : 0
-                return (
-                  <div key={cat.id} className="dsa-category-panel">
-                    <button
-                      onClick={() => setCollapsedCats(prev => {
-                        const next = new Set(prev)
-                        if (next.has(cat.id)) next.delete(cat.id)
-                        else next.add(cat.id)
-                        return next
-                      })}
-                      className="dsa-category-header w-full flex items-center justify-between p-4 border-none bg-transparent cursor-pointer text-left hover:bg-[var(--glass-hover)] transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div
-                          className="w-3 h-3 rounded-full flex-shrink-0"
-                          style={{ background: cat.color, boxShadow: `0 0 14px ${cat.color}66` }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-[var(--text)]">{cat.name}</span>
-                            <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                              {catDone}/{cat.topics.length}
-                            </span>
-                          </div>
-                          <div className="mt-2 h-1 rounded-full bg-[var(--bg-2)] overflow-hidden max-w-[200px]">
-                            <div
-                              className="h-full rounded-full transition-all duration-500"
-                              style={{
-                                width: `${catPct}%`,
-                                background: `linear-gradient(90deg, ${cat.color}, ${cat.color}88)`,
-                                boxShadow: `0 0 8px ${cat.color}44`,
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                      <motion.span
-                        animate={{ rotate: isOpen ? 90 : 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="text-[var(--text-muted)] flex-shrink-0 ml-3"
-                      >
-                        <ChevronRight size={18} />
-                      </motion.span>
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {isOpen && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.25 }}
-                          className="overflow-hidden"
-                        >
-                          <div className="px-4 pb-4 grid sm:grid-cols-2 gap-2.5">
-                            {cat.topics.map(t => (
-                              <TopicPill
-                                key={t.key}
-                                topic={t}
-                                category={cat}
-                                status={getStatus(t.key)}
-                                onAction={handleAction}
-                                onDelete={handleDelete}
-                                compact
-                              />
-                            ))}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )
-              })}
-              {filteredCategories().length === 0 && (
-                <Card hoverable={false} className="p-8 text-center text-sm text-[var(--text-muted)]">
-                  No topics match your filter.
-                </Card>
-              )}
-            </div>
-          </section>
+          <TopicIndexSection
+            search={search}
+            onSearchChange={setSearch}
+            filter={filter}
+            onFilterChange={setFilter}
+            stats={stats}
+            categories={filteredCategories()}
+            collapsedCats={collapsedCats}
+            onToggleCat={(catId) => setCollapsedCats(prev => {
+              const next = new Set(prev)
+              if (next.has(catId)) next.delete(catId)
+              else next.add(catId)
+              return next
+            })}
+            onExpandAll={() => setCollapsedCats(new Set())}
+            onCollapseAll={() => setCollapsedCats(new Set(data.categories.map(c => c.id)))}
+            getStatus={getStatus}
+            onAction={handleAction}
+            onDelete={handleDelete}
+          />
         )}
       </div>
 
