@@ -3,7 +3,7 @@ import {
   LayoutDashboard, CheckSquare, FileText, Sparkles, Palette,
   LayoutGrid, X, Search, LogOut, Code2, Timer, Flame, PenLine, CalendarClock,
   Mail, Bookmark, FolderOpen, UserCircle,
-  Settings, Eye, EyeOff, Target, ChevronLeft,
+  Settings, Eye, EyeOff, Target, ChevronLeft, FileSearch,
 } from 'lucide-react'
 import { HUB_TABS } from '../constants/interviewHub'
 
@@ -61,6 +61,7 @@ const GROUPS = [
       { id: 'documents', label: 'Doc Vault',     icon: FolderOpen },
       { id: 'bookmarks', label: 'Bookmarks',     icon: Bookmark },
       { id: 'gmail',     label: 'Emails',        icon: Mail },
+      { id: 'match-scorer', label: 'JD Match',   icon: FileSearch },
     ],
   },
   {

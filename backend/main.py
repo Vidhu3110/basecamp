@@ -18,6 +18,12 @@ import random
 import rag
 from dsa_topics import all_topic_keys, find_topic, parse_topics_text, rows_to_categories, IMPORT_FORMAT_HELP
 from services.prep_service import build_prep_overview
+from tfidf_scorer import compute_match_score as tfidf_compute_match_score
+from services.match_service import (
+    build_llm_prompt,
+    parse_llm_response,
+    get_default_llm_result,
+)
 
 # ─── AI Provider config ────────────────────────────────────────────────────────
 # Set AI_PROVIDER in .env to pin a provider. If unset, auto-selects with strong
@@ -529,6 +535,21 @@ def init_db():
             updated_at    TEXT DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_drawings_user ON drawings(user_id);
+
+        -- ── Resume / JD Match Scorer ────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS match_history (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id         INTEGER NOT NULL,
+            jd_text         TEXT NOT NULL,
+            resume_text     TEXT NOT NULL,
+            tfidf_score     REAL,
+            llm_score       REAL,
+            matched_skills  TEXT DEFAULT '[]',
+            missing_skills  TEXT DEFAULT '[]',
+            summary         TEXT DEFAULT '',
+            created_at      TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_match_history_user ON match_history(user_id, created_at);
     """)
     # FTS5 virtual table must be created separately (not inside executescript)
     conn.execute("""
@@ -3265,6 +3286,24 @@ class GoalBody(BaseModel):
     deadline: str = ''
     color: str = '#8b5cf6'
 
+
+# ─── Match Scorer (Resume / JD) ───────────────────────────────────────────────
+
+class MatchAnalyzeRequest(BaseModel):
+    jd_text: str
+    resume_text: str
+
+
+class MatchSaveRequest(BaseModel):
+    jd_snippet: str = ""
+    resume_snippet: str = ""
+    tfidf_score: float = 0.0
+    llm_score: float = 0.0
+    matched_skills: List[str] = []
+    missing_skills: List[str] = []
+    summary: str = ""
+
+
 @app.get("/api/goals")
 def get_goals(uid: int = Depends(verify_token)):
     conn = get_db()
@@ -3290,6 +3329,103 @@ def delete_goal(goal_id: int, uid: int = Depends(verify_token)):
     conn = get_db()
     conn.execute("DELETE FROM goals WHERE id=? AND user_id=?", (goal_id, uid))
     conn.commit(); conn.close()
+
+
+# ─── RESUME / JD MATCH SCORER ─────────────────────────────────────────────────
+
+@app.post("/api/match-scorer/analyze")
+async def match_analyze(req: MatchAnalyzeRequest, uid: int = Depends(verify_token)):
+    """Run both TF-IDF algorithmic score + LLM (structured) analysis."""
+    jd = (req.jd_text or "").strip()
+    resume = (req.resume_text or "").strip()
+
+    # 1. Algorithmic TF-IDF + cosine (your exercise file)
+    try:
+        tfidf_score = tfidf_compute_match_score(jd, resume)
+    except Exception:
+        tfidf_score = 0.0
+
+    # 2. LLM structured analysis (reuses existing provider + _ai_complete)
+    llm_result = get_default_llm_result()
+    try:
+        prompt = build_llm_prompt(jd, resume)
+        msg = await _ai_complete(
+            [
+                {"role": "system", "content": "You are a JSON assistant."},
+                {"role": "user", "content": prompt},
+            ],
+            provider=None,
+            model=None,
+            max_tokens=900,
+            temperature=0.2,
+        )
+        content = msg.get("content", "")
+        llm_result = parse_llm_response(content)
+    except Exception as e:
+        # Keep tfidf_score valid even if LLM is down
+        llm_result = get_default_llm_result()
+        llm_result["summary"] = f"LLM analysis unavailable ({str(e)[:80]}). TF-IDF score is still computed."
+
+    return {
+        "tfidf_score": tfidf_score,
+        "llm_score": llm_result["match_score"],
+        "matched_skills": llm_result["matched_skills"],
+        "missing_skills": llm_result["missing_skills"],
+        "summary": llm_result["summary"],
+    }
+
+
+@app.post("/api/match-scorer/save")
+def match_save(req: MatchSaveRequest, uid: int = Depends(verify_token)):
+    """Persist a past analysis (stores snippets to keep history light)."""
+    conn = get_db()
+    try:
+        conn.execute(
+            """INSERT INTO match_history
+               (user_id, jd_text, resume_text, tfidf_score, llm_score, matched_skills, missing_skills, summary)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (
+                uid,
+                req.jd_snippet or "",
+                req.resume_snippet or "",
+                float(req.tfidf_score or 0),
+                float(req.llm_score or 0),
+                json.dumps(req.matched_skills or []),
+                json.dumps(req.missing_skills or []),
+                req.summary or "",
+            ),
+        )
+        conn.commit()
+        return {"message": "saved"}
+    finally:
+        conn.close()
+
+
+@app.get("/api/match-scorer/history")
+def match_history(uid: int = Depends(verify_token)):
+    """Return past analyses, most recent first."""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM match_history WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
+            (uid,),
+        ).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["matched_skills"] = json.loads(d.get("matched_skills") or "[]")
+            except Exception:
+                d["matched_skills"] = []
+            try:
+                d["missing_skills"] = json.loads(d.get("missing_skills") or "[]")
+            except Exception:
+                d["missing_skills"] = []
+            result.append(d)
+        return result
+    finally:
+        conn.close()
+
 
 # ─── JOURNAL ─────────────────────────────────────────────────────────────────
 

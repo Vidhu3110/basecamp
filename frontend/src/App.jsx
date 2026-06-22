@@ -31,6 +31,7 @@ const TimetablePage     = lazy(() => import('./pages/TimetablePage'))
 const ProfilePage       = lazy(() => import('./pages/ProfilePage'))
 const ThemesPage        = lazy(() => import('./pages/ThemesPage'))
 const PrepHubPage       = lazy(() => import('./pages/PrepHubPage'))
+const MatchScorer       = lazy(() => import('./pages/MatchScorer'))
 
 const PAGES = {
   home:           HomePage,
@@ -55,6 +56,7 @@ const PAGES = {
   interview:      PrepHubPage,
   'prep-hub':     PrepHubPage,
   goals:          PrepHubPage,
+  'match-scorer': MatchScorer,
 }
 
 const PAGE_LABELS = {
@@ -80,6 +82,7 @@ const PAGE_LABELS = {
   interview:      'Interview Hub',
   'prep-hub':     'Interview Hub',
   goals:          'Interview Hub',
+  'match-scorer': 'JD Match Scorer',
 }
 
 // ─── Lightweight page loader skeleton ─────────────────────────────────────

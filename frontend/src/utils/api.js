@@ -599,6 +599,11 @@ export const api = {
   put:    (path, data) => rawRequest(path, { method: 'PUT',    body: JSON.stringify(data) }),
   delete: (path)       => rawRequest(path, { method: 'DELETE' }),
 
+  // Resume / JD Match Scorer
+  analyzeMatch: (data) => request('/match-scorer/analyze', { method: 'POST', body: JSON.stringify(data) }),
+  saveMatchAnalysis: (data) => mutate('/match-scorer/save', { method: 'POST', body: JSON.stringify(data) }, '/match-scorer'),
+  getMatchHistory: () => cachedGet('/match-scorer/history'),
+
   // Cook Tracker
   getHouseholdMembers: (id) => request(`/household/${id}/members`),
   createHousehold: (data) => request('/household/create', { method: 'POST', body: JSON.stringify(data) }),
