@@ -387,6 +387,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
             label TEXT DEFAULT '',
+            tags TEXT DEFAULT '[]',
             filename TEXT NOT NULL,
             original_name TEXT NOT NULL,
             file_type TEXT DEFAULT 'application/pdf',
@@ -845,6 +846,9 @@ def _migrate_user_resumes_multi():
         cols = {r[1] for r in conn.execute("PRAGMA table_info(user_resumes)").fetchall()}
         if "label" not in cols:
             conn.execute("ALTER TABLE user_resumes ADD COLUMN label TEXT DEFAULT ''")
+            conn.commit()
+        if "tags" not in cols:
+            conn.execute("ALTER TABLE user_resumes ADD COLUMN tags TEXT DEFAULT '[]'")
             conn.commit()
     conn.close()
 
@@ -1945,6 +1949,28 @@ def _validate_resume_file(file: UploadFile):
     if not allowed_ext:
         raise HTTPException(400, "File must have a .pdf, .doc, or .docx extension")
 
+def _parse_resume_tags(raw) -> list:
+    if raw is None or raw == "":
+        return []
+    if isinstance(raw, list):
+        return [str(t).strip() for t in raw if str(t).strip()]
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return [str(t).strip() for t in parsed if str(t).strip()]
+    except (json.JSONDecodeError, TypeError):
+        pass
+    return [t.strip() for t in str(raw).split(",") if t.strip()]
+
+def _resume_to_dict(row) -> dict:
+    d = dict(row)
+    d["tags"] = _parse_resume_tags(d.get("tags"))
+    return d
+
+class ResumeUpdate(BaseModel):
+    tags: Optional[List[str]] = None
+    label: Optional[str] = None
+
 @app.get("/api/resumes")
 def list_resumes(uid: int = Depends(verify_token)):
     conn = get_db()
@@ -1953,10 +1979,14 @@ def list_resumes(uid: int = Depends(verify_token)):
         (uid,),
     ).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+    return [_resume_to_dict(r) for r in rows]
 
 @app.post("/api/resumes")
-async def upload_resume(file: UploadFile = File(...), uid: int = Depends(verify_token)):
+async def upload_resume(
+    file: UploadFile = File(...),
+    tags: str = Form(""),
+    uid: int = Depends(verify_token),
+):
     _validate_resume_file(file)
     content = await file.read()
     if len(content) > 10 * 1024 * 1024:
@@ -1968,16 +1998,48 @@ async def upload_resume(file: UploadFile = File(...), uid: int = Depends(verify_
     async with aiofiles.open(dest, "wb") as f:
         await f.write(content)
     label = Path(original).stem
+    tag_list = _parse_resume_tags(tags)
     conn = get_db()
     cur = conn.execute(
-        """INSERT INTO user_resumes (user_id, label, filename, original_name, file_type, file_size)
-           VALUES (?,?,?,?,?,?)""",
-        (uid, label, safe_name, original, file.content_type or "application/pdf", len(content)),
+        """INSERT INTO user_resumes (user_id, label, tags, filename, original_name, file_type, file_size)
+           VALUES (?,?,?,?,?,?,?)""",
+        (uid, label, json.dumps(tag_list), safe_name, original, file.content_type or "application/pdf", len(content)),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM user_resumes WHERE id=?", (cur.lastrowid,)).fetchone()
     conn.close()
-    return dict(row)
+    return _resume_to_dict(row)
+
+@app.patch("/api/resumes/{resume_id}")
+def update_resume(resume_id: int, body: ResumeUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM user_resumes WHERE id=? AND user_id=?", (resume_id, uid)
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Resume not found")
+    fields = {}
+    if body.tags is not None:
+        clean = []
+        seen = set()
+        for t in body.tags:
+            s = str(t).strip()
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                clean.append(s)
+        fields["tags"] = json.dumps(clean)
+    if body.label is not None:
+        fields["label"] = body.label.strip()
+    if not fields:
+        conn.close()
+        return _resume_to_dict(row)
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE user_resumes SET {sets} WHERE id=?", (*fields.values(), resume_id))
+    conn.commit()
+    updated = conn.execute("SELECT * FROM user_resumes WHERE id=?", (resume_id,)).fetchone()
+    conn.close()
+    return _resume_to_dict(updated)
 
 @app.get("/api/resumes/{resume_id}/download")
 def download_resume(resume_id: int, uid: int = Depends(verify_token)):

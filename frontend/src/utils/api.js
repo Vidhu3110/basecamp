@@ -482,6 +482,7 @@ export const api = {
 
   // Resume
   getResumes:     ()           => cachedGet('/resumes'),
+  updateResume:   (id, data)   => mutate(`/resumes/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, '/resumes'),
   deleteResume:   (id)         => mutate(`/resumes/${id}`, { method: 'DELETE' }, '/resumes'),
   fetchResumeBlob: (id)        => fetchBlob(`/resumes/${id}/download`),
   uploadResume: (file) => {

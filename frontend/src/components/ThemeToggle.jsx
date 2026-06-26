@@ -10,7 +10,7 @@ export default function ThemeToggle({ compact = false }) {
       <button
         type="button"
         onClick={() => setTheme(isDark ? 'soft' : 'dark')}
-        className="apple-glass-btn flex items-center justify-center w-8 h-8 rounded-xl border-none text-foreground-muted"
+        className="flex items-center justify-center w-9 h-9 rounded-xl border-none text-foreground-muted hover:text-foreground hover:bg-foreground/[0.06] transition-colors cursor-pointer"
         title={isDark ? 'Switch to soft light' : 'Switch to dark'}
       >
         {isDark ? <Sun size={15} /> : <Moon size={15} />}

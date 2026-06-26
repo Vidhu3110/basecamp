@@ -88,7 +88,7 @@ export default function App() {
     <div className="min-h-screen bg-background text-foreground">
       <FloatingNav active={active} setActive={setActive} user={user} logout={logout} />
 
-      <main className={`min-h-screen ${isHome ? 'pl-[4.5rem]' : 'pl-[4.5rem] pr-4 sm:pr-6 py-5 md:py-7 max-w-[1320px] mx-auto'}`}>
+      <main className={`min-h-screen pl-14 sm:pl-16 ${isHome ? '' : 'pr-4 sm:pr-6 py-5 md:py-7 max-w-[1320px] mx-auto'}`}>
         <ErrorBoundary key={active}>
           <Suspense fallback={<PageLoader />}>
             <PageTransition pageKey={active}>

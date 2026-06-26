@@ -941,6 +941,15 @@
     box-shadow: 0 6px 24px rgba(var(--accent-rgb), 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   }
 
+  .dock-tooltip {
+    background: var(--apple-glass-bg-elevated);
+    border: 1px solid var(--apple-glass-border-subtle);
+    color: var(--text);
+    box-shadow: var(--glass-shadow), var(--apple-glass-inset);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+  }
+
   /* ── Module edge glow (2px left border in module hue) ── */
   .module-edge {
     border-left: 2px solid var(--module-hue, var(--accent));

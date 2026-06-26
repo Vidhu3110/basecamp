@@ -53,7 +53,7 @@ export default function HomePage() {
         </div>
 
         <p className="text-[10px] text-foreground-muted mt-8 font-medium tracking-wide">
-          Changes daily · hover the sidebar when you&apos;re ready
+          Changes daily · use the icon dock on the left when you&apos;re ready
         </p>
       </div>
     </div>
