@@ -1,18 +1,15 @@
 """
 TF-IDF + Cosine Similarity Match Scorer (pure Python, no sklearn).
 
-This is intentionally written as a small DSA-style exercise.
-The high-level pipeline is complete and usable, but the core math
-functions contain clear explanations + TODO markers so you can
-fill in / tweak the formulas yourself.
+Simple but effective keyword overlap scoring for JD vs Resume.
 
 Pipeline:
-1. Tokenize JD and Resume (shared vocabulary)
-2. Compute TF for each document
-3. Compute IDF across the two documents
-4. Build TF-IDF weighted vectors
-5. Cosine similarity between the two vectors -> 0..1
-6. Return 0..100 score
+1. Tokenize both (with stopword removal for generic terms)
+2. Compute normalized TF
+3. Compute IDF across the two docs (positive weights)
+4. Build TF-IDF vectors
+5. Cosine similarity -> 0..1
+6. Return score 0-100 + top matched/missing terms from JD
 """
 
 import re
@@ -23,66 +20,45 @@ from typing import Dict, List, Tuple
 
 def tokenize(text: str) -> List[str]:
     """
-    Very simple tokenizer suitable for keyword/skill extraction.
+    Tokenizer for keyword/skill extraction.
     - Lowercases
-    - Extracts word-like tokens (keeps +, #, ., - for tech like C++, Node.js, etc.)
+    - Extracts word-like tokens
+    - Drops common non-skill words and very generic terms
     """
     if not text:
         return []
     text = text.lower()
-    # Capture tech-friendly tokens: letters, numbers, and common tech chars
     tokens = re.findall(r"\b[a-z0-9][a-z0-9+#.\-]*\b", text)
-    # Drop very short tokens that are usually noise
-    return [t for t in tokens if len(t) >= 2]
+
+    stop = {
+        'the', 'and', 'for', 'with', 'you', 'your', 'will', 'are', 'have', 'has',
+        'our', 'we', 'team', 'work', 'role', 'position', 'job', 'senior', 'junior',
+        'engineer', 'developer', 'software', 'experience', 'years', 'ability', 'strong',
+        'must', 'should', 'plus', 'required', 'preferred', 'responsibilities', 'requirements',
+        'looking', 'experienced', 'in', 'on', 'at', 'to', 'of', 'a', 'an', 'be', 'is', 'are',
+        'this', 'that', 'these', 'those', 'from', 'by', 'as', 'need', 'expertise', 'or', 'plus',
+        'including', 'such', 'as', 'etc', 'e.g.', 'i.e.'
+    }
+    return [t for t in tokens if len(t) >= 2 and t not in stop]
 
 
 def term_frequency(tokens: List[str]) -> Dict[str, float]:
     """
-    Term Frequency (TF).
-
-    Formula (raw count version — simplest and very common):
-        TF(t, d) = count(t in d)
-
-    Alternative popular variants (feel free to swap):
-        - Normalized: count(t) / max_count_in_d
-        - Log: 1 + log(count(t))
-
-    TODO: This is the TF part you can experiment with.
-    Current implementation uses raw counts.
+    Term Frequency (TF) normalized by document length (avoids long-doc bias).
     """
     if not tokens:
         return {}
     counts = Counter(tokens)
-    # TODO: Replace this with a different TF weighting if desired.
-    # Example: {t: 1 + math.log(c) for t, c in counts.items()}
-    return {t: float(c) for t, c in counts.items()}
+    doc_len = len(tokens)
+    return {t: float(c) / doc_len for t, c in counts.items()}
 
 
 def inverse_document_frequency(all_docs_tokens: List[List[str]]) -> Dict[str, float]:
     """
-    Inverse Document Frequency (IDF) computed across the documents.
+    Inverse Document Frequency (IDF) computed across the two documents (JD + resume).
 
-    We treat the JD and the Resume as our two "documents".
-
-    Classic formula (smooth version to avoid division by zero):
-        IDF(t) = log( N / (1 + DF(t)) )
-
-    where:
-        N   = total number of documents (here always 2)
-        DF(t) = number of documents containing term t
-
-    Many real systems use:
-        log( (1 + N) / (1 + DF) ) + 1
-        or
-        log(N / DF)   (no smoothing)
-
-    The point of IDF is to down-weight terms that appear in both docs
-    and boost terms that are rare (appear in only one).
-
-    TODO: Implement the actual IDF calculation here.
-    The skeleton below builds DF but the math is left for you.
-
-    Return: { term: idf_weight , ... }
+    We use a formula that keeps positive weights for both unique and shared terms
+    so that overlapping terms contribute to the similarity score.
     """
     if not all_docs_tokens:
         return {}
@@ -97,22 +73,16 @@ def inverse_document_frequency(all_docs_tokens: List[List[str]]) -> Dict[str, fl
 
     idf: Dict[str, float] = {}
     for term, doc_freq in df.items():
-        # ------------------------------------------------------------------
-        # FORMULA EXPLANATION
-        # IDF(t) = log( N / (1 + DF(t)) )
-        #
-        # - When a term appears in both docs (DF=2), IDF becomes small.
-        # - When a term appears in only one doc (DF=1), IDF is larger.
-        # - log dampens the effect.
-        # ------------------------------------------------------------------
-        # TODO: Replace the line below with your chosen IDF formula.
-        # Current: a simple smoothed version.
-        if N == 0:
+        # Fixed working formula for positive weights even on shared terms.
+        # IDF(t) = log( (N + 1) / doc_freq )
+        # This ensures:
+        # - df=1 (only in JD): higher weight
+        # - df=2 (in both): still positive weight so overlap contributes to cosine
+        # Avoids zero/negative weights that broke similarity.
+        if N == 0 or doc_freq == 0:
             idf[term] = 0.0
         else:
-            idf[term] = math.log(N / (1 + doc_freq))
-            # Alternative you might want to try:
-            # idf[term] = math.log( (1 + N) / (1 + doc_freq) ) + 1
+            idf[term] = math.log( (N + 1) / doc_freq )
 
     return idf
 
@@ -120,17 +90,11 @@ def inverse_document_frequency(all_docs_tokens: List[List[str]]) -> Dict[str, fl
 def build_tfidf_vector(tokens: List[str], idf: Dict[str, float]) -> Dict[str, float]:
     """
     Build a TF-IDF vector for one document.
-
-    For each term:
-        weight = TF(term) * IDF(term)
-
-    TODO: This is where you combine TF and IDF.
     """
     tf = term_frequency(tokens)
     vec = {}
     for term, tf_val in tf.items():
         idf_val = idf.get(term, 0.0)
-        # TODO: your combination here (currently just multiply)
         vec[term] = tf_val * idf_val
     return vec
 
@@ -170,11 +134,15 @@ def cosine_similarity(vec1: Dict[str, float], vec2: Dict[str, float]) -> float:
     return max(0.0, min(1.0, sim))
 
 
-def compute_match_score(jd_text: str, resume_text: str) -> float:
+def compute_match_score(jd_text: str, resume_text: str):
     """
     End-to-end TF-IDF + cosine match score.
 
-    Returns a score between 0 and 100 (rounded to 1 decimal).
+    Returns (score_0_100, matched_terms, missing_terms)
+    matched_terms = terms that are important in JD and present in resume
+    missing_terms = important JD terms with low/no presence in resume
+
+    The lists are already cleaned of very generic words.
     """
     jd_tokens = tokenize(jd_text)
     resume_tokens = tokenize(resume_text)
@@ -188,10 +156,27 @@ def compute_match_score(jd_text: str, resume_text: str) -> float:
     v_resume = build_tfidf_vector(resume_tokens, idf)
 
     similarity = cosine_similarity(v_jd, v_resume)
+    score = round(similarity * 100, 1)
 
-    # Convert 0..1 to 0..100
-    score = similarity * 100
-    return round(score, 1)
+    # Compute algorithmic matched / missing from the weighted vectors
+    resume_set = set(resume_tokens)
+
+    # Terms with high weight in JD
+    jd_important = sorted(v_jd.items(), key=lambda x: x[1], reverse=True)[:25]
+
+    matched = []
+    missing = []
+    for term, weight in jd_important:
+        if term in resume_set:
+            matched.append(term)
+        else:
+            missing.append(term)
+
+    # Dedup and limit
+    matched = list(dict.fromkeys(matched))[:8]
+    missing = list(dict.fromkeys(missing))[:8]
+
+    return score, matched, missing
 
 
 # ------------------------------------------------------------------

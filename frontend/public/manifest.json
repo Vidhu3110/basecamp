@@ -1,7 +1,7 @@
 {
-  "name": "Base Camp",
-  "short_name": "BaseCamp",
-  "description": "Your personal productivity dashboard — todos, notes, LeetCode, habits & more.",
+  "name": "Green Room",
+  "short_name": "GreenRoom",
+  "description": "Prep before the spotlight — notes, system design, LeetCode, bookmarks & job tracking.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f0f13",

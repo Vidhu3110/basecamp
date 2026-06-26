@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useAuth } from '../hooks/AuthContext'
-import { Eye, EyeOff, User, Lock, Sparkles, ArrowRight } from 'lucide-react'
+import { Eye, EyeOff, User, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { Card, Button, Input } from '../components/shared'
+import ThemeToggle from '../components/ThemeToggle'
+import { APP_NAME, APP_SHORT, APP_TAGLINE } from '../constants/branding'
 
 export default function LoginPage() {
   const { login, register } = useAuth()
@@ -28,35 +30,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-8">
-      {/* Background Shift Aurora is already applied to body, so we inherit it naturally */}
+    <div className="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-8 bg-background">
+      <div className="absolute top-5 right-5 z-20">
+        <ThemeToggle />
+      </div>
 
       <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 lg:grid-cols-2 gap-6 items-stretch my-auto">
         
         {/* Left — Brand Panel */}
-        <Card hoverable={false} className="hidden lg:flex min-h-[520px] p-8 flex-col justify-between border border-[var(--border)] bg-[var(--surface)] relative overflow-hidden">
+        <Card hoverable={false} className="hidden lg:flex min-h-[520px] p-8 flex-col justify-between border border-border bg-surface relative overflow-hidden rounded-[20px] shadow-card">
           <div className="absolute top-0 left-[15%] right-[15%] h-px bg-gradient-to-r from-transparent via-[var(--accent)]/40 to-transparent" />
           
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] bg-[var(--accent-light)] border border-[var(--accent)]/15">
-              <Sparkles size={12} /> Personal Command Center
-            </div>
-            <h1 className="mt-8 font-heading text-4xl font-black leading-tight tracking-tight text-[var(--text)]">
-              Base Camp
-              <span className="block mt-1 text-[var(--accent)] font-medium">
-                Command Station
-              </span>
+            <h1 className="mt-4 font-heading text-4xl font-black leading-tight tracking-tight text-[var(--text)]">
+              {APP_NAME}
             </h1>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--text-secondary)]">
-              A unified, refined workspace to manage interviews, code tracking, logs, schedules, and daily habits.
+            <p className="mt-2 text-sm font-medium text-[var(--accent)]">{APP_TAGLINE}</p>
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[var(--text-secondary)]">
+              Notes, system design, LeetCode, bookmarks, and job tracking — your backstage pass to interview prep.
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-3 pt-6 border-t border-[var(--border)]/20">
             {[
-              ['Focus', 'Clean Workspaces'],
-              ['Secure', 'Token auth security'],
-              ['AI Ready', 'Embedded assistant'],
+              ['Notes', 'Markdown'],
+              ['Prep', 'HLD · LLD · LC'],
+              ['Jobs', 'Spreadsheet'],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl p-3 bg-[var(--glass)] border border-[var(--border)]/20">
                 <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1 block">{label}</span>
@@ -67,29 +66,29 @@ export default function LoginPage() {
         </Card>
 
         {/* Right — Login/Register Form */}
-        <Card hoverable={false} className="relative p-6 sm:p-8 border border-[var(--border)] bg-[var(--surface)] flex flex-col justify-between">
+        <Card hoverable={false} className="relative p-6 sm:p-8 border border-border bg-surface flex flex-col justify-between rounded-[20px] shadow-card">
           <div className="absolute top-0 left-[15%] right-[15%] h-px bg-gradient-to-r from-transparent via-[var(--accent)]/40 to-transparent" />
 
           <div>
             <div className="mb-6 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-black shadow-md shadow-[var(--accent)]/20 shrink-0">
-                  <Sparkles size={16} />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent/20 text-accent shrink-0 font-bold text-sm font-heading">
+                  {APP_SHORT}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[var(--text)] font-heading">Base Camp</h3>
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Local Host Access</span>
+                  <h3 className="text-sm font-bold text-[var(--text)] font-heading">{APP_NAME}</h3>
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{APP_TAGLINE}</span>
                 </div>
               </div>
-              <span className="rounded-full px-2.5 py-0.5 text-[9px] font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-450">
-                Connection Secure
+              <span className="rounded-full px-2.5 py-0.5 text-[9px] font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                Secure
               </span>
             </div>
 
             <div className="mb-6">
               <h2 className="font-heading text-xl font-bold text-[var(--text)]">{mode === 'login' ? 'Welcome back' : 'Create an account'}</h2>
               <p className="mt-1 text-xs text-[var(--text-secondary)] leading-relaxed">
-                {mode === 'login' ? 'Sign in to access your command dashboard.' : 'Register a new dashboard profile.'}
+                {mode === 'login' ? 'Sign in to your prep space.' : 'Create your backstage account.'}
               </p>
             </div>
 
@@ -101,7 +100,7 @@ export default function LoginPage() {
                   onClick={() => { setMode(m); setError('') }}
                   className={`rounded-lg py-2 text-xs font-bold transition-all border-none cursor-pointer
                     ${mode === m
-                      ? 'bg-[var(--accent)] text-black shadow-sm'
+                      ? 'bg-accent/15 text-foreground shadow-sm'
                       : 'bg-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'}`}
                 >
                   {m === 'login' ? 'Sign In' : 'Register'}
@@ -169,8 +168,8 @@ export default function LoginPage() {
                 variant="primary"
                 className="mt-3 py-3 w-full flex items-center justify-center gap-2 font-bold text-xs"
               >
-                {loading && <Loader2 size={13} className="animate-spin text-black" />}
-                {loading ? (mode === 'login' ? 'Signing in...' : 'Registering...') : (mode === 'login' ? 'Enter Base Camp' : 'Register Account')}
+                {loading && <Loader2 size={13} className="animate-spin" />}
+                {loading ? (mode === 'login' ? 'Signing in...' : 'Registering...') : (mode === 'login' ? `Enter ${APP_NAME}` : 'Create Account')}
                 {!loading && <ArrowRight size={13} />}
               </Button>
             </form>
@@ -179,7 +178,7 @@ export default function LoginPage() {
           <div className="mt-8 text-center text-xs text-[var(--text-secondary)] font-semibold border-t border-[var(--border)]/20 pt-4">
             {mode === 'login' ? "New around here?" : "Already have an account?"}{' '}
             <button onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }} className="font-extrabold text-[var(--accent)] border-none bg-transparent cursor-pointer hover:underline">
-              {mode === 'login' ? 'Create dashboard' : 'Sign in here'}
+              {mode === 'login' ? 'Create an account' : 'Sign in here'}
             </button>
           </div>
         </Card>

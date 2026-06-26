@@ -3,7 +3,8 @@ from pathlib import Path
 # Load .env from backend/ first, then fall back to project root
 load_dotenv(Path(__file__).parent / ".env")
 load_dotenv(Path(__file__).parent.parent / ".env")
-from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, Form, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Depends, status, UploadFile, File, Form, WebSocket, WebSocketDisconnect, Request
+from typing import Optional  # ensure Optional is available (already used elsewhere)
 from collections import defaultdict
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -280,6 +281,10 @@ DB_PATH    = os.path.join(os.path.dirname(__file__), "dashboard.db")
 DOCS_DIR        = Path(__file__).parent / "user_documents"
 BACKUP_DIR      = Path(__file__).parent / "backups"
 HLD_IMAGES_DIR  = Path(__file__).parent / "hld_images"
+RESUMES_DIR     = Path(__file__).parent / "user_resumes"
+LATEX_DIR       = Path(__file__).parent / "latex_build"
+RESUMES_DIR.mkdir(parents=True, exist_ok=True)
+LATEX_DIR.mkdir(parents=True, exist_ok=True)
 security   = HTTPBearer()
 
 # ─── Optional Turso cloud sync ──────────────────────────────────────────────
@@ -366,6 +371,35 @@ def init_db():
             tags TEXT DEFAULT '[]',
             notes TEXT DEFAULT '',
             description TEXT DEFAULT '',
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS latex_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            content TEXT DEFAULT '',
+            pdf_filename TEXT DEFAULT '',
+            updated_at TEXT DEFAULT (datetime('now')),
+            created_at TEXT DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS user_resumes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            label TEXT DEFAULT '',
+            filename TEXT NOT NULL,
+            original_name TEXT NOT NULL,
+            file_type TEXT DEFAULT 'application/pdf',
+            file_size INTEGER DEFAULT 0,
+            uploaded_at TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_resumes_user ON user_resumes(user_id);
+        CREATE TABLE IF NOT EXISTS job_applications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            company_name TEXT NOT NULL,
+            date_applied TEXT DEFAULT '',
+            progress TEXT DEFAULT 'Applied',
             created_at TEXT DEFAULT (datetime('now')),
             updated_at TEXT DEFAULT (datetime('now'))
         );
@@ -480,6 +514,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_todos_user        ON todos(user_id);
         CREATE INDEX IF NOT EXISTS idx_notes_user        ON notes(user_id, updated_at);
         CREATE INDEX IF NOT EXISTS idx_leetcode_user     ON leetcode(user_id);
+        CREATE INDEX IF NOT EXISTS idx_jobs_user         ON job_applications(user_id);
         CREATE INDEX IF NOT EXISTS idx_bookmarks_user    ON bookmarks(user_id);
         CREATE INDEX IF NOT EXISTS idx_habits_user       ON habits(user_id);
         CREATE INDEX IF NOT EXISTS idx_habit_logs        ON habit_logs(habit_id, user_id, date);
@@ -538,16 +573,19 @@ def init_db():
 
         -- ── Resume / JD Match Scorer ────────────────────────────────────────
         CREATE TABLE IF NOT EXISTS match_history (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id         INTEGER NOT NULL,
-            jd_text         TEXT NOT NULL,
-            resume_text     TEXT NOT NULL,
-            tfidf_score     REAL,
-            llm_score       REAL,
-            matched_skills  TEXT DEFAULT '[]',
-            missing_skills  TEXT DEFAULT '[]',
-            summary         TEXT DEFAULT '',
-            created_at      TEXT DEFAULT (datetime('now'))
+            id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id               INTEGER NOT NULL,
+            jd_text               TEXT NOT NULL,
+            resume_text           TEXT NOT NULL,
+            tfidf_score           REAL,
+            llm_score             REAL,
+            matched_skills        TEXT DEFAULT '[]',
+            missing_skills        TEXT DEFAULT '[]',
+            summary               TEXT DEFAULT '',
+            verdict               TEXT DEFAULT '',
+            actionable_insights   TEXT DEFAULT '',
+            priority_suggestions  TEXT DEFAULT '[]',
+            created_at            TEXT DEFAULT (datetime('now'))
         );
         CREATE INDEX IF NOT EXISTS idx_match_history_user ON match_history(user_id, created_at);
     """)
@@ -713,6 +751,16 @@ def migrate_db():
         CREATE INDEX IF NOT EXISTS idx_weight_house ON weight_log(household_id);
     """)
     conn.commit()
+
+    # Migrate match_history for JD matcher insights
+    mh_cols = {row[1] for row in conn.execute("PRAGMA table_info(match_history)").fetchall()}
+    if "verdict" not in mh_cols:
+        conn.execute("ALTER TABLE match_history ADD COLUMN verdict TEXT DEFAULT ''")
+    if "actionable_insights" not in mh_cols:
+        conn.execute("ALTER TABLE match_history ADD COLUMN actionable_insights TEXT DEFAULT ''")
+    if "priority_suggestions" not in mh_cols:
+        conn.execute("ALTER TABLE match_history ADD COLUMN priority_suggestions TEXT DEFAULT '[]'")
+    conn.commit()
     conn.close()
 
 init_db()
@@ -762,6 +810,46 @@ def migrate_db():
     conn.close()
 
 migrate_db()
+
+
+def _migrate_user_resumes_multi():
+    """Allow multiple resumes per user (drop legacy UNIQUE on user_id)."""
+    conn = get_db()
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='user_resumes'"
+    ).fetchone()
+    if not row:
+        conn.close()
+        return
+    ddl = row[0] or ""
+    if "user_id" in ddl and "UNIQUE" in ddl:
+        conn.executescript("""
+            CREATE TABLE user_resumes_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                label TEXT DEFAULT '',
+                filename TEXT NOT NULL,
+                original_name TEXT NOT NULL,
+                file_type TEXT DEFAULT 'application/pdf',
+                file_size INTEGER DEFAULT 0,
+                uploaded_at TEXT DEFAULT (datetime('now'))
+            );
+            INSERT INTO user_resumes_new (id, user_id, filename, original_name, file_type, file_size, uploaded_at)
+                SELECT id, user_id, filename, original_name, file_type, file_size, uploaded_at FROM user_resumes;
+            DROP TABLE user_resumes;
+            ALTER TABLE user_resumes_new RENAME TO user_resumes;
+            CREATE INDEX IF NOT EXISTS idx_resumes_user ON user_resumes(user_id);
+        """)
+        conn.commit()
+    else:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(user_resumes)").fetchall()}
+        if "label" not in cols:
+            conn.execute("ALTER TABLE user_resumes ADD COLUMN label TEXT DEFAULT ''")
+            conn.commit()
+    conn.close()
+
+
+_migrate_user_resumes_multi()
 
 
 def _ensure_feature_tables():
@@ -1600,6 +1688,357 @@ def delete_lc(lc_id: int, uid: int = Depends(verify_token)):
     conn.commit()
     conn.close()
     return {"message": "Deleted"}
+
+# ─── JOB APPLICATIONS ─────────────────────────────────────────────────────────
+
+JOB_PROGRESS_OPTIONS = ("Applied", "Assessment", "Interviewing", "Offer", "Rejected")
+
+class JobApplicationCreate(BaseModel):
+    company_name: str
+    date_applied: str = ""
+    progress: str = "Applied"
+
+class JobApplicationUpdate(BaseModel):
+    company_name: Optional[str] = None
+    date_applied: Optional[str] = None
+    progress: Optional[str] = None
+
+@app.get("/api/jobs")
+def get_jobs(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM job_applications WHERE user_id=? ORDER BY date_applied DESC, id DESC",
+        (uid,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/jobs")
+def create_job(job: JobApplicationCreate, uid: int = Depends(verify_token)):
+    name = (job.company_name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Company name is required")
+    progress = job.progress if job.progress in JOB_PROGRESS_OPTIONS else "Applied"
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO job_applications (user_id, company_name, date_applied, progress) VALUES (?,?,?,?)",
+        (uid, name, job.date_applied or "", progress),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM job_applications WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.patch("/api/jobs/{job_id}")
+def update_job(job_id: int, update: JobApplicationUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM job_applications WHERE id=? AND user_id=?", (job_id, uid)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Not found")
+    fields = {k: v for k, v in update.dict().items() if v is not None}
+    if "company_name" in fields:
+        fields["company_name"] = fields["company_name"].strip()
+        if not fields["company_name"]:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Company name is required")
+    if "progress" in fields and fields["progress"] not in JOB_PROGRESS_OPTIONS:
+        fields["progress"] = "Applied"
+    fields["updated_at"] = datetime.now().isoformat()
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE job_applications SET {sets} WHERE id=?", (*fields.values(), job_id))
+    conn.commit()
+    updated = conn.execute("SELECT * FROM job_applications WHERE id=?", (job_id,)).fetchone()
+    conn.close()
+    return dict(updated)
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job(job_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM job_applications WHERE id=? AND user_id=?", (job_id, uid))
+    conn.commit()
+    conn.close()
+    return {"message": "Deleted"}
+
+# ─── LATEX DOCUMENTS ──────────────────────────────────────────────────────────
+
+LATEX_DEFAULT = r"""\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+
+\title{My Document}
+\author{Basecamp}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Start writing your \LaTeX{} document here.
+
+\end{document}
+"""
+
+class LatexCreate(BaseModel):
+    name: str = "main.tex"
+    content: str = ""
+
+class LatexUpdate(BaseModel):
+    name: Optional[str] = None
+    content: Optional[str] = None
+
+@app.get("/api/latex")
+def list_latex(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, name, pdf_filename, updated_at, created_at FROM latex_documents WHERE user_id=? ORDER BY updated_at DESC",
+        (uid,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/latex")
+def create_latex(body: LatexCreate, uid: int = Depends(verify_token)):
+    name = (body.name or "main.tex").strip() or "main.tex"
+    content = body.content if body.content else LATEX_DEFAULT
+    conn = get_db()
+    cur = conn.execute(
+        "INSERT INTO latex_documents (user_id, name, content) VALUES (?,?,?)",
+        (uid, name, content),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM latex_documents WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.get("/api/latex/{doc_id}")
+def get_latex(doc_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Document not found")
+    return dict(row)
+
+@app.put("/api/latex/{doc_id}")
+def update_latex(doc_id: int, body: LatexUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Document not found")
+    fields = {k: v for k, v in body.dict().items() if v is not None}
+    if "name" in fields:
+        fields["name"] = fields["name"].strip() or row["name"]
+    fields["updated_at"] = datetime.now().isoformat()
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE latex_documents SET {sets} WHERE id=?", (*fields.values(), doc_id))
+    conn.commit()
+    updated = conn.execute("SELECT * FROM latex_documents WHERE id=?", (doc_id,)).fetchone()
+    conn.close()
+    return dict(updated)
+
+@app.delete("/api/latex/{doc_id}", status_code=204)
+def delete_latex(doc_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT pdf_filename FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid)).fetchone()
+    if row and row["pdf_filename"]:
+        pdf_path = LATEX_DIR / row["pdf_filename"]
+        if pdf_path.exists():
+            pdf_path.unlink()
+    conn.execute("DELETE FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid))
+    conn.commit()
+    conn.close()
+
+def _compile_latex_pdf(uid: int, doc_id: int, content: str) -> tuple:
+    """Compile LaTeX to PDF. Returns (pdf_filename, error_message)."""
+    work = LATEX_DIR / f"u{uid}_d{doc_id}_{int(time.time())}"
+    work.mkdir(parents=True, exist_ok=True)
+    tex_path = work / "document.tex"
+    tex_path.write_text(content, encoding="utf-8")
+    pdf_local = work / "document.pdf"
+    log_text = ""
+    for cmd in (
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "document.tex"],
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "document.tex"],
+    ):
+        try:
+            result = subprocess.run(
+                cmd, cwd=str(work), capture_output=True, text=True, timeout=45,
+            )
+            log_path = work / "document.log"
+            if log_path.exists():
+                log_text = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+            if result.returncode != 0 or not pdf_local.exists():
+                continue
+            safe_pdf = f"latex_{uid}_{doc_id}.pdf"
+            dest = LATEX_DIR / safe_pdf
+            shutil.copy2(pdf_local, dest)
+            shutil.rmtree(work, ignore_errors=True)
+            return safe_pdf, ""
+        except FileNotFoundError:
+            shutil.rmtree(work, ignore_errors=True)
+            return "", "pdflatex not installed. Use in-app Preview (no install), or optionally: brew install --cask basictex (~100MB, not 7GB MacTeX)"
+        except subprocess.TimeoutExpired:
+            shutil.rmtree(work, ignore_errors=True)
+            return "", "Compilation timed out."
+        except Exception as e:
+            shutil.rmtree(work, ignore_errors=True)
+            return "", str(e)
+    shutil.rmtree(work, ignore_errors=True)
+    err = log_text.strip() or "Compilation failed."
+    return "", err[-2000:]
+
+@app.post("/api/latex/{doc_id}/compile")
+def compile_latex(doc_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Document not found")
+    pdf_name, err = _compile_latex_pdf(uid, doc_id, row["content"] or "")
+    if not pdf_name:
+        conn.close()
+        raise HTTPException(400, err or "Compilation failed")
+    if row["pdf_filename"] and row["pdf_filename"] != pdf_name:
+        old = LATEX_DIR / row["pdf_filename"]
+        if old.exists():
+            old.unlink()
+    conn.execute(
+        "UPDATE latex_documents SET pdf_filename=?, updated_at=datetime('now') WHERE id=?",
+        (pdf_name, doc_id),
+    )
+    conn.commit()
+    updated = conn.execute("SELECT * FROM latex_documents WHERE id=?", (doc_id,)).fetchone()
+    conn.close()
+    return {"message": "Compiled", "document": dict(updated)}
+
+@app.get("/api/latex/{doc_id}/pdf")
+def get_latex_pdf(doc_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute("SELECT pdf_filename, name FROM latex_documents WHERE id=? AND user_id=?", (doc_id, uid)).fetchone()
+    conn.close()
+    if not row or not row["pdf_filename"]:
+        raise HTTPException(404, "PDF not compiled yet")
+    path = LATEX_DIR / row["pdf_filename"]
+    if not path.exists():
+        raise HTTPException(404, "PDF file missing")
+    base = Path(row["name"]).stem or "document"
+    return FileResponse(str(path), media_type="application/pdf", filename=f"{base}.pdf")
+
+# ─── RESUME UPLOAD (multiple per user) ────────────────────────────────────────
+
+_RESUME_TYPES = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+def _validate_resume_file(file: UploadFile):
+    fn = (file.filename or "").lower()
+    ct = (file.content_type or "").lower()
+    allowed_ct = ct in _RESUME_TYPES or ct in ("", "application/octet-stream", "binary/octet-stream")
+    allowed_ext = fn.endswith((".pdf", ".doc", ".docx"))
+    if not allowed_ct and not allowed_ext:
+        raise HTTPException(400, "Only PDF or Word documents are allowed")
+    if not allowed_ext:
+        raise HTTPException(400, "File must have a .pdf, .doc, or .docx extension")
+
+@app.get("/api/resumes")
+def list_resumes(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM user_resumes WHERE user_id=? ORDER BY uploaded_at DESC, id DESC",
+        (uid,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/resumes")
+async def upload_resume(file: UploadFile = File(...), uid: int = Depends(verify_token)):
+    _validate_resume_file(file)
+    content = await file.read()
+    if len(content) > 10 * 1024 * 1024:
+        raise HTTPException(413, "File too large — max 10 MB")
+    original = file.filename or "resume.pdf"
+    ext = Path(original).suffix.lower() or ".pdf"
+    safe_name = f"resume_{uid}_{int(time.time() * 1000)}{ext}"
+    dest = RESUMES_DIR / safe_name
+    async with aiofiles.open(dest, "wb") as f:
+        await f.write(content)
+    label = Path(original).stem
+    conn = get_db()
+    cur = conn.execute(
+        """INSERT INTO user_resumes (user_id, label, filename, original_name, file_type, file_size)
+           VALUES (?,?,?,?,?,?)""",
+        (uid, label, safe_name, original, file.content_type or "application/pdf", len(content)),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM user_resumes WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.get("/api/resumes/{resume_id}/download")
+def download_resume(resume_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT * FROM user_resumes WHERE id=? AND user_id=?", (resume_id, uid)
+    ).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Resume not found")
+    path = RESUMES_DIR / row["filename"]
+    if not path.exists():
+        raise HTTPException(404, "File missing on disk")
+    return FileResponse(str(path), filename=row["original_name"], media_type=row["file_type"])
+
+@app.delete("/api/resumes/{resume_id}", status_code=204)
+def delete_resume(resume_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT filename FROM user_resumes WHERE id=? AND user_id=?", (resume_id, uid)
+    ).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Resume not found")
+    path = RESUMES_DIR / row["filename"]
+    if path.exists():
+        path.unlink()
+    conn.execute("DELETE FROM user_resumes WHERE id=? AND user_id=?", (resume_id, uid))
+    conn.commit()
+    conn.close()
+
+# Legacy single-resume routes (redirect to plural API)
+@app.get("/api/resume")
+def get_resume_legacy(uid: int = Depends(verify_token)):
+    rows = list_resumes(uid)
+    return rows[0] if rows else None
+
+@app.post("/api/resume")
+async def upload_resume_legacy(file: UploadFile = File(...), uid: int = Depends(verify_token)):
+    return await upload_resume(file, uid)
+
+@app.get("/api/resume/download")
+def download_resume_legacy(uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM user_resumes WHERE user_id=? ORDER BY uploaded_at DESC LIMIT 1", (uid,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "No resume uploaded")
+    return download_resume(row["id"], uid)
+
+@app.delete("/api/resume", status_code=204)
+def delete_resume_legacy(uid: int = Depends(verify_token)):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id FROM user_resumes WHERE user_id=? ORDER BY uploaded_at DESC LIMIT 1", (uid,)
+    ).fetchone()
+    if row:
+        delete_resume(row["id"], uid)
+    conn.close()
 
 @app.get("/api/leetcode/fetch-meta")
 async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
@@ -3302,6 +3741,9 @@ class MatchSaveRequest(BaseModel):
     matched_skills: List[str] = []
     missing_skills: List[str] = []
     summary: str = ""
+    verdict: str = ""
+    actionable_insights: str = ""
+    priority_suggestions: List[str] = []
 
 
 @app.get("/api/goals")
@@ -3333,17 +3775,91 @@ def delete_goal(goal_id: int, uid: int = Depends(verify_token)):
 
 # ─── RESUME / JD MATCH SCORER ─────────────────────────────────────────────────
 
+def _get_match_verdict(tfidf_score: float, llm_score: float, llm_verdict: str = "") -> str:
+    """Return a clear human-readable verdict.
+    Prefers LLM verdict when sensible, otherwise derives from average score.
+    """
+    valid = {"Strong Match", "Good Match", "Fair Match", "Weak Match"}
+    if llm_verdict in valid:
+        return llm_verdict
+
+    avg = (float(tfidf_score or 0) + float(llm_score or 0)) / 2
+    if avg >= 80:
+        return "Strong Match"
+    elif avg >= 65:
+        return "Good Match"
+    elif avg >= 45:
+        return "Fair Match"
+    else:
+        return "Weak Match"
+
+
+def _extract_text_from_pdf(file: UploadFile) -> str:
+    """Extract text from an uploaded PDF resume using pdfplumber (same as Documents feature)."""
+    try:
+        import pdfplumber
+        file.file.seek(0)
+        with pdfplumber.open(file.file) as pdf:
+            pages_text = []
+            for page in pdf.pages[:10]:  # generous limit for resumes
+                t = page.extract_text()
+                if t:
+                    pages_text.append(t)
+            text = "\n".join(pages_text)
+            if text.strip():
+                return text[:8000]
+    except Exception as e:
+        # Fallback: try to read raw
+        try:
+            file.file.seek(0)
+            raw = file.file.read()
+            text = raw.decode("latin-1", errors="ignore")
+            lines = [l.strip() for l in text.splitlines() if len(l.strip()) > 3 and l.strip().isprintable()]
+            return "\n".join(lines[:200])[:5000]
+        except Exception:
+            pass
+    return ""
+
+
 @app.post("/api/match-scorer/analyze")
-async def match_analyze(req: MatchAnalyzeRequest, uid: int = Depends(verify_token)):
-    """Run both TF-IDF algorithmic score + LLM (structured) analysis."""
-    jd = (req.jd_text or "").strip()
-    resume = (req.resume_text or "").strip()
+async def match_analyze(
+    request: Request,
+    jd_text: str = Form(None),
+    resume_text: str = Form(""),
+    resume_pdf: Optional[UploadFile] = File(None),
+    uid: int = Depends(verify_token),
+):
+    """Run both TF-IDF algorithmic score + LLM (structured) analysis.
+    Supports plain text (JSON or form) or uploading a resume PDF.
+    """
+    content_type = request.headers.get("content-type", "")
+
+    if "application/json" in content_type:
+        # Support old pure-text JSON calls
+        body = await request.json()
+        jd = (body.get("jd_text") or "").strip()
+        resume = (body.get("resume_text") or "").strip()
+    else:
+        jd = (jd_text or "").strip()
+        resume = (resume_text or "").strip()
+
+        # If PDF uploaded, extract text (overrides or supplements resume_text)
+        if resume_pdf is not None:
+            extracted = _extract_text_from_pdf(resume_pdf)
+            if extracted:
+                if resume:
+                    resume = resume + "\n\n" + extracted
+                else:
+                    resume = extracted
 
     # 1. Algorithmic TF-IDF + cosine (your exercise file)
+    tfidf_score = 50.0
+    tfidf_matched = []
+    tfidf_missing = []
     try:
-        tfidf_score = tfidf_compute_match_score(jd, resume)
+        tfidf_score, tfidf_matched, tfidf_missing = tfidf_compute_match_score(jd, resume)
     except Exception:
-        tfidf_score = 0.0
+        pass
 
     # 2. LLM structured analysis (reuses existing provider + _ai_complete)
     llm_result = get_default_llm_result()
@@ -3351,27 +3867,64 @@ async def match_analyze(req: MatchAnalyzeRequest, uid: int = Depends(verify_toke
         prompt = build_llm_prompt(jd, resume)
         msg = await _ai_complete(
             [
-                {"role": "system", "content": "You are a JSON assistant."},
+                {"role": "system", "content": "You are a precise technical recruiter. You ONLY respond with valid JSON matching the requested schema. Never add explanations or markdown."},
                 {"role": "user", "content": prompt},
             ],
             provider=None,
             model=None,
-            max_tokens=900,
-            temperature=0.2,
+            max_tokens=1400,
+            temperature=0.1,
         )
         content = msg.get("content", "")
-        llm_result = parse_llm_response(content)
+        llm_result = parse_llm_response(content, jd, resume, tfidf_matched, tfidf_missing)
     except Exception as e:
         # Keep tfidf_score valid even if LLM is down
-        llm_result = get_default_llm_result()
+        llm_result = parse_llm_response("", jd, resume, tfidf_matched, tfidf_missing)
         llm_result["summary"] = f"LLM analysis unavailable ({str(e)[:80]}). TF-IDF score is still computed."
+
+    verdict = _get_match_verdict(
+        tfidf_score,
+        llm_result.get("match_score", 0),
+        llm_result.get("verdict", "")
+    )
+
+    # Merge LLM lists with TF-IDF algorithmic terms (TF-IDF is more reliable for actual keyword presence)
+    llm_matched = llm_result.get("matched_skills", []) or []
+    llm_missing = llm_result.get("missing_skills", []) or []
+
+    # Prefer TF-IDF (algo) for actual term presence, supplement with LLM for synonyms/context
+    final_matched = list(dict.fromkeys(tfidf_matched + llm_matched))[:10]
+    final_missing = list(dict.fromkeys(tfidf_missing + llm_missing))[:10]
+
+    # If LLM completely failed to give useful lists, fall back more heavily to TF-IDF
+    if len(llm_matched) < 2:
+        final_matched = tfidf_matched[:8] or llm_matched
+    if len(llm_missing) < 1 and tfidf_missing:
+        final_missing = tfidf_missing[:8]
+
+    # Final cleanup of unhelpful generic terms for display
+    junk = {'senior', 'software', 'engineer', 'developer'}
+    final_matched = [m for m in final_matched if m not in junk]
+    final_missing = [m for m in final_missing if m not in junk]
+
+    # Force good insights if LLM gave garbage
+    ins = llm_result.get("actionable_insights", "") or ""
+    sugg = llm_result.get("priority_suggestions", []) or []
+    if len(ins) < 40 or len(sugg) < 2:
+        temp = parse_llm_response("", jd, resume, final_matched, final_missing)
+        ins = temp["actionable_insights"]
+        sugg = temp["priority_suggestions"]
 
     return {
         "tfidf_score": tfidf_score,
-        "llm_score": llm_result["match_score"],
-        "matched_skills": llm_result["matched_skills"],
-        "missing_skills": llm_result["missing_skills"],
-        "summary": llm_result["summary"],
+        "llm_score": llm_result.get("match_score", 50),
+        "matched_skills": final_matched,
+        "missing_skills": final_missing,
+        "summary": llm_result.get("summary", ""),
+        "verdict": verdict,
+        "actionable_insights": ins,
+        "priority_suggestions": sugg,
+        "resume_source": "pdf" if (resume_pdf is not None) else "text",
     }
 
 
@@ -3382,8 +3935,8 @@ def match_save(req: MatchSaveRequest, uid: int = Depends(verify_token)):
     try:
         conn.execute(
             """INSERT INTO match_history
-               (user_id, jd_text, resume_text, tfidf_score, llm_score, matched_skills, missing_skills, summary)
-               VALUES (?,?,?,?,?,?,?,?)""",
+               (user_id, jd_text, resume_text, tfidf_score, llm_score, matched_skills, missing_skills, summary, verdict, actionable_insights, priority_suggestions)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 uid,
                 req.jd_snippet or "",
@@ -3393,6 +3946,9 @@ def match_save(req: MatchSaveRequest, uid: int = Depends(verify_token)):
                 json.dumps(req.matched_skills or []),
                 json.dumps(req.missing_skills or []),
                 req.summary or "",
+                req.verdict or "",
+                req.actionable_insights or "",
+                json.dumps(req.priority_suggestions or []),
             ),
         )
         conn.commit()
@@ -3421,8 +3977,25 @@ def match_history(uid: int = Depends(verify_token)):
                 d["missing_skills"] = json.loads(d.get("missing_skills") or "[]")
             except Exception:
                 d["missing_skills"] = []
+            try:
+                d["priority_suggestions"] = json.loads(d.get("priority_suggestions") or "[]")
+            except Exception:
+                d["priority_suggestions"] = []
+            d.setdefault("actionable_insights", "")
+            d.setdefault("verdict", "Fair Match")
             result.append(d)
         return result
+    finally:
+        conn.close()
+
+
+@app.delete("/api/match-scorer/history/{item_id}", status_code=204)
+def delete_match_history(item_id: int, uid: int = Depends(verify_token)):
+    """Delete a past match analysis entry."""
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM match_history WHERE id=? AND user_id=?", (item_id, uid))
+        conn.commit()
     finally:
         conn.close()
 
@@ -3965,6 +4538,51 @@ def list_documents(uid: int = Depends(verify_token)):
     ).fetchall()]
     conn.close()
     return rows
+
+
+@app.get("/api/documents/{doc_id}/text")
+def get_document_text(doc_id: int, uid: int = Depends(verify_token)):
+    """Extract and return the text content of a document (used by JD Match Scorer etc)."""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id, uid)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Document not found")
+        path = DOCS_DIR / row["filename"]
+        if not path.exists():
+            raise HTTPException(404, "File missing on disk")
+
+        ftype = (row["file_type"] or "").lower()
+        text_content = ""
+        try:
+            if ftype.startswith("text/") or ftype in ("application/json", "application/javascript", "application/xml"):
+                text_content = path.read_text(errors="ignore")[:8000]
+            elif "pdf" in ftype:
+                import pdfplumber
+                with pdfplumber.open(str(path)) as pdf:
+                    pages_text = []
+                    for page in pdf.pages[:10]:
+                        t = page.extract_text()
+                        if t:
+                            pages_text.append(t)
+                    text_content = "\n".join(pages_text)[:8000]
+            else:
+                # fallback for other files (docx etc not supported here)
+                raw = path.read_bytes()
+                text_content = raw.decode("latin-1", errors="ignore")[:4000]
+                lines = [l.strip() for l in text_content.splitlines() if len(l.strip()) > 3]
+                text_content = "\n".join(lines[:150])[:4000]
+        except Exception:
+            pass
+
+        if not text_content.strip():
+            raise HTTPException(422, "Could not extract usable text from this document")
+
+        return {"id": doc_id, "text": text_content}
+    finally:
+        conn.close()
 
 @app.post("/api/documents/auto-organize")
 async def auto_organize_documents(uid: int = Depends(verify_token)):

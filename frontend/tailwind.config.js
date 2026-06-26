@@ -20,6 +20,8 @@ export default {
       colors: {
         background: 'var(--bg)',
         surface: 'var(--surface)',
+        sidebar: 'var(--sidebar-bg)',
+        topbar: 'var(--topbar-bg)',
         border: 'var(--border)',
         'border-strong': 'var(--border-strong)',
         foreground: 'var(--text)',
@@ -28,6 +30,7 @@ export default {
         accent: 'var(--accent)',
         'accent-hover': 'var(--accent-hover)',
         'accent-light': 'var(--accent-light)',
+        'bg-2': 'var(--bg-2)',
       },
       spacing: {
         '0.5': '4px',

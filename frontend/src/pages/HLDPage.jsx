@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
-import { useTheme, useFont } from '../hooks/useTheme'
+import { useTheme, useFont, isDarkTheme } from '../hooks/useTheme'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import mermaid from 'mermaid'
@@ -426,7 +426,7 @@ const STATUS_MAP = {
   mastered: { label: 'Mastered', color: '#10b981', bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.25)', glow: 'shadow-[0_0_10px_rgba(16,185,129,0.35)]' }
 }
 
-export default function HLDPage({ setActive }) {
+export default function HLDPage({ setActive, lockedFolder, pageTitle }) {
   const toast = useToast()
   const { theme } = useTheme() || {}
   const { font } = useFont() || {}
@@ -435,9 +435,11 @@ export default function HLDPage({ setActive }) {
   const [editing, setEditing] = useState(false)
   const [editForm, setEditForm] = useState({})
   const [search, setSearch] = useState('')
-  const [activeFolder, setActiveFolder] = useState('All')
+  const [activeFolder, setActiveFolder] = useState(lockedFolder || 'All')
   const [showNew, setShowNew] = useState(false)
-  const [newForm, setNewForm] = useState({ title: '', content: '', folder: 'HLD', tags: ['hld'] })
+  const defaultFolder = lockedFolder || 'HLD'
+  const defaultTags = lockedFolder === 'LLD' ? ['lld'] : ['hld']
+  const [newForm, setNewForm] = useState({ title: '', content: '', folder: defaultFolder, tags: defaultTags })
   const [tagInput, setTagInput] = useState('')
   const [mobileView, setMobileView] = useState('list') // 'list' | 'detail'
 
@@ -488,27 +490,10 @@ export default function HLDPage({ setActive }) {
     ]
   })
 
-  const [organizing, setOrganizing] = useState(false)
-  const handleOrganize = async () => {
-    setOrganizing(true)
-    try {
-      await api.autoOrganizeNotes()
-      const all = await api.getNotes()
-      const hld = all.filter(n =>
-        n.folder === 'HLD' || n.folder === 'LLD' || n.folder === 'System Design' ||
-        (n.tags && n.tags.some(t => ['hld','lld','system design','design'].includes(t.toLowerCase())))
-      )
-      setNotes(hld)
-      if (selected) {
-        const u = hld.find(x => x.id === selected.id)
-        if (u) setSelected(u)
-      }
-      toast.success('AI organized notes tags ✨')
-    } catch {
-      toast.error('Failed to organize tags')
-    } finally {
-      setOrganizing(false)
-    }
+  const matchesDesignNote = (n) => {
+    if (lockedFolder) return n.folder === lockedFolder
+    return n.folder === 'HLD' || n.folder === 'LLD' || n.folder === 'System Design' ||
+      (n.tags && n.tags.some(t => ['hld', 'lld', 'system design', 'design'].includes(t.toLowerCase())))
   }
 
   const getContentSnippet = (content) => {
@@ -526,14 +511,8 @@ export default function HLDPage({ setActive }) {
   }
 
   useEffect(() => {
-    api.getNotes().then(all => {
-      const hld = all.filter(n =>
-        n.folder === 'HLD' || n.folder === 'LLD' || n.folder === 'System Design' ||
-        (n.tags && n.tags.some(t => ['hld','lld','system design','design'].includes(t.toLowerCase())))
-      )
-      setNotes(hld)
-    })
-  }, [])
+    api.getNotes().then(all => setNotes(all.filter(matchesDesignNote)))
+  }, [lockedFolder]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (notes.length > 0) {
@@ -1070,9 +1049,15 @@ export default function HLDPage({ setActive }) {
                   <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-indigo-500/10 text-indigo-400 shrink-0">
                     <Network size={20} />
                   </div>
-                  System Design & Architecture Notes
+                  {pageTitle || 'System Design & Architecture Notes'}
                 </h1>
-                <p className="text-[var(--text-secondary)] text-sm mt-1 font-sans">Study distributed systems, capacity metrics, LLD patterns, and architecture flows.</p>
+                <p className="text-[var(--text-secondary)] text-sm mt-1 font-sans">
+                  {lockedFolder === 'LLD'
+                    ? 'Object-oriented design patterns, class diagrams, and component-level architecture.'
+                    : lockedFolder === 'HLD'
+                      ? 'Distributed systems, scalability, and high-level architecture.'
+                      : 'Study distributed systems, capacity metrics, LLD patterns, and architecture flows.'}
+                </p>
               </div>
 
               {/* Utility / Control Row */}
@@ -1089,19 +1074,10 @@ export default function HLDPage({ setActive }) {
 
                 <div className="flex gap-2 shrink-0">
                   <Button variant="glass" className="text-xs py-2 px-3.5 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowTemplates(true)}>
-                    <Sparkles size={12} className="text-amber-400" /> Templates
+                    <BookOpen size={12} className="text-amber-400" /> Templates
                   </Button>
                   <Button variant="glass" className="text-xs py-2 px-3.5 flex items-center justify-center gap-1.5 font-bold hover:text-white" onClick={() => setShowCalc(true)}>
                     <Calculator size={12} className="text-[var(--accent)]" /> Calculator
-                  </Button>
-                  <Button 
-                    variant="secondary" 
-                    className="w-9 h-9 p-0 flex items-center justify-center shrink-0 border-[var(--border)] hover:bg-[var(--glass-hover)]"
-                    onClick={handleOrganize}
-                    disabled={organizing || notes.length === 0}
-                    title="Auto-tag notes with AI"
-                  >
-                    {organizing ? <Loader2 size={13} className="animate-spin text-[var(--accent)]" /> : <Sparkles size={13} className="text-indigo-400" />}
                   </Button>
                   <Button variant="primary" className="py-2 px-3.5 flex items-center gap-1.5 text-background font-bold text-xs" onClick={() => setShowNew(true)}>
                     <Plus size={14} /> Add Note
@@ -1110,22 +1086,23 @@ export default function HLDPage({ setActive }) {
               </div>
             </div>
 
-            {/* Folder tabs filter selection */}
-            <div className="flex bg-[var(--bg-2)] p-1 rounded-xl border border-[var(--border)] shadow-inner select-none max-w-md shrink-0">
-              {['All', 'HLD', 'LLD', 'System Design'].map(f => {
-                const isActive = activeFolder === f
-                return (
-                  <button 
-                    key={f} 
-                    onClick={() => setActiveFolder(f)}
-                    className={`flex-1 border-none text-[10px] uppercase font-bold py-2 rounded-lg cursor-pointer transition-all
-                      ${isActive ? 'bg-[var(--accent)] text-background shadow-sm' : 'bg-transparent text-foreground-muted hover:text-foreground'}`}
-                  >
-                    {f === 'System Design' ? 'SD' : f}
-                  </button>
-                )
-              })}
-            </div>
+            {!lockedFolder && (
+              <div className="flex bg-[var(--bg-2)] p-1 rounded-xl border border-[var(--border)] shadow-inner select-none max-w-md shrink-0">
+                {['All', 'HLD', 'LLD', 'System Design'].map(f => {
+                  const isActive = activeFolder === f
+                  return (
+                    <button 
+                      key={f} 
+                      onClick={() => setActiveFolder(f)}
+                      className={`flex-1 border-none text-[10px] uppercase font-bold py-2 rounded-lg cursor-pointer transition-all
+                        ${isActive ? 'bg-[var(--accent)] text-background shadow-sm' : 'bg-transparent text-foreground-muted hover:text-foreground'}`}
+                    >
+                      {f === 'System Design' ? 'SD' : f}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
             {/* New note form modal overlay / inline form */}
             {showNew && (
@@ -1135,7 +1112,7 @@ export default function HLDPage({ setActive }) {
                     <X size={16} />
                   </Button>
                   <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                    <p className="font-bold text-sm uppercase tracking-wider text-foreground font-heading">Create HLD/LLD Note</p>
+                    <p className="font-bold text-sm uppercase tracking-wider text-foreground font-heading">Create {lockedFolder || 'HLD/LLD'} Note</p>
                   </div>
                   <div className="flex flex-col gap-3">
                     <div>
@@ -1144,15 +1121,17 @@ export default function HLDPage({ setActive }) {
                              value={newForm.title} onChange={e => setNewForm(f => ({...f, title: e.target.value}))} />
                     </div>
                     
-                    <div>
-                      <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Folder</label>
-                      <select className="input text-xs py-2 bg-[var(--glass)] text-foreground border-[var(--border)] w-full outline-none font-bold" value={newForm.folder}
-                              onChange={e => setNewForm(f => ({...f, folder: e.target.value}))}>
-                        <option>HLD</option>
-                        <option>LLD</option>
-                        <option>System Design</option>
-                      </select>
-                    </div>
+                    {!lockedFolder && (
+                      <div>
+                        <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Folder</label>
+                        <select className="input text-xs py-2 bg-[var(--glass)] text-foreground border-[var(--border)] w-full outline-none font-bold" value={newForm.folder}
+                                onChange={e => setNewForm(f => ({...f, folder: e.target.value}))}>
+                          <option>HLD</option>
+                          <option>LLD</option>
+                          <option>System Design</option>
+                        </select>
+                      </div>
+                    )}
 
                     <div>
                       <label className="text-[9px] font-bold uppercase tracking-wider text-foreground-muted block mb-1 font-heading">Tags</label>
@@ -1433,7 +1412,7 @@ export default function HLDPage({ setActive }) {
                       <Editor
                         height="100%"
                         language="markdown"
-                        theme={theme === 'light' ? 'light' : 'vs-dark'}
+                        theme={isDarkTheme(theme) ? 'vs-dark' : 'light'}
                         value={editForm.content}
                         onChange={(value) => { setEditForm(f => ({ ...f, content: value })); triggerAutosave() }}
                         onMount={handleEditorMount}

@@ -101,7 +101,6 @@ export default function DrawingPage() {
 
   const [drawings, setDrawings] = useState([])
   const [loading, setLoading] = useState(true)
-  const [organizing, setOrganizing] = useState(false)
   const [runtimeError, setRuntimeError] = useState(null)
 
   // Listen for runtime errors
@@ -439,20 +438,6 @@ export default function DrawingPage() {
   }
 
   // AI categorization
-  const handleAIOrganize = async () => {
-    if (drawings.length === 0) return
-    setOrganizing(true)
-    try {
-      const updatedList = await api.autoOrganizeDrawings()
-      setDrawings(updatedList)
-      toast.success('✨ Catalog organized by AI!')
-    } catch (err) {
-      toast.error(err.message || 'Failed to auto-organize')
-    } finally {
-      setOrganizing(false)
-    }
-  }
-
   // Export Board back to .excalidraw file
   const handleExportExcalidraw = () => {
     if (!activeDrawing) return
@@ -696,18 +681,14 @@ export default function DrawingPage() {
           </div>
         )}
         
-        {/* Title Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground font-heading">Drawing Board</h1>
-            <p className="text-sm text-foreground-muted">Create system mockups, wireframes, charts, or personal whiteboard sketches. Imports `.excalidraw` and `.json` pages.</p>
-          </div>
-          
-          {/* Header Options */}
-          <div className="flex items-center gap-3">
+        <div className="bc-premium page-toolbar bc-toolbar !rounded-2xl mb-4">
+          <p className="text-xs text-foreground-muted hidden sm:block">
+            Import <code className="text-[10px] font-mono bg-foreground/[0.05] px-1 py-0.5 rounded">.excalidraw</code> or create a new board
+          </p>
+          <div className="flex items-center gap-2 sm:gap-3 ml-auto">
             <label className="btn btn-glass text-xs py-2 px-4 flex items-center gap-1.5 cursor-pointer select-none">
-              <Upload size={14} className="text-[var(--accent)]" />
-              <span>Import Board</span>
+              <Upload size={14} className="text-accent" />
+              <span>Import</span>
               <input
                 type="file"
                 accept=".excalidraw,.json"
@@ -715,30 +696,10 @@ export default function DrawingPage() {
                 className="hidden"
               />
             </label>
-
-            <Button
-              variant="glass"
-              onClick={handleAIOrganize}
-              disabled={organizing || drawings.length === 0}
-              className="text-xs py-2 px-4"
-            >
-              {organizing ? (
-                <>
-                  <Loader2 size={14} className="animate-spin text-[var(--accent)]" />
-                  <span>AI Organizing...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles size={14} className="text-[var(--accent)]" />
-                  <span>AI Organize</span>
-                </>
-              )}
-            </Button>
-            
             <Button
               variant="primary"
               onClick={() => setShowCreateModal(true)}
-              className="text-xs py-2 px-4 shadow-[0_0_20px_rgba(var(--accent-rgb),0.25)]"
+              className="text-xs py-2 px-4"
             >
               <Plus size={14} />
               <span>New Board</span>

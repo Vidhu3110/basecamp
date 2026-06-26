@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Editor, { useMonaco } from '@monaco-editor/react'
-import { useTheme } from '../hooks/useTheme'
+import { useTheme, isDarkTheme } from '../hooks/useTheme'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import ReactMarkdown from 'react-markdown'
@@ -563,7 +563,7 @@ export default function CodeEditorPage() {
   const toast       = useToast()
   const { theme }   = useTheme() || {}
   const monaco      = useMonaco()
-  const monacoTheme = theme === 'light' ? 'light' : 'catppuccin-mocha'
+  const monacoTheme = isDarkTheme(theme) ? 'catppuccin-mocha' : 'light'
 
   const [files,        setFiles]        = useState([])
   const [openTabs,     setOpenTabs]     = useState([])
@@ -585,34 +585,7 @@ export default function CodeEditorPage() {
   const [copied,       setCopied]       = useState(false)
   const [cursorPos,    setCursorPos]    = useState({ line: 1, col: 1 })
   const [showSettings,   setShowSettings]   = useState(false)
-  const [aiCompleting,   setAiCompleting]   = useState(false)
-  const [aiPromptOpen,   setAiPromptOpen]   = useState(false)  // show prompt input
-  const [aiPromptText,   setAiPromptText]   = useState('')
-  const [aiPlan,         setAiPlan]         = useState(null)   // { plan, code }
   const [catalogSearch,  setCatalogSearch]  = useState('')
-  const [organizing,     setOrganizing]     = useState(false)
-
-  async function aiOrganizeLibrary() {
-    if (files.length === 0) return
-    setOrganizing(true)
-    try {
-      const provider = localStorage.getItem('ai_provider') || undefined
-      const model = localStorage.getItem('ai_model') || undefined
-      const r = await api.post('/code/auto-organize', { provider, model })
-      if (r.ok) {
-        const data = await r.json()
-        setFiles(data)
-        toast.success('Library successfully organized by AI!')
-      } else {
-        const err = await r.json()
-        toast.error(err.detail || 'AI failed to organize library')
-      }
-    } catch (err) {
-      toast.error('AI failed to organize library')
-    } finally {
-      setOrganizing(false)
-    }
-  }
 
   const saveTimerRef  = useRef({})
   const editorRef     = useRef(null)
@@ -621,66 +594,7 @@ export default function CodeEditorPage() {
 
   // State for new features
   const [stdin, setStdin] = useState('')
-  const [syncingLeetcode, setSyncingLeetcode] = useState(false)
-  const [complexityText, setComplexityText] = useState('')
-  const [explainingComplexity, setExplainingComplexity] = useState(false)
-  const [showComplexity, setShowComplexity] = useState(false)
   const [showSnippets, setShowSnippets] = useState(false)
-
-  async function syncLeetcodeFiles() {
-    setSyncingLeetcode(true)
-    try {
-      const provider = localStorage.getItem('ai_provider') || undefined
-      const model = localStorage.getItem('ai_model') || undefined
-      const r = await api.post('/code/sync-leetcode', { provider, model })
-      if (r.ok) {
-        const data = await r.json()
-        setFiles(data)
-        toast.success('LeetCode problems successfully synchronized and categorized!')
-      } else {
-        const err = await r.json()
-        toast.error(err.detail || 'Failed to sync LeetCode problems')
-      }
-    } catch (err) {
-      toast.error('Failed to sync LeetCode problems')
-    } finally {
-      setSyncingLeetcode(false)
-    }
-  }
-
-  async function explainComplexity() {
-    if (!activeFile) return
-    setExplainingComplexity(true)
-    setShowComplexity(true)
-    setShowSnippets(false)
-    setComplexityText('')
-    try {
-      const provider = localStorage.getItem('ai_provider') || undefined
-      const model = localStorage.getItem('ai_model') || undefined
-      
-      const systemPrompt = "You are an expert code complexity analyzer. Analyze the user's code and calculate the exact Time Complexity and Space Complexity in Big-O notation. Explain why in clear bullet points. Suggest optimization techniques if possible. Respond using clear, professional markdown. Avoid redundant text.";
-      const userPrompt = `Language: ${langLabel(activeFile.language)}\nCode:\n\`\`\`${activeFile.language}\n${activeContent}\n\`\`\``;
-      
-      const r = await api.post('/ai/chat', {
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userPrompt }],
-        max_tokens: 2048,
-        provider,
-        model
-      })
-      if (r.ok) {
-        const data = await r.json()
-        setComplexityText(data.content || 'No explanation returned.')
-      } else {
-        const err = await r.json()
-        setComplexityText(`Error: ${err.detail || 'Failed to explain complexity.'}`)
-      }
-    } catch (err) {
-      setComplexityText(`Error: ${err.message || 'Failed to communicate with AI.'}`)
-    } finally {
-      setExplainingComplexity(false)
-    }
-  }
 
   const insertSnippetText = (codeText) => {
     if (!editorRef.current) {
@@ -871,131 +785,6 @@ export default function CodeEditorPage() {
     navigator.clipboard.writeText(activeContent).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
   }
 
-  // Step 1: open prompt dialog
-  function completeWithAI() {
-    if (!activeFile) return
-    setAiPromptText('')
-    setAiPromptOpen(true)
-  }
-
-  // Step 2: user submitted a prompt — call AI
-  async function submitAiPrompt(e) {
-    e.preventDefault()
-    const instruction = aiPromptText.trim()
-    if (!instruction) return
-    setAiPromptOpen(false)
-    setAiCompleting(true)
-    try {
-      const userMsg = activeContent.trim()
-        ? `Here is my current code:\n\`\`\`${activeFile.language}\n${activeContent}\n\`\`\`\n\nInstruction: ${instruction}`
-        : `Instruction: ${instruction}\n\nLanguage: ${langLabel(activeFile.language)}`
-      
-      const provider = localStorage.getItem('ai_provider') || undefined
-      const model = localStorage.getItem('ai_model') || undefined
-
-      const r = await api.post('/ai/chat', {
-        system: `You are a code assistant for ${langLabel(activeFile.language)}. The user will give you their existing code and an instruction.\nRules:\n- Keep ALL existing code exactly as-is unless the instruction explicitly says to change or remove it.\n- Only add, fix, or extend what the instruction asks for.\n- Do NOT rewrite or restructure code that was not mentioned.\n- Respond with ONLY valid JSON in this shape:\n{"plan": "<one sentence describing what you added/changed>", "code": "<full file with your changes merged in>"}\nNo markdown fences. No extra keys. Just that JSON.`,
-        messages: [{ role: 'user', content: userMsg }],
-        max_tokens: 4096,
-        provider,
-        model
-      })
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({ detail: 'AI completion request failed' }))
-        throw new Error(err.detail || 'AI completion request failed')
-      }
-      const data = await r.json()
-      let raw = (data.content || '').trim()
-
-      let plan = instruction
-      let code = activeContent
-      let parsedSuccessfully = false
-
-      // 1. Try to find the JSON block inside raw response
-      const startIdx = raw.indexOf('{')
-      const endIdx = raw.lastIndexOf('}')
-      if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-        const jsonStr = raw.substring(startIdx, endIdx + 1)
-        try {
-          const parsed = JSON.parse(jsonStr)
-          if (parsed.code !== undefined) {
-            plan = parsed.plan || plan
-            code = parsed.code
-            parsedSuccessfully = true
-          }
-        } catch (e) {
-          console.warn("JSON parsing failed, attempting regex fallback:", e)
-          // Attempt a basic regex fallback to extract code and plan fields
-          const planMatch = jsonStr.match(/"plan"\s*:\s*"([^"]+)"/)
-          if (planMatch) plan = planMatch[1]
-
-          const codeStartTerm = jsonStr.match(/"code"\s*:\s*"/)
-          if (codeStartTerm) {
-            const codeStartIdx = jsonStr.indexOf(codeStartTerm[0]) + codeStartTerm[0].length
-            const lastQuoteIdx = jsonStr.lastIndexOf('"')
-            if (lastQuoteIdx > codeStartIdx) {
-              let extractedCode = jsonStr.substring(codeStartIdx, lastQuoteIdx)
-              try {
-                // Safely unescape quotes and newlines
-                extractedCode = JSON.parse(`"${extractedCode}"`)
-              } catch {
-                extractedCode = extractedCode
-                  .replace(/\\"/g, '"')
-                  .replace(/\\n/g, '\n')
-                  .replace(/\\t/g, '\t')
-                  .replace(/\\\\/g, '\\')
-              }
-              code = extractedCode
-              parsedSuccessfully = true
-            }
-          }
-        }
-      }
-
-      // 2. If JSON parsing failed, look for markdown code blocks
-      if (!parsedSuccessfully) {
-        const codeBlockRegex = /```(?:[a-zA-Z0-9_-]*)\r?\n([\s\S]*?)\r?\n```/g
-        const matches = [...raw.matchAll(codeBlockRegex)]
-        if (matches.length > 0) {
-          // Choose the largest block
-          const largestBlock = matches.reduce((max, m) => m[1].length > max[1].length ? m : max, matches[0])
-          code = largestBlock[1]
-          parsedSuccessfully = true
-        }
-      }
-
-      // 3. Fallback: If it's mostly code structure without conversational wrappers, clean it and use it
-      if (!parsedSuccessfully) {
-        if (raw.split('\n').length > 3 && !raw.includes('as an AI') && !raw.includes('here is the') && !raw.includes('I hope this')) {
-          code = raw.replace(/^```[\w]*\r?\n?/m, '').replace(/```\s*$/m, '').trim()
-          parsedSuccessfully = true
-        }
-      }
-
-      if (!parsedSuccessfully) {
-        throw new Error("AI returned response in an unparseable format. Please try again.")
-      }
-
-      setAiPlan({ plan, code })
-    } catch (err) {
-      console.error('AI complete failed:', err)
-      alert(`AI error: ${err.message}`)
-    } finally {
-      setAiCompleting(false)
-    }
-  }
-
-  // Step 3: user confirmed — apply the code
-  function applyAiCompletion() {
-    if (!aiPlan) return
-    const { code } = aiPlan
-    setFileContents(prev => ({ ...prev, [activeId]: code }))
-    setDirtyFiles(prev => new Set([...prev, activeId]))
-    clearTimeout(saveTimerRef.current[activeId])
-    saveTimerRef.current[activeId] = setTimeout(() => saveFile(activeId, code), 500)
-    setAiPlan(null)
-  }
-
   const isRunnable = activeFile && RUNNABLE.has(activeFile.language)
 
   return (
@@ -1065,34 +854,9 @@ export default function CodeEditorPage() {
                 </Button>
               )}
 
-              {/* AI Complete */}
-              <Button 
-                onClick={completeWithAI} 
-                disabled={aiCompleting}
-                className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 text-background"
-                title="Ask AI to edit or complete your code"
-              >
-                {aiCompleting ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
-                <span>{aiCompleting ? 'Completing…' : 'AI Complete'}</span>
-              </Button>
-
-              {/* AI Complexity */}
-              <Button 
-                onClick={explainComplexity} 
-                disabled={explainingComplexity}
-                variant={showComplexity ? 'primary' : 'glass'}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 ${
-                  showComplexity ? 'text-background' : 'text-foreground-secondary'
-                }`}
-                title="Explain Time & Space Complexity"
-              >
-                {explainingComplexity ? <Loader2 size={12} className="animate-spin" /> : <Clock size={12} />}
-                <span>Complexity</span>
-              </Button>
-
               {/* Snippet Drawer Toggle */}
               <Button 
-                onClick={() => { setShowSnippets(s => !s); setShowComplexity(false); }}
+                onClick={() => setShowSnippets(s => !s)}
                 variant={showSnippets ? 'primary' : 'glass'}
                 className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 ${
                   showSnippets ? 'text-background' : 'text-foreground-secondary'
@@ -1270,27 +1034,7 @@ export default function CodeEditorPage() {
                           )}
                         </div>
                         
-                        {/* LeetCode Sync button */}
-                        <Button 
-                          onClick={syncLeetcodeFiles}
-                          disabled={syncingLeetcode}
-                          className="text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 border-none text-white bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 shadow-[0_2px_10px_rgba(245,158,11,0.25)]"
-                        >
-                          {syncingLeetcode ? <Loader2 size={12} className="animate-spin" /> : <Trophy size={12} />}
-                          <span>Sync LeetCode</span>
-                        </Button>
-
-                        {/* AI Organize button */}
-                        <Button 
-                          onClick={aiOrganizeLibrary}
-                          disabled={organizing || files.length === 0}
-                          className="text-xs py-1.5 px-3 rounded-lg font-bold flex items-center gap-1.5 text-background"
-                        >
-                          {organizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                          <span>AI Organize</span>
-                        </Button>
-                        
-                        <Button 
+                        <Button
                           onClick={() => setShowNewModal(true)}
                           className="text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center gap-1 text-background"
                         >
@@ -1301,14 +1045,6 @@ export default function CodeEditorPage() {
 
                     {/* Dashboard Grid */}
                     <div className="relative flex-1 min-h-[300px]">
-                      {organizing && (
-                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-black/60 backdrop-blur-md">
-                          <Loader2 size={36} className="animate-spin text-[var(--accent)]" />
-                          <span className="text-sm text-foreground font-bold font-heading">AI is organizing your library...</span>
-                          <span className="text-[10px] text-foreground-muted">Grouping files into relevant topics</span>
-                        </div>
-                      )}
-
                       <div className="flex flex-col gap-3 pb-8">
                         {files
                           .filter(f => 
@@ -1540,44 +1276,6 @@ export default function CodeEditorPage() {
               </div>
             )}
 
-            {/* AI Complexity Explainer Sidebar */}
-            {activeFile && showComplexity && (
-              <div className="glass-l2 w-96 h-full flex flex-col absolute right-0 top-0 bottom-0 z-40 border-l border-y-0 border-r-0 rounded-none shadow-2xl animate-slide-in-right overflow-hidden">
-                <div className="flex items-center justify-between p-4 border-b border-white/5 shrink-0 select-none">
-                  <div className="flex items-center gap-2">
-                    <Clock size={16} className="text-[var(--accent)]" />
-                    <span className="text-xs font-bold text-foreground font-heading">Complexity Explainer</span>
-                  </div>
-                  <Button variant="icon" onClick={() => setShowComplexity(false)} className="text-foreground-muted hover:text-foreground p-1">
-                    <X size={14} />
-                  </Button>
-                </div>
-                <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4 scrollbar-thin">
-                  {explainingComplexity ? (
-                    <div className="flex flex-col items-center justify-center py-24 gap-3 select-none">
-                      <Loader2 size={24} className="animate-spin text-[var(--accent)]" />
-                      <span className="text-xs text-foreground-muted">Analyzing complexity with AI...</span>
-                    </div>
-                  ) : complexityText ? (
-                    <div className="prose prose-invert max-w-none text-xs text-foreground-secondary leading-relaxed font-sans">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{complexityText}</ReactMarkdown>
-                      <Button 
-                        onClick={explainComplexity}
-                        variant="glass"
-                        className="mt-6 w-full py-2 flex items-center justify-center gap-1.5 text-xs font-semibold hover:text-white"
-                      >
-                        <Sparkles size={12} className="text-violet-400" />
-                        Re-Analyze Code
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="text-center py-12 text-xs text-foreground-muted select-none">
-                      No complexity analysis available. Click "Complexity" to generate.
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Output panel */}
@@ -1612,131 +1310,6 @@ export default function CodeEditorPage() {
         {showNewModal && <NewFileModal onClose={() => setShowNewModal(false)} onCreate={createFile} />}
         {renameFile   && <RenameModal  file={renameFile} onClose={() => setRenameFile(null)} onRename={renameFileFn} />}
 
-        {/* AI Prompt input dialog */}
-        {aiPromptOpen && (
-          <div className="fixed inset-0 z-[1200] flex items-end justify-center pb-10 lg:items-center p-4 bg-black/60 backdrop-blur-md" onClick={() => setAiPromptOpen(false)}>
-            <div className="glass-l2 w-full max-w-lg p-6 relative flex flex-col gap-4 animate-fade-in" onClick={e => e.stopPropagation()}>
-              <Button variant="icon" onClick={() => setAiPromptOpen(false)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
-                <X size={16} />
-              </Button>
-              <div className="flex items-center gap-3">
-                <div className="w-8.5 h-8.5 rounded-xl flex items-center justify-center bg-gradient-to-tr from-[var(--accent)] to-indigo-500 shadow-[0_2px_12px_rgba(124,108,255,0.3)]">
-                  <Wand2 size={15} className="text-white" />
-                </div>
-                <div>
-                  <p className="font-heading font-bold text-sm text-foreground">Ask AI to edit your code</p>
-                  <p className="text-[10px] text-foreground-muted mt-0.5">
-                    {activeFile?.name} &middot; {langLabel(activeFile?.language)}
-                  </p>
-                </div>
-              </div>
-              <form onSubmit={submitAiPrompt} className="flex flex-col gap-4">
-                <textarea
-                  autoFocus
-                  value={aiPromptText}
-                  onChange={e => setAiPromptText(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitAiPrompt(e) } }}
-                  placeholder="e.g. write the main function and make this program run"
-                  rows={3}
-                  className="w-full bg-[var(--glass)] border border-[var(--border)] focus:border-[var(--accent)] rounded-xl px-3 py-2.5 text-xs text-foreground outline-none resize-none font-sans leading-relaxed"
-                />
-
-                {/* Quick Refactoring Presets */}
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: 'Optimize Complexity 🚀', text: 'Optimize the time and space complexity of this code.' },
-                    { label: 'Add Comments 📝', text: 'Add clear comments and documentation to this code.' },
-                    { label: 'Fix Bugs 🐛', text: 'Find and fix any potential bugs or edge cases in this code.' },
-                    { label: 'Modernize Syntax 🛠️', text: 'Modernize the syntax and structure of this code.' },
-                    { label: 'Write Tests 🧪', text: 'Write comprehensive unit tests for this code.' },
-                  ].map(p => (
-                    <button 
-                      key={p.label}
-                      type="button"
-                      onClick={() => setAiPromptText(p.text)}
-                      className="text-[9.5px] px-2.5 py-1 rounded-lg border border-[var(--border)] bg-white/5 hover:bg-white/10 text-foreground-secondary hover:text-foreground transition-colors cursor-pointer select-none font-sans font-medium"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 select-none">
-                  <span className="text-[9.5px] text-foreground-muted font-sans">Enter to send &middot; Shift+Enter for newline</span>
-                  <div className="flex gap-2 justify-end">
-                    <Button type="button" onClick={() => setAiPromptOpen(false)} variant="glass" className="py-1.5 px-3.5 text-xs font-semibold">
-                      Cancel
-                    </Button>
-                    <Button type="submit" disabled={!aiPromptText.trim()} className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-background">
-                      <Wand2 size={11} /> <span>Send</span>
-                    </Button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {aiPlan && (
-          <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md" onClick={() => setAiPlan(null)}>
-            <div className="glass-l2 w-full max-w-4xl p-6 relative flex flex-col gap-4 max-h-[90vh] animate-fade-in" onClick={e => e.stopPropagation()}>
-              <Button variant="icon" onClick={() => setAiPlan(null)} className="absolute top-4 right-4 text-foreground-muted hover:text-foreground p-1">
-                <X size={16} />
-              </Button>
-              <div className="flex items-center gap-3 select-none">
-                <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-tr from-[var(--accent)] to-indigo-500 shadow-[0_2px_12px_rgba(124,108,255,0.3)]">
-                  <Wand2 size={17} className="text-white" />
-                </div>
-                <div>
-                  <p className="font-heading font-bold text-base text-foreground">AI Proposed Changes</p>
-                  <p className="text-xs text-foreground-muted mt-0.5">Review diff of the changes before applying</p>
-                </div>
-              </div>
-              
-              <div className="rounded-xl px-4 py-3 bg-[var(--glass)] border border-[var(--border)] font-sans">
-                <p className="text-xs text-foreground leading-relaxed"><strong>Plan:</strong> {aiPlan.plan}</p>
-              </div>
-
-              {/* Code Diff Box */}
-              <div className="flex-1 overflow-y-auto font-mono text-[11px] rounded-xl p-3 border border-[var(--border)] bg-[#090d13] leading-relaxed max-h-[50vh] select-text">
-                {(() => {
-                  const diff = computeLineDiff(activeContent, aiPlan.code)
-                  return diff.map((line, idx) => {
-                    let bgColor = 'transparent'
-                    let textColor = 'var(--text-secondary)'
-                    let prefix = '  '
-                    
-                    if (line.type === 'added') {
-                      bgColor = 'rgba(46, 160, 67, 0.15)'
-                      textColor = '#3fb950'
-                      prefix = '+ '
-                    } else if (line.type === 'removed') {
-                      bgColor = 'rgba(248, 81, 73, 0.15)'
-                      textColor = '#f85149'
-                      prefix = '- '
-                    }
-                    
-                    return (
-                      <div key={idx} className="flex px-1 py-0.5 rounded whitespace-pre-wrap" style={{ backgroundColor: bgColor, color: textColor }}>
-                        <span className="opacity-50 select-none mr-2.5 w-4 inline-block">{prefix}</span>
-                        <span>{line.text}</span>
-                      </div>
-                    )
-                  })
-                })()}
-              </div>
-
-              <div className="flex gap-2 justify-end select-none">
-                <Button onClick={() => setAiPlan(null)} variant="glass" className="py-2 px-4 text-xs font-semibold">
-                  Cancel
-                </Button>
-                <Button onClick={applyAiCompletion} className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-background">
-                  <Wand2 size={13} /> <span>Apply Changes</span>
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </PageTransition>
   )

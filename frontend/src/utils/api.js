@@ -341,6 +341,18 @@ async function mutate(path, options, ...invalidatePrefixes) {
   return data
 }
 
+async function fetchBlob(path) {
+  const token = getToken()
+  const res = await fetch(`${BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || 'Download failed')
+  }
+  return res.blob()
+}
+
 async function rawRequest(path, options = {}) {
   const token = getToken()
   const method = options.method || 'GET'
@@ -462,11 +474,34 @@ export const api = {
     })
   },
 
-  // Gmail
-  getGmailConfig:  ()       => cachedGet('/gmail/config'),
-  saveGmailConfig: (data)   => mutate('/gmail/config',       { method: 'POST', body: JSON.stringify(data) }, '/gmail'),
-  getEmails:       ()       => cachedGet('/gmail/emails'),
-  syncEmails:      (emails) => mutate('/gmail/emails/sync',  { method: 'POST', body: JSON.stringify(emails) }, '/gmail/emails'),
+  // Job applications
+  getJobs:    ()         => cachedGet('/jobs'),
+  createJob:  (data)     => mutate('/jobs',       { method: 'POST',  body: JSON.stringify(data) }, '/jobs'),
+  updateJob:  (id, data) => mutate(`/jobs/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, '/jobs'),
+  deleteJob:  (id)       => mutate(`/jobs/${id}`, { method: 'DELETE' }, '/jobs'),
+
+  // Resume
+  getResumes:     ()           => cachedGet('/resumes'),
+  deleteResume:   (id)         => mutate(`/resumes/${id}`, { method: 'DELETE' }, '/resumes'),
+  fetchResumeBlob: (id)        => fetchBlob(`/resumes/${id}/download`),
+  uploadResume: (file) => {
+    const token = getToken()
+    const form = new FormData()
+    form.append('file', file)
+    return fetch(`${BASE}/resumes`, {
+      method: 'POST',
+      body: form,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }).then(async r => {
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        return Promise.reject(new Error(err.detail || 'Upload failed'))
+      }
+      const data = await r.json()
+      invalidateCache('/resumes')
+      return data
+    })
+  },
 
   // Habits
   getHabits:   ()           => cachedGet('/habits'),
@@ -534,6 +569,7 @@ export const api = {
   },
   deleteDocument: (id) => mutate(`/documents/${id}`, { method: 'DELETE' }, '/documents'),
   analyzeDocument: (id) => request(`/documents/${id}/analyze`, { method: 'POST' }),
+  getDocumentText: (id) => request(`/documents/${id}/text`),
 
   // Drawings
   getDrawings:         ()         => cachedGet('/drawings'),
@@ -603,6 +639,7 @@ export const api = {
   analyzeMatch: (data) => request('/match-scorer/analyze', { method: 'POST', body: JSON.stringify(data) }),
   saveMatchAnalysis: (data) => mutate('/match-scorer/save', { method: 'POST', body: JSON.stringify(data) }, '/match-scorer'),
   getMatchHistory: () => cachedGet('/match-scorer/history'),
+  deleteMatchHistory: (id) => mutate(`/match-scorer/history/${id}`, { method: 'DELETE' }, '/match-scorer'),
 
   // Cook Tracker
   getHouseholdMembers: (id) => request(`/household/${id}/members`),
