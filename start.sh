@@ -74,6 +74,16 @@ if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
 fi
 ok "Node packages ready (Node $(node --version))"
 
+# ── DB auto-sync to git (every 10 min, macOS) ─────────────────────────────────
+if [[ "$(uname)" == "Darwin" ]]; then
+  step "Ensuring DB auto-sync to git..."
+  if bash "$SCRIPT_DIR/scripts/install-db-sync.sh" >/dev/null 2>&1; then
+    ok "DB sync active — pushes dashboard.db every 10 min when changed"
+  else
+    warn "DB sync job not installed (run: bash scripts/install-db-sync.sh)"
+  fi
+fi
+
 # ── Start Backend ─────────────────────────────────────────────────────────────
 step "Starting backend  → http://localhost:8000"
 cd "$BACKEND_DIR"
