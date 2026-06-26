@@ -906,6 +906,22 @@ def _ensure_feature_tables():
         )""")
     conn.execute("""
         CREATE INDEX IF NOT EXISTS idx_dsa_custom_user ON dsa_custom_topics(user_id)""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS daily_recaps (
+            user_id INTEGER NOT NULL,
+            recap_date TEXT NOT NULL,
+            activity_hash TEXT NOT NULL,
+            quote TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            highlights_json TEXT DEFAULT '[]',
+            ai_generated INTEGER DEFAULT 1,
+            updated_at TEXT DEFAULT (datetime('now')),
+            PRIMARY KEY (user_id, recap_date)
+        )""")
+    try:
+        conn.execute("ALTER TABLE daily_recaps ADD COLUMN ai_generated INTEGER DEFAULT 1")
+    except sqlite3.OperationalError:
+        pass
 
     # ── Global FTS5 search index table ──
     conn.execute("""
@@ -1011,11 +1027,15 @@ def _ensure_feature_tables():
         WHERE item_id = new.id AND type = 'journal';
     END""")
 
-    # Triggers for leetcode
+    # Triggers for leetcode (title + notes + description + tags)
+    conn.execute("DROP TRIGGER IF EXISTS leetcode_after_insert")
+    conn.execute("DROP TRIGGER IF EXISTS leetcode_after_delete")
+    conn.execute("DROP TRIGGER IF EXISTS leetcode_after_update")
     conn.execute("""
     CREATE TRIGGER IF NOT EXISTS leetcode_after_insert AFTER INSERT ON leetcode BEGIN
         INSERT INTO global_search_index(item_id, user_id, type, title, content)
-        VALUES (new.id, new.user_id, 'leetcode', new.title, new.notes);
+        VALUES (new.id, new.user_id, 'leetcode', new.title,
+                COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,''));
     END""")
     conn.execute("""
     CREATE TRIGGER IF NOT EXISTS leetcode_after_delete AFTER DELETE ON leetcode BEGIN
@@ -1023,8 +1043,93 @@ def _ensure_feature_tables():
     END""")
     conn.execute("""
     CREATE TRIGGER IF NOT EXISTS leetcode_after_update AFTER UPDATE ON leetcode BEGIN
-        UPDATE global_search_index SET title = new.title, content = new.notes
+        UPDATE global_search_index SET title = new.title,
+            content = COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,'')
         WHERE item_id = new.id AND type = 'leetcode';
+    END""")
+
+    # Triggers for bookmarks
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS bookmarks_after_insert AFTER INSERT ON bookmarks BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'bookmark', new.title, new.url || ' ' || COALESCE(new.category,''));
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS bookmarks_after_delete AFTER DELETE ON bookmarks BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'bookmark';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS bookmarks_after_update AFTER UPDATE ON bookmarks BEGIN
+        UPDATE global_search_index SET title = new.title, content = new.url || ' ' || COALESCE(new.category,'')
+        WHERE item_id = new.id AND type = 'bookmark';
+    END""")
+
+    # Triggers for job applications
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS jobs_after_insert AFTER INSERT ON job_applications BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'job', new.company_name, COALESCE(new.progress,'') || ' ' || COALESCE(new.date_applied,''));
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS jobs_after_delete AFTER DELETE ON job_applications BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'job';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS jobs_after_update AFTER UPDATE ON job_applications BEGIN
+        UPDATE global_search_index SET title = new.company_name,
+            content = COALESCE(new.progress,'') || ' ' || COALESCE(new.date_applied,'')
+        WHERE item_id = new.id AND type = 'job';
+    END""")
+
+    # Triggers for resumes
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS resumes_after_insert AFTER INSERT ON user_resumes BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'resume', COALESCE(new.label, new.original_name),
+                new.original_name || ' ' || COALESCE(new.tags,''));
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS resumes_after_delete AFTER DELETE ON user_resumes BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'resume';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS resumes_after_update AFTER UPDATE ON user_resumes BEGIN
+        UPDATE global_search_index SET title = COALESCE(new.label, new.original_name),
+            content = new.original_name || ' ' || COALESCE(new.tags,'')
+        WHERE item_id = new.id AND type = 'resume';
+    END""")
+
+    # Triggers for code files
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS code_files_after_insert AFTER INSERT ON code_files BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'editor', new.name, COALESCE(new.content,'') || ' ' || COALESCE(new.language,''));
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS code_files_after_delete AFTER DELETE ON code_files BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'editor';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS code_files_after_update AFTER UPDATE ON code_files BEGIN
+        UPDATE global_search_index SET title = new.name,
+            content = COALESCE(new.content,'') || ' ' || COALESCE(new.language,'')
+        WHERE item_id = new.id AND type = 'editor';
+    END""")
+
+    # Triggers for drawings (title + category only — skip heavy JSON)
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS drawings_after_insert AFTER INSERT ON drawings BEGIN
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        VALUES (new.id, new.user_id, 'draw', new.title, COALESCE(new.category,''));
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS drawings_after_delete AFTER DELETE ON drawings BEGIN
+        DELETE FROM global_search_index WHERE item_id = old.id AND type = 'draw';
+    END""")
+    conn.execute("""
+    CREATE TRIGGER IF NOT EXISTS drawings_after_update AFTER UPDATE ON drawings BEGIN
+        UPDATE global_search_index SET title = new.title, content = COALESCE(new.category,'')
+        WHERE item_id = new.id AND type = 'draw';
     END""")
 
     # Triggers for habits
@@ -1088,7 +1193,9 @@ def _ensure_feature_tables():
     """)
     conn.execute("""
         INSERT INTO global_search_index(item_id, user_id, type, title, content)
-        SELECT id, user_id, 'leetcode', title, notes FROM leetcode
+        SELECT id, user_id, 'leetcode', title,
+               COALESCE(notes,'') || ' ' || COALESCE(description,'') || ' ' || COALESCE(tags,'') || ' ' || COALESCE(difficulty,'')
+        FROM leetcode
     """)
     conn.execute("""
         INSERT INTO global_search_index(item_id, user_id, type, title, content)
@@ -1097,6 +1204,26 @@ def _ensure_feature_tables():
     conn.execute("""
         INSERT INTO global_search_index(item_id, user_id, type, title, content)
         SELECT id, user_id, 'goal', title, unit FROM goals
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'bookmark', title, url || ' ' || COALESCE(category,'') FROM bookmarks
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'job', company_name, COALESCE(progress,'') || ' ' || COALESCE(date_applied,'') FROM job_applications
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'resume', COALESCE(label, original_name), original_name || ' ' || COALESCE(tags,'') FROM user_resumes
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'editor', name, COALESCE(content,'') || ' ' || COALESCE(language,'') FROM code_files
+    """)
+    conn.execute("""
+        INSERT INTO global_search_index(item_id, user_id, type, title, content)
+        SELECT id, user_id, 'draw', title, COALESCE(category,'') FROM drawings
     """)
 
     conn.commit()
@@ -4520,7 +4647,9 @@ def rebuild_search_index(uid: int = Depends(verify_token)):
         # leetcode
         counts["leetcode"] = conn.execute(
             "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
-            "SELECT id, user_id, 'leetcode', title, notes FROM leetcode WHERE user_id = ?",
+            "SELECT id, user_id, 'leetcode', title, "
+            "COALESCE(notes,'') || ' ' || COALESCE(description,'') || ' ' || COALESCE(tags,'') || ' ' || COALESCE(difficulty,'') "
+            "FROM leetcode WHERE user_id = ?",
             (uid,)
         ).rowcount
         
@@ -4541,10 +4670,42 @@ def rebuild_search_index(uid: int = Depends(verify_token)):
         # code files
         counts["code_files"] = conn.execute(
             "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
-            "SELECT id, user_id, 'editor', name, content FROM code_files WHERE user_id = ?",
+            "SELECT id, user_id, 'editor', name, COALESCE(content,'') || ' ' || COALESCE(language,'') "
+            "FROM code_files WHERE user_id = ?",
             (uid,)
         ).rowcount
-        
+
+        # bookmarks
+        counts["bookmarks"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'bookmark', title, url || ' ' || COALESCE(category,'') "
+            "FROM bookmarks WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+
+        # jobs
+        counts["jobs"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'job', company_name, COALESCE(progress,'') || ' ' || COALESCE(date_applied,'') "
+            "FROM job_applications WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+
+        # resumes
+        counts["resumes"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'resume', COALESCE(label, original_name), original_name || ' ' || COALESCE(tags,'') "
+            "FROM user_resumes WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+
+        # drawings
+        counts["drawings"] = conn.execute(
+            "INSERT INTO global_search_index(item_id, user_id, type, title, content) "
+            "SELECT id, user_id, 'draw', title, COALESCE(category,'') FROM drawings WHERE user_id = ?",
+            (uid,)
+        ).rowcount
+
         conn.commit()
         return {"status": "success", "counts": counts}
     except Exception as e:
@@ -5831,6 +5992,304 @@ async def _ai_complete(messages: list, provider=None, model=None, max_tokens=150
             detail = resp.text[:300] or "AI API error"
         raise HTTPException(status_code=502, detail=detail)
     return resp.json()["choices"][0]["message"]
+
+
+# ─── HOME — DAILY AI RECAP ───────────────────────────────────────────────────
+
+def _today_date() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def _collect_daily_activity(uid: int, conn, today: str) -> dict:
+    def rows(sql, *args):
+        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+    leetcode_done = rows(
+        "SELECT title FROM leetcode WHERE user_id=? AND status='done' AND date(updated_at)=?",
+        uid, today,
+    )
+    leetcode_added = rows(
+        "SELECT title FROM leetcode WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    leetcode_progress = rows(
+        "SELECT title FROM leetcode WHERE user_id=? AND status='in_progress' AND date(updated_at)=? AND date(created_at)!=?",
+        uid, today, today,
+    )
+    notes_new = rows(
+        "SELECT title, folder FROM notes WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    notes_edited = rows(
+        "SELECT title, folder FROM notes WHERE user_id=? AND date(updated_at)=? AND date(created_at)!=?",
+        uid, today, today,
+    )
+    bookmarks = rows(
+        "SELECT title, category FROM bookmarks WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    jobs_new = rows(
+        "SELECT company_name, progress FROM job_applications WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    jobs_updated = rows(
+        "SELECT company_name, progress FROM job_applications WHERE user_id=? AND date(updated_at)=? AND date(created_at)!=?",
+        uid, today, today,
+    )
+    code_new = rows(
+        "SELECT name, language FROM code_files WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    code_edited = rows(
+        "SELECT name, language FROM code_files WHERE user_id=? AND date(updated_at)=? AND date(created_at)!=?",
+        uid, today, today,
+    )
+    drawings_new = rows(
+        "SELECT title, category FROM drawings WHERE user_id=? AND date(created_at)=?",
+        uid, today,
+    )
+    drawings_edited = rows(
+        "SELECT title, category FROM drawings WHERE user_id=? AND date(updated_at)=? AND date(created_at)!=?",
+        uid, today, today,
+    )
+    resumes = rows(
+        "SELECT COALESCE(NULLIF(label,''), original_name) AS name FROM user_resumes WHERE user_id=? AND date(uploaded_at)=?",
+        uid, today,
+    )
+
+    activity = {
+        "date": today,
+        "leetcode_done": leetcode_done,
+        "leetcode_added": leetcode_added,
+        "leetcode_progress": leetcode_progress,
+        "notes_new": notes_new,
+        "notes_edited": notes_edited,
+        "bookmarks": bookmarks,
+        "jobs_new": jobs_new,
+        "jobs_updated": jobs_updated,
+        "code_new": code_new,
+        "code_edited": code_edited,
+        "drawings_new": drawings_new,
+        "drawings_edited": drawings_edited,
+        "resumes": resumes,
+    }
+    activity["counts"] = {
+        "leetcode_done": len(leetcode_done),
+        "leetcode_added": len(leetcode_added),
+        "leetcode_progress": len(leetcode_progress),
+        "notes_new": len(notes_new),
+        "notes_edited": len(notes_edited),
+        "bookmarks": len(bookmarks),
+        "jobs_new": len(jobs_new),
+        "jobs_updated": len(jobs_updated),
+        "code_new": len(code_new),
+        "code_edited": len(code_edited),
+        "drawings_new": len(drawings_new),
+        "drawings_edited": len(drawings_edited),
+        "resumes": len(resumes),
+    }
+    activity["has_activity"] = any(v > 0 for v in activity["counts"].values())
+    return activity
+
+
+def _activity_hash(activity: dict) -> str:
+    payload = json.dumps(activity["counts"], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+def _fallback_daily_recap(activity: dict, username: str) -> dict:
+    c = activity["counts"]
+    parts = []
+    highlights = []
+
+    if c["leetcode_done"]:
+        n = c["leetcode_done"]
+        parts.append(f"solved {n} LeetCode problem{'s' if n != 1 else ''}")
+        titles = [p["title"] for p in activity["leetcode_done"][:3]]
+        highlights.append(f"Completed {n} LeetCode problem{'s' if n != 1 else ''}" + (f" including {', '.join(titles)}" if titles else ""))
+    if c["leetcode_added"] and c["leetcode_added"] != c["leetcode_done"]:
+        n = c["leetcode_added"]
+        parts.append(f"added {n} new problem{'s' if n != 1 else ''} to your tracker")
+    if c["notes_new"]:
+        n = c["notes_new"]
+        parts.append(f"created {n} new note{'s' if n != 1 else ''}")
+        highlights.append(f"New notes: {', '.join(n['title'] for n in activity['notes_new'][:3])}")
+    if c["notes_edited"]:
+        n = c["notes_edited"]
+        parts.append(f"updated {n} note{'s' if n != 1 else ''}")
+    if c["bookmarks"]:
+        n = c["bookmarks"]
+        parts.append(f"saved {n} bookmark{'s' if n != 1 else ''}")
+        highlights.append(f"Saved {n} bookmark{'s' if n != 1 else ''}")
+    if c["jobs_new"]:
+        n = c["jobs_new"]
+        parts.append(f"logged {n} job application{'s' if n != 1 else ''}")
+        highlights.append(f"Job tracker: {', '.join(j['company_name'] for j in activity['jobs_new'][:3])}")
+    if c["jobs_updated"]:
+        highlights.append(f"Updated {c['jobs_updated']} job application{'s' if c['jobs_updated'] != 1 else ''}")
+    if c["code_new"] or c["code_edited"]:
+        parts.append("worked in the code editor")
+        highlights.append(f"Code editor: {c['code_new']} new, {c['code_edited']} updated")
+    if c["drawings_new"] or c["drawings_edited"]:
+        parts.append("sketched on the drawing board")
+    if c["resumes"]:
+        parts.append(f"uploaded {c['resumes']} resume{'s' if c['resumes'] != 1 else ''}")
+
+    name = username.split("@")[0].split(".")[0].capitalize() if username else "You"
+    if not parts:
+        return {
+            "quote": "Show up today — your recap will write itself.",
+            "summary": f"Nothing logged yet today, {name}. Open a module from the dock and start building momentum.",
+            "highlights": [],
+            "has_activity": False,
+            "ai_generated": False,
+        }
+
+    summary = f"Today {name}, you {' and '.join(parts)}."
+    quote = "Consistency beats intensity — and you showed up today."
+    return {
+        "quote": quote,
+        "summary": summary,
+        "highlights": highlights[:5],
+        "has_activity": True,
+        "ai_generated": False,
+    }
+
+
+def _parse_recap_json(text: str) -> Optional[dict]:
+    raw = (text or "").strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\n?", "", raw)
+        raw = re.sub(r"\n?```$", "", raw)
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict) and data.get("quote"):
+            return data
+    except json.JSONDecodeError:
+        pass
+    return None
+
+
+async def _generate_daily_recap(activity: dict, username: str) -> dict:
+    if not activity["has_activity"]:
+        return _fallback_daily_recap(activity, username)
+
+    activity_json = json.dumps({
+        "counts": activity["counts"],
+        "leetcode_done_titles": [p["title"] for p in activity["leetcode_done"][:12]],
+        "leetcode_added_titles": [p["title"] for p in activity["leetcode_added"][:8]],
+        "notes_new": activity["notes_new"][:8],
+        "notes_edited": activity["notes_edited"][:8],
+        "bookmarks": activity["bookmarks"][:6],
+        "jobs_new": activity["jobs_new"][:6],
+        "jobs_updated": activity["jobs_updated"][:6],
+        "code_new": activity["code_new"][:6],
+        "code_edited": activity["code_edited"][:6],
+        "drawings_new": activity["drawings_new"][:4],
+        "drawings_edited": activity["drawings_edited"][:4],
+        "resumes": activity["resumes"][:4],
+    }, indent=2)
+
+    name = username.split("@")[0].split(".")[0] if username else "there"
+    prompt = f"""You are a warm, witty coach for someone preparing for tech interviews (Green Room app).
+Given their activity log for today, write a personalized daily recap for {name}.
+
+Activity JSON:
+{activity_json}
+
+Respond ONLY with valid JSON (no markdown fences):
+{{
+  "quote": "One punchy motivational sentence — witty and specific to what they actually did today. No author name.",
+  "summary": "2-3 sentences celebrating their specific accomplishments. Use real numbers and names from the data.",
+  "highlights": ["short bullet 1", "short bullet 2"]
+}}
+
+Rules:
+- Be specific (e.g. '10 LeetCode problems' not 'some problems')
+- Mention note titles, company names, file names when provided
+- Max 4 highlights, each under 12 words
+- Encouraging peer tone, not cheesy"""
+
+    try:
+        msg = await _ai_complete([
+            {"role": "system", "content": "You write concise, personalized daily recaps. Output JSON only."},
+            {"role": "user", "content": prompt},
+        ], max_tokens=500, temperature=0.7)
+        parsed = _parse_recap_json(msg.get("content", ""))
+        if parsed:
+            highlights = parsed.get("highlights") or []
+            if not isinstance(highlights, list):
+                highlights = []
+            return {
+                "quote": str(parsed.get("quote", "")).strip(),
+                "summary": str(parsed.get("summary", "")).strip(),
+                "highlights": [str(h).strip() for h in highlights[:5] if str(h).strip()],
+                "has_activity": True,
+                "ai_generated": True,
+            }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[daily-recap] AI error: {e}")
+
+    fallback = _fallback_daily_recap(activity, username)
+    fallback["ai_generated"] = False
+    return fallback
+
+
+@app.get("/api/home/daily-recap")
+async def get_daily_recap(uid: int = Depends(verify_token)):
+    today = _today_date()
+    conn = get_db()
+    try:
+        user = conn.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
+        username = user["username"] if user else ""
+        activity = _collect_daily_activity(uid, conn, today)
+        ahash = _activity_hash(activity)
+
+        cached = conn.execute(
+            "SELECT quote, summary, highlights_json, activity_hash, ai_generated FROM daily_recaps WHERE user_id=? AND recap_date=?",
+            (uid, today),
+        ).fetchone()
+
+        if cached and cached["activity_hash"] == ahash:
+            highlights = json.loads(cached["highlights_json"] or "[]")
+            return {
+                "date": today,
+                "quote": cached["quote"],
+                "summary": cached["summary"],
+                "highlights": highlights,
+                "has_activity": activity["has_activity"],
+                "counts": activity["counts"],
+                "ai_generated": bool(cached["ai_generated"]),
+                "cached": True,
+            }
+
+        recap = await _generate_daily_recap(activity, username)
+        highlights_json = json.dumps(recap.get("highlights", []))
+        ai_flag = 1 if recap.get("ai_generated") else 0
+        conn.execute(
+            "INSERT INTO daily_recaps (user_id, recap_date, activity_hash, quote, summary, highlights_json, ai_generated, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(user_id, recap_date) DO UPDATE SET "
+            "activity_hash=excluded.activity_hash, quote=excluded.quote, summary=excluded.summary, "
+            "highlights_json=excluded.highlights_json, ai_generated=excluded.ai_generated, updated_at=excluded.updated_at",
+            (uid, today, ahash, recap["quote"], recap["summary"], highlights_json, ai_flag, datetime.now().isoformat()),
+        )
+        conn.commit()
+
+        return {
+            "date": today,
+            "quote": recap["quote"],
+            "summary": recap["summary"],
+            "highlights": recap.get("highlights", []),
+            "has_activity": recap.get("has_activity", activity["has_activity"]),
+            "counts": activity["counts"],
+            "ai_generated": recap.get("ai_generated", False),
+            "cached": False,
+        }
+    finally:
+        conn.close()
 
 
 # ─── REVISION QUEUE ──────────────────────────────────────────────────────────

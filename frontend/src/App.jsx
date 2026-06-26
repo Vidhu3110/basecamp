@@ -2,6 +2,8 @@ import { useState, useEffect, lazy, Suspense, memo } from 'react'
 import { useAuth } from './hooks/AuthContext'
 import { useToast } from './components/Toast'
 import FloatingNav from './components/FloatingNav'
+import PomodoroTimer from './components/PomodoroTimer'
+import GlobalSearch from './components/GlobalSearch'
 import ErrorBoundary from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import { PageTransition } from './components/shared'
@@ -86,6 +88,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <div className="fixed top-3 right-3 z-[60] flex items-start gap-2">
+        <GlobalSearch setActive={setActive} />
+        <PomodoroTimer />
+      </div>
       <FloatingNav active={active} setActive={setActive} user={user} logout={logout} />
 
       <main className={`min-h-screen pl-14 sm:pl-16 ${isHome ? '' : 'pr-4 sm:pr-6 py-5 md:py-7 max-w-[1320px] mx-auto'}`}>

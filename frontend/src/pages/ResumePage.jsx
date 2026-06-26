@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { api, invalidateCache } from '../utils/api'
+import { consumeSearchJump } from '../hooks/useSearchJump'
 import { useToast } from '../components/Toast'
 import { Upload, FileText, Download, Trash2, Loader2, Plus, X, Tag } from 'lucide-react'
 import { PremiumPanel, PremiumButton, PremiumToolbar } from '../components/premium/PremiumUI'
@@ -59,10 +60,15 @@ export default function ResumePage() {
       const data = await api.getResumes()
       const list = (Array.isArray(data) ? data : []).map(r => ({ ...r, tags: normalizeTags(r.tags) }))
       setResumes(list)
-      setSelectedId(prev => {
-        if (prev && list.some(r => r.id === prev)) return prev
-        return list[0]?.id ?? null
-      })
+      const jump = consumeSearchJump('resume')
+      if (jump && list.some(r => r.id === jump.id)) {
+        setSelectedId(jump.id)
+      } else {
+        setSelectedId(prev => {
+          if (prev && list.some(r => r.id === prev)) return prev
+          return list[0]?.id ?? null
+        })
+      }
     } catch (err) {
       toast.error(err?.message || 'Failed to load resumes')
     } finally {

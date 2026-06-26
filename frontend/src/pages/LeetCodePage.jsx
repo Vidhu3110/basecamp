@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
+import { consumeSearchJump } from '../hooks/useSearchJump'
 import { useToast } from '../components/Toast'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -341,7 +342,19 @@ export default function LeetCodePage({ setActive }) {
   const [view, setView] = useState('list')
   const [activeTab, setActiveTab] = useState('description')
 
-  useEffect(() => { api.getLeetcode().then(setProblems) }, [])
+  useEffect(() => {
+    api.getLeetcode().then(data => {
+      setProblems(data)
+      const jump = consumeSearchJump('leetcode')
+      if (jump) {
+        const p = data.find(x => x.id === jump.id)
+        if (p) {
+          setSelected(p)
+          setView('detail')
+        }
+      }
+    })
+  }, [])
 
   useEffect(() => {
     setEditNotes(false)

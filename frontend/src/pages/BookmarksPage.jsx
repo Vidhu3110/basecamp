@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
+import { consumeSearchJump } from '../hooks/useSearchJump'
 import { useToast } from '../components/Toast'
 import {
   Plus, Trash2, ExternalLink, X, Bookmark, Download, Loader2, Search, Globe,
@@ -61,7 +62,11 @@ export default function BookmarksPage() {
 
   useEffect(() => {
     api.getBookmarks()
-      .then(setBookmarks)
+      .then(data => {
+        setBookmarks(data)
+        const jump = consumeSearchJump('bookmark')
+        if (jump) setSearch(jump.title)
+      })
       .finally(() => setLoading(false))
   }, [])
 

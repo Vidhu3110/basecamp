@@ -547,6 +547,7 @@ export const api = {
   // Full-text Search
   search: (q) => cachedGet(`/search?q=${encodeURIComponent(q)}`),
   reindex: () => request('/search/reindex', { method: 'POST' }),
+  getDailyRecap: () => request('/home/daily-recap'),
 
   // Document Vault
   getDocuments:    ()        => cachedGet('/documents'),
