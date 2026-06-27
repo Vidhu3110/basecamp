@@ -625,6 +625,7 @@ export const api = {
 
   // AI LeetCode Coach
   reviewLeetcode: (problem_id, code) => request('/leetcode/review', { method: 'POST', body: JSON.stringify({ problem_id, code }) }),
+  dryRunLeetcode: (data) => request('/leetcode/dry-run', { method: 'POST', body: JSON.stringify(data) }),
 
   // Mock Interviewer
   getInterviewQuestion: ()     => request('/interview/question'),

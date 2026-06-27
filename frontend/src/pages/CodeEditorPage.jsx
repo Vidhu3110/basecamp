@@ -580,6 +580,7 @@ export default function CodeEditorPage() {
   const [wordWrap,     setWordWrap]     = useState(false)
   const [minimap,      setMinimap]      = useState(false)
   const [running,      setRunning]      = useState(false)
+  const [dryRunning,   setDryRunning]   = useState(false)
   const [output,       setOutput]       = useState(null)
   const [showOutput,   setShowOutput]   = useState(false)
   const [copied,       setCopied]       = useState(false)
@@ -763,9 +764,38 @@ export default function CodeEditorPage() {
     setFiles(prev => prev.map(f => f.id === activeId ? { ...f, language: u.language } : f))
   }
 
+  const triggerDryRun = useCallback(async (opts = {}) => {
+    const lcId = activeFile?.leetcode?.leetcode_id
+    if (!lcId || !activeContent?.trim()) return null
+    setDryRunning(true)
+    window.dispatchEvent(new CustomEvent('leetcode-dry-run-start', { detail: { problemId: lcId } }))
+    try {
+      const result = await api.dryRunLeetcode({
+        problem_id: lcId,
+        code: activeContent,
+        language: activeFile.language,
+        sample_input: stdin,
+        save_to_notes: true,
+        ...opts,
+      })
+      window.dispatchEvent(new CustomEvent('leetcode-dry-run-updated', {
+        detail: { problemId: lcId, notes: result.notes, dry_run: result.dry_run },
+      }))
+      toast.success('Dry run saved to Approach & Notes')
+      return result
+    } catch (err) {
+      toast.error(err?.message || 'Dry run failed — check AI is configured')
+      return null
+    } finally {
+      setDryRunning(false)
+      window.dispatchEvent(new CustomEvent('leetcode-dry-run-end', { detail: { problemId: lcId } }))
+    }
+  }, [activeFile, activeContent, stdin, toast])
+
   async function runCode() {
     if (!activeFile || !RUNNABLE.has(activeFile.language)) return
     setRunning(true); setShowOutput(true); setOutput({ lines: [] })
+    let returncode = 1
     try {
       const r    = await api.post('/code/run', { language: activeFile.language, content: activeContent, stdin: stdin })
       const data = await r.json()
@@ -775,10 +805,16 @@ export default function CodeEditorPage() {
         data.stderr.split('\n').filter(Boolean).forEach(t => lines.push({ type: 'stderr', text: t }))
       }
       if (!lines.length) lines.push({ type: 'success', text: '(no output)' })
-      setOutput({ lines, returncode: data.returncode ?? 0 })
+      returncode = data.returncode ?? 0
+      setOutput({ lines, returncode })
     } catch (err) {
       setOutput({ lines: [{ type: 'stderr', text: String(err) }], returncode: 1 })
-    } finally { setRunning(false) }
+    } finally {
+      setRunning(false)
+    }
+    if (activeFile?.leetcode?.leetcode_id && activeContent?.trim()) {
+      triggerDryRun()
+    }
   }
 
   function copyAll() {
@@ -846,11 +882,24 @@ export default function CodeEditorPage() {
               {isRunnable && (
                 <Button 
                   onClick={runCode} 
-                  disabled={running}
+                  disabled={running || dryRunning}
                   className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white shadow-[0_2px_10px_rgba(16,185,129,0.3)] border-none"
                 >
                   {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
                   <span>{running ? 'Running…' : 'Run'}</span>
+                </Button>
+              )}
+
+              {/* AI Dry Run — LeetCode-linked files only */}
+              {activeFile?.leetcode?.leetcode_id && (
+                <Button
+                  onClick={() => triggerDryRun()}
+                  disabled={dryRunning || running || !activeContent?.trim()}
+                  className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold shrink-0 bg-violet-600 hover:bg-violet-500 text-white shadow-[0_2px_10px_rgba(124,58,237,0.3)] border-none"
+                  title="AI step-by-step dry run → saved to Approach & Notes"
+                >
+                  {dryRunning ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                  <span>{dryRunning ? 'Dry running…' : 'Dry Run'}</span>
                 </Button>
               )}
 

@@ -341,6 +341,35 @@ export default function LeetCodePage({ setActive }) {
   const [fetching, setFetching] = useState(false)
   const [view, setView] = useState('list')
   const [activeTab, setActiveTab] = useState('description')
+  const [dryRunLoading, setDryRunLoading] = useState(false)
+
+  useEffect(() => {
+    const onStart = (e) => {
+      if (selected?.id === e.detail?.problemId) setDryRunLoading(true)
+    }
+    const onEnd = (e) => {
+      if (selected?.id === e.detail?.problemId) setDryRunLoading(false)
+    }
+    const onUpdated = (e) => {
+      const { problemId, notes } = e.detail || {}
+      if (!problemId || !notes) return
+      setProblems(prev => prev.map(x => x.id === problemId ? { ...x, notes } : x))
+      if (selected?.id === problemId) {
+        setSelected(prev => ({ ...prev, notes }))
+        setDryRunLoading(false)
+        setActiveTab('notes')
+        setEditNotes(false)
+      }
+    }
+    window.addEventListener('leetcode-dry-run-start', onStart)
+    window.addEventListener('leetcode-dry-run-end', onEnd)
+    window.addEventListener('leetcode-dry-run-updated', onUpdated)
+    return () => {
+      window.removeEventListener('leetcode-dry-run-start', onStart)
+      window.removeEventListener('leetcode-dry-run-end', onEnd)
+      window.removeEventListener('leetcode-dry-run-updated', onUpdated)
+    }
+  }, [selected?.id])
 
   useEffect(() => {
     api.getLeetcode().then(data => {
@@ -678,7 +707,14 @@ export default function LeetCodePage({ setActive }) {
           ) : (
             <div className="flex flex-col min-h-[300px]">
               <div className="flex justify-between items-center mb-3">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--lc-text-faint)]">Approach & Analysis</p>
+                <div className="flex items-center gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--lc-text-faint)]">Approach & Analysis</p>
+                  {dryRunLoading && (
+                    <span className="flex items-center gap-1 text-[10px] font-semibold text-[var(--lc-indigo-light)]">
+                      <Loader size={11} className="animate-spin" /> Generating dry run…
+                    </span>
+                  )}
+                </div>
                 <div className="flex gap-1.5">
                   {editNotes ? (
                     <>
@@ -712,8 +748,14 @@ export default function LeetCodePage({ setActive }) {
               ) : (
                 <div onClick={startEditing}
                   className="leetcode-md-preview flex-1 overflow-y-auto p-5 rounded-xl border border-[var(--lc-border)] bg-[var(--lc-surface)] hover:border-[var(--lc-border-strong)] transition-all cursor-text min-h-[300px] text-[var(--lc-text-secondary)]">
-                  {selected.notes ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{selected.notes}</ReactMarkdown>
+                  {dryRunLoading && !selected.notes?.includes('<!-- dry-run:auto -->') ? (
+                    <div className="h-full flex flex-col justify-center items-center gap-3 text-center py-12">
+                      <Sparkles size={24} className="text-[var(--lc-indigo-light)] animate-pulse" />
+                      <p className="text-sm font-semibold text-[var(--lc-text-secondary)]">AI dry run in progress…</p>
+                      <p className="text-xs text-[var(--lc-text-muted)] max-w-sm">Tracing your code step-by-step with all variable values. This will appear here automatically.</p>
+                    </div>
+                  ) : selected.notes ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{selected.notes.replace(/<!--\s*dry-run:auto\s*-->|<!--\s*\/dry-run:auto\s*-->/g, '')}</ReactMarkdown>
                   ) : (
                     <div className="h-full flex flex-col justify-center items-center gap-2 text-[var(--lc-text-faint)] text-center py-12">
                       <Edit3 size={22} />

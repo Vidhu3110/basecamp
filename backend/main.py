@@ -6402,6 +6402,106 @@ async def leetcode_review(body: LCReviewBody, uid: int = Depends(verify_token)):
     return {"review": msg.get("content", ""), "patterns_touched": _canonical_patterns_from_tags(tags)}
 
 
+_DRY_RUN_START = "<!-- dry-run:auto -->"
+_DRY_RUN_END = "<!-- /dry-run:auto -->"
+
+def _merge_dry_run_into_notes(existing_notes: str, dry_run_md: str) -> str:
+    """Insert or replace the auto-generated dry-run block inside leetcode notes."""
+    block = f"{_DRY_RUN_START}\n## Dry Run\n\n{dry_run_md.strip()}\n{_DRY_RUN_END}"
+    if _DRY_RUN_START in (existing_notes or ""):
+        pattern = re.compile(re.escape(_DRY_RUN_START) + r"[\s\S]*?" + re.escape(_DRY_RUN_END))
+        return pattern.sub(block, existing_notes)
+    if (existing_notes or "").strip():
+        return existing_notes.rstrip() + "\n\n" + block
+    return block
+
+
+class LCDryRunBody(BaseModel):
+    problem_id: int
+    code: str
+    language: str = "cpp"
+    sample_input: str = ""
+    save_to_notes: bool = True
+    provider: Optional[str] = None
+    model: Optional[str] = None
+
+_LC_DRY_RUN_SYSTEM = """You are an expert DSA tutor producing a LeetCode-style explanatory dry run.
+
+Trace the candidate's code step-by-step on the given sample input, like a LeetCode editorial walkthrough.
+
+Rules:
+- Use the provided sample input; if empty, infer the smallest meaningful example from the problem description
+- Label each step clearly: **Step 1**, **Step 2**, etc.
+- After EVERY step, list ALL current variable values (every local, parameter, array element tracked, map/set/queue contents, pointers/indices)
+- Explain in plain English WHY each operation happens (1-2 sentences per step)
+- Show loop iterations, pointer moves, stack pushes/pops, recursive calls, and condition checks explicitly
+- Use inline code formatting for values: `i = 0`, `nums = [2,7,11,15]`
+- End with exactly these two sections:
+
+## Final Output
+The exact return value or printed output.
+
+## Final Variable State
+A markdown table with columns | Variable | Value | listing EVERY variable that exists at the end of execution.
+
+Output markdown only. No outer code fences."""
+
+@app.post("/api/leetcode/dry-run")
+async def leetcode_dry_run(body: LCDryRunBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    prob = conn.execute(
+        "SELECT * FROM leetcode WHERE id=? AND user_id=?", (body.problem_id, uid)
+    ).fetchone()
+    if not prob:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Problem not found")
+
+    tags = json.loads(prob["tags"] or "[]")
+    desc_plain = re.sub(r"<[^>]+>", " ", prob["description"] or "")
+    desc_plain = re.sub(r"\s+", " ", desc_plain).strip()[:2500]
+
+    user_msg = (
+        f"Problem: {prob['title']} ({prob['difficulty']})\n"
+        f"Tags: {', '.join(tags)}\n"
+        f"Description excerpt: {desc_plain or 'N/A'}\n\n"
+        f"Language: {body.language}\n"
+        f"Sample input:\n{body.sample_input.strip() or '(none provided — pick a minimal example from the problem)'}\n\n"
+        f"Code:\n```{body.language}\n{body.code}\n```"
+    )
+
+    msg = await _ai_complete(
+        [
+            {"role": "system", "content": _LC_DRY_RUN_SYSTEM},
+            {"role": "user", "content": user_msg},
+        ],
+        provider=body.provider,
+        model=body.model,
+        max_tokens=3500,
+        temperature=0.2,
+    )
+    dry_run = (msg.get("content") or "").strip()
+    dry_run = re.sub(r"^```(?:markdown|md)?\s*|\s*```$", "", dry_run, flags=re.MULTILINE).strip()
+
+    notes = prob["notes"] or ""
+    updated_notes = notes
+    if body.save_to_notes and dry_run:
+        updated_notes = _merge_dry_run_into_notes(notes, dry_run)
+        conn.execute(
+            "UPDATE leetcode SET notes=? WHERE id=? AND user_id=?",
+            (updated_notes, body.problem_id, uid),
+        )
+        conn.commit()
+
+    conn.close()
+    _touch_patterns(uid, _canonical_patterns_from_tags(tags))
+    return {
+        "dry_run": dry_run,
+        "notes": updated_notes,
+        "problem_id": body.problem_id,
+        "patterns_touched": _canonical_patterns_from_tags(tags),
+    }
+
+
 # ─── NL QUICK ENTRY ──────────────────────────────────────────────────────────
 
 QUICK_ENTRY_TOOLS = [
