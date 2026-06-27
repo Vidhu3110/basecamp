@@ -2389,9 +2389,12 @@
 .leetcode-md-preview a { color: var(--accent); text-decoration: none; font-weight: 500; } 
 .leetcode-md-preview a:hover { text-decoration: underline; }
 .leetcode-md-preview strong { font-weight: 600; color: var(--text); }
-.leetcode-md-preview table { border-collapse: collapse; width: 100%; margin: 1em 0; }
-.leetcode-md-preview th, .leetcode-md-preview td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
-.leetcode-md-preview th { background: var(--glass); font-weight: 600; }
+.leetcode-md-preview table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.8rem; min-width: 520px; }
+.leetcode-md-preview th, .leetcode-md-preview td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+.leetcode-md-preview th { background: var(--glass); font-weight: 600; white-space: nowrap; }
+.leetcode-md-preview td:nth-child(4) { font-family: 'JetBrains Mono', monospace; font-size: 0.78em; line-height: 1.5; min-width: 180px; }
+.leetcode-md-preview tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+.leetcode-md-preview h3 { margin-top: 1.4em; font-size: 0.9rem; color: var(--accent); }
 .leetcode-md-preview:hover {
   border-color: var(--border) !important;
 }

@@ -6425,26 +6425,42 @@ class LCDryRunBody(BaseModel):
     provider: Optional[str] = None
     model: Optional[str] = None
 
-_LC_DRY_RUN_SYSTEM = """You are an expert DSA tutor producing a LeetCode-style explanatory dry run.
+_LC_DRY_RUN_SYSTEM = """You are an expert DSA tutor producing a LeetCode-style explanatory dry run IN TABLE FORMAT.
 
-Trace the candidate's code step-by-step on the given sample input, like a LeetCode editorial walkthrough.
+Trace the candidate's code step-by-step on the given sample input. The entire trace must use markdown tables — no bullet lists for steps.
+
+Required structure (use exactly these headings and tables):
+
+**Input**
+One line showing the sample input used.
+
+### Execution Trace
+A single markdown table with these columns:
+| Step | Line / Action | Explanation | All Variables |
+
+- Step: integer 1, 2, 3…
+- Line / Action: what code runs (e.g. `i = 0`, `map[2] = 0`, `return [0,1]`)
+- Explanation: 1-2 plain-English sentences for WHY this happens
+- All Variables: comma-separated list of EVERY variable's current value at this step (locals, params, indices, arrays, maps, sets, queues, stacks, return accumulators). Use backticks for values.
+
+Include one row per meaningful operation (loop iterations, condition checks, pointer moves, pushes/pops, recursive calls).
+
+### Final Output
+| Output |
+|--------|
+| exact return value or printed result |
+
+### Final Variable State
+| Variable | Value |
+|----------|-------|
+| name | final value |
+
+List EVERY variable that exists at end of execution — one row per variable.
 
 Rules:
-- Use the provided sample input; if empty, infer the smallest meaningful example from the problem description
-- Label each step clearly: **Step 1**, **Step 2**, etc.
-- After EVERY step, list ALL current variable values (every local, parameter, array element tracked, map/set/queue contents, pointers/indices)
-- Explain in plain English WHY each operation happens (1-2 sentences per step)
-- Show loop iterations, pointer moves, stack pushes/pops, recursive calls, and condition checks explicitly
-- Use inline code formatting for values: `i = 0`, `nums = [2,7,11,15]`
-- End with exactly these two sections:
-
-## Final Output
-The exact return value or printed output.
-
-## Final Variable State
-A markdown table with columns | Variable | Value | listing EVERY variable that exists at the end of execution.
-
-Output markdown only. No outer code fences."""
+- Use the provided sample input; if empty, infer the smallest meaningful example from the problem
+- ALL step data goes in the Execution Trace table — never use numbered bullet lists
+- Output markdown only. No outer code fences."""
 
 @app.post("/api/leetcode/dry-run")
 async def leetcode_dry_run(body: LCDryRunBody, uid: int = Depends(verify_token)):
