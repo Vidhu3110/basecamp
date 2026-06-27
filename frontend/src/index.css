@@ -2396,8 +2396,53 @@
   border-color: var(--border) !important;
 }
 
-/* Notes markdown rendering styles */
-.notes-md-preview { color: var(--text-secondary) !important; font-size: 0.93rem !important; line-height: 1.8 !important; }
+/* Notes markdown rendering styles — premium $2000 read experience */
+.notes-md-preview { 
+  color: var(--text-secondary) !important; 
+  font-size: 15.2px !important; 
+  line-height: 1.82 !important; 
+  max-width: 72ch;
+  margin: 0 auto;
+}
+
+/* Natural notes textarea — card + editor grow with content */
+.notes-note-card {
+  min-height: calc(100vh - 220px);
+  height: auto;
+  box-sizing: border-box;
+}
+.notes-editor-textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  resize: none;
+  font-family: inherit;
+  caret-color: var(--accent);
+  -webkit-font-smoothing: antialiased;
+  min-height: 280px;
+  field-sizing: content;
+}
+@supports not (field-sizing: content) {
+  .notes-editor-textarea {
+    min-height: calc(100vh - 380px);
+  }
+}
+.notes-editor-textarea::selection {
+  background: var(--accent-light);
+}
+
+/* Full page note view: give more breathing room for reading and writing */
+.notes-fullpage,
+.notes-fullpage .notes-md-preview {
+  max-width: 100% !important;
+  margin: 0 !important;
+}
+.notes-fullpage .notes-md-preview {
+  max-width: 96ch !important;   /* wide comfortable reading + writing */
+}
+.notes-md-preview h1 { font-size: 1.85rem !important; font-weight: 800 !important; margin: 1.45em 0 0.55em 0 !important; color: var(--text) !important; border-bottom: 1px solid var(--border-strong) !important; padding-bottom: 0.35em !important; letter-spacing: -0.035em !important; line-height: 1.12 !important; }
+.notes-md-preview h2 { font-size: 1.42rem !important; font-weight: 700 !important; margin: 1.35em 0 0.45em 0 !important; color: var(--text) !important; letter-spacing: -0.025em !important; }
 .notes-md-preview h1 { font-size: 1.75rem !important; font-weight: 800 !important; margin: 1.6em 0 0.5em 0 !important; color: var(--text) !important; border-bottom: 2px solid var(--border-strong) !important; padding-bottom: 0.4em !important; letter-spacing: -0.03em !important; line-height: 1.25 !important; }
 .notes-md-preview h2 { font-size: 1.35rem !important; font-weight: 700 !important; margin: 1.4em 0 0.45em 0 !important; color: var(--text) !important; letter-spacing: -0.02em !important; }
 .notes-md-preview h3 { font-size: 1.12rem !important; font-weight: 700 !important; margin: 1.2em 0 0.4em 0 !important; color: var(--text) !important; }

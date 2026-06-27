@@ -1,13 +1,13 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api } from '../utils/api'
 import { useToast } from '../components/Toast'
 import { useTheme, useFont, isDarkTheme } from '../hooks/useTheme'
 import mermaid from 'mermaid'
-import Editor from '@monaco-editor/react'
+
 import {
-  Plus, Trash2, Tag, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles, ChevronLeft,
+  Plus, Trash2, Folder, FolderOpen, Search, X, FileText, Clock, Edit3, Calendar, Sparkles, ChevronLeft,
   FolderPlus,
   Heading1, Heading2, Heading3, List, CheckSquare, Code, Quote, Bold, Italic, Check, Loader2,
   Image as ImageIcon, Columns2, Minus, BookMarked, Hash, Network, CornerDownLeft,
@@ -107,32 +107,17 @@ export default function NotesPage() {
 
   const [notes, setNotes] = useState([])
   const [selected, setSelected] = useState(null)
-  const [draft, setDraft] = useState({ title: '', content: '', folder: 'General', tags: [] })
-  const [isEditing, setIsEditing] = useState(false)
+  const [draft, setDraft] = useState({ title: '', content: '', folder: 'General' })
+  const [showPreview, setShowPreview] = useState(false)
   const [search, setSearch] = useState('')
   const [filterFolder, setFilterFolder] = useState('All')
-  const [filterTag, setFilterTag] = useState('')
   const [mobileView, setMobileView] = useState('list')
 
-  const [isCreatingFolder, setIsCreatingFolder] = useState(false)
-  const [newFolderName, setNewFolderName] = useState('')
-  const [tagInput, setTagInput] = useState('')
-
-  // Monaco & editor
-  const editorRef = useRef(null)
+  const contentRef = useRef(null)
   const autosaveTimer = useRef(null)
   const [saveStatus, setSaveStatus] = useState('idle') // 'idle' | 'pending' | 'saving' | 'saved'
   const draftRef = useRef(draft)
   useEffect(() => { draftRef.current = draft }, [draft])
-
-  // Slash command overlay
-  const slashRef = useRef({ active: false, filter: '', index: 0, top: 0, left: 0 })
-  const [slashMenu, setSlashMenu] = useState({ active: false, filter: '', index: 0, top: 0, left: 0 })
-  const updateSlash = (patch) => {
-    slashRef.current = { ...slashRef.current, ...patch }
-    setSlashMenu({ ...slashRef.current })
-  }
-  const closeSlash = () => updateSlash({ active: false, filter: '', index: 0 })
 
   // TOC
   const [showTOC, setShowTOC] = useState(false)
@@ -167,11 +152,11 @@ export default function NotesPage() {
       return
     }
     try {
-      const n = await api.createNote({ title: 'New Note', content: '', folder: folderName, tags: [] })
+      const n = await api.createNote({ title: 'New Note', content: '', folder: folderName })
       setNotes(prev => [n, ...prev])
       setFilterFolder(folderName)
       setSelected(n)
-      setIsEditing(true)
+      setShowPreview(false)
       toast.success(`Folder "${folderName}" created`)
     } catch {
       toast.error('Failed to create folder')
@@ -205,8 +190,7 @@ export default function NotesPage() {
       if (pending) {
         const match = notes.find(n =>
           String(n.id) === pending ||
-          n.title.toLowerCase().includes(pending.toLowerCase()) ||
-          n.tags?.some(t => t.toLowerCase() === pending.toLowerCase())
+          n.title.toLowerCase().includes(pending.toLowerCase())
         )
         if (match) {
           setSelected(match)
@@ -219,14 +203,42 @@ export default function NotesPage() {
   // Sync draft when note changes
   useEffect(() => {
     if (selected) {
-      setDraft({ title: selected.title || '', content: selected.content || '', folder: selected.folder || 'General', tags: selected.tags || [] })
-      setIsEditing(false)
+      setDraft({ title: selected.title || '', content: selected.content || '', folder: selected.folder || 'General' })
+      setShowPreview(false)
       setSaveStatus('idle')
     } else {
-      setDraft({ title: '', content: '', folder: 'General', tags: [] })
-      setIsEditing(false)
+      setDraft({ title: '', content: '', folder: 'General' })
+      setShowPreview(false)
     }
   }, [selected?.id])
+
+  const resizeEditor = useCallback((el = contentRef.current) => {
+    if (!el || showPreview) return
+    el.style.height = '1px'
+    const contentH = el.scrollHeight
+    const minH = Math.max(280, window.innerHeight - 340)
+    el.style.height = `${Math.max(minH, contentH)}px`
+  }, [showPreview])
+
+  useEffect(() => {
+    resizeEditor()
+  }, [draft.content, selected?.id, showPreview, resizeEditor])
+
+  useEffect(() => {
+    const onResize = () => resizeEditor()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [resizeEditor])
+
+  useEffect(() => {
+    if (selected && !showPreview) {
+      const t = setTimeout(() => {
+        contentRef.current?.focus()
+        resizeEditor()
+      }, 80)
+      return () => clearTimeout(t)
+    }
+  }, [selected?.id, showPreview, resizeEditor])
 
   const triggerAutosave = () => {
     setSaveStatus('pending')
@@ -247,26 +259,17 @@ export default function NotesPage() {
   }
 
   const folders = ['All', ...new Set(notes.map(n => n.folder))]
-  const allTags = [...new Set(notes.flatMap(n => n.tags || []))]
 
   const filtered = notes.filter(n => {
     const matchSearch = !search || n.title.toLowerCase().includes(search.toLowerCase()) || n.content.toLowerCase().includes(search.toLowerCase())
     const matchFolder = filterFolder === 'All' || n.folder === filterFolder
-    const matchTag = !filterTag || (n.tags || []).includes(filterTag)
-    return matchSearch && matchFolder && matchTag
+    return matchSearch && matchFolder
   })
 
   const handleDraftChange = (field, value) => {
     if (field === 'folder' && SYSTEM_DESIGN_FOLDERS.includes((value || '').toLowerCase().trim())) {
       toast.error(`"${value}" is reserved for System Design. Use the System Design page instead.`)
       return
-    }
-    if (field === 'tags' && Array.isArray(value)) {
-      const blocked = value.filter(t => SYSTEM_DESIGN_FOLDERS.includes(t.toLowerCase().trim()))
-      if (blocked.length > 0) {
-        toast.error(`Tags like "${blocked[0]}" belong to System Design. Use the System Design page instead.`)
-        return
-      }
     }
     setDraft(prev => ({ ...prev, [field]: value }))
     triggerAutosave()
@@ -275,39 +278,17 @@ export default function NotesPage() {
   const createNote = async () => {
     try {
       const activeFolder = filterFolder === 'All' ? 'General' : filterFolder
-      const n = await api.createNote({ title: 'New Note', content: '', folder: activeFolder, tags: [] })
+      const n = await api.createNote({ title: 'New Note', content: '', folder: activeFolder })
       setNotes(prev => [n, ...prev])
       setSelected(n)
-      setIsEditing(true)
+      setShowPreview(false)
       window.dispatchEvent(new CustomEvent('study-activity', { detail: { type: 'note_created' } }))
       setTimeout(() => {
-        const titleInput = document.querySelector('input[placeholder="Title"]')
+        const titleInput = document.querySelector('input[placeholder="Untitled note"]') || document.querySelector('input[placeholder="Title"]')
         if (titleInput) { titleInput.focus(); titleInput.select() }
       }, 80)
     } catch {
       toast.error('Failed to create note')
-    }
-  }
-
-  const handleCreateFolder = async () => {
-    if (!newFolderName.trim()) return
-    const folderName = newFolderName.trim()
-    if (SYSTEM_DESIGN_FOLDERS.includes(folderName.toLowerCase())) {
-      toast.error(`"${folderName}" is reserved for System Design.`)
-      setNewFolderName('')
-      return
-    }
-    try {
-      const n = await api.createNote({ title: 'New Note', content: '', folder: folderName, tags: [] })
-      setNotes(prev => [n, ...prev])
-      setFilterFolder(folderName)
-      setSelected(n)
-      setNewFolderName('')
-      setIsCreatingFolder(false)
-      setIsEditing(true)
-      toast.success(`Folder "${folderName}" created`)
-    } catch {
-      toast.error('Failed to create folder')
     }
   }
 
@@ -339,51 +320,73 @@ export default function NotesPage() {
     }
   }
 
-  // Monaco editor setup
-  const filteredCmds = SLASH_COMMANDS.filter(c =>
-    c.label.toLowerCase().includes(slashMenu.filter.toLowerCase()) ||
-    c.id.toLowerCase().includes(slashMenu.filter.toLowerCase())
-  )
-
-  const applySlashCommand = (cmd) => {
-    if (!editorRef.current) return
-    const editor = editorRef.current
-    const pos = editor.getPosition()
-    const model = editor.getModel()
-    const line = model.getLineContent(pos.lineNumber)
-    const before = line.substring(0, pos.column - 1)
-    const slashIdx = before.lastIndexOf('/')
-    const replaceRange = {
-      startLineNumber: pos.lineNumber, endLineNumber: pos.lineNumber,
-      startColumn: slashIdx + 1, endColumn: pos.column,
+  // Easy organizing: move a note to another folder (used by drag + quick selects)
+  const moveNoteToFolder = async (noteId, newFolder) => {
+    if (SYSTEM_DESIGN_FOLDERS.includes((newFolder || '').toLowerCase().trim())) {
+      toast.error(`"${newFolder}" is reserved for System Design.`)
+      return
     }
-    editor.executeEdits('slash-cmd', [{ range: replaceRange, text: cmd.text, forceMoveMarkers: true }])
-    closeSlash()
-    editor.focus()
+    try {
+      const note = notes.find(n => n.id === noteId)
+      if (!note || note.folder === newFolder) return
+      const updated = await api.updateNote(noteId, { ...note, folder: newFolder })
+      setNotes(prev => prev.map(n => n.id === noteId ? updated : n))
+      if (selected?.id === noteId) setSelected(updated)
+      toast.success(`Moved to "${newFolder}"`)
+    } catch {
+      toast.error('Failed to move note')
+    }
+  }
+
+  const insertIntoContent = (text, cursorOffset = 0) => {
+    const el = contentRef.current
+    const current = draftRef.current.content || ''
+    const start = el?.selectionStart ?? current.length
+    const end = el?.selectionEnd ?? current.length
+    const before = current.slice(0, start)
+    const after = current.slice(end)
+    const newContent = before + text + after
+    setDraft(prev => ({ ...prev, content: newContent }))
+    triggerAutosave()
+    requestAnimationFrame(() => {
+      if (!el) return
+      el.focus()
+      const pos = Math.max(0, start + text.length + cursorOffset)
+      el.setSelectionRange(pos, pos)
+      resizeEditor()
+    })
   }
 
   const applyToolbarCommand = (cmd) => {
-    if (!editorRef.current) return
-    const editor = editorRef.current
-    const selection = editor.getSelection()
-    const model = editor.getModel()
-    const selectedText = model.getValueInRange(selection)
+    const el = contentRef.current
+    const current = draftRef.current.content || ''
+    const start = el?.selectionStart ?? current.length
+    const end = el?.selectionEnd ?? current.length
+    const selectedText = current.slice(start, end)
 
     let replacement = ''
-    if (cmd.id === 'bold') replacement = `**${selectedText || 'bold text'}**`
-    else if (cmd.id === 'italic') replacement = `*${selectedText || 'italic text'}*`
-    else if (cmd.id === 'code') replacement = selectedText.includes('\n') ? `\`\`\`\n${selectedText}\n\`\`\`` : `\`${selectedText || 'code'}\``
-    else if (cmd.id === 'mermaid') replacement = '```mermaid\ngraph TD\n    A[Start] --> B[End]\n```\n'
-    else replacement = cmd.text + selectedText
+    let offset = cmd.offset ?? 0
+    if (cmd.id === 'bold') {
+      replacement = `**${selectedText || 'bold text'}**`
+      if (!selectedText) offset = -2
+    } else if (cmd.id === 'italic') {
+      replacement = `*${selectedText || 'italic text'}*`
+      if (!selectedText) offset = -1
+    } else if (cmd.id === 'code') {
+      replacement = selectedText.includes('\n')
+        ? `\`\`\`\n${selectedText || 'code here'}\n\`\`\``
+        : `\`${selectedText || 'code'}\``
+      if (!selectedText) offset = cmd.id === 'code' && !selectedText.includes('\n') ? -1 : 0
+    } else if (cmd.id === 'mermaid') {
+      replacement = '```mermaid\ngraph TD\n    A[Start] --> B[End]\n```\n'
+    } else {
+      replacement = (cmd.text || '') + selectedText
+    }
 
-    editor.executeEdits('toolbar', [{ range: selection, text: replacement, forceMoveMarkers: true }])
-    editor.focus()
+    insertIntoContent(replacement, offset)
   }
 
   const triggerImageUpload = () => {
-    if (!editorRef.current) return
-    const editor = editorRef.current
-    const selection = editor.getSelection()
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = 'image/*'
@@ -402,8 +405,7 @@ export default function NotesPage() {
         })
         if (!res.ok) throw new Error('Upload failed')
         const data = await res.json()
-        editor.executeEdits('image-upload', [{ range: selection, text: `\n![Image](${data.url})\n`, forceMoveMarkers: true }])
-        editor.focus()
+        insertIntoContent(`\n![Image](${data.url})\n`)
         toast.success('Image uploaded!')
       } catch {
         toast.error('Failed to upload image')
@@ -415,22 +417,15 @@ export default function NotesPage() {
   }
 
   const insertTable = (rows, cols) => {
-    if (!editorRef.current) return
-    const editor = editorRef.current
-    const selection = editor.getSelection()
     const header = '| ' + Array.from({ length: cols }, (_, i) => `Col ${i + 1}`).join(' | ') + ' |'
     const separator = '| ' + Array.from({ length: cols }, () => ':---').join(' | ') + ' |'
     const row = '| ' + Array.from({ length: cols }, () => '     ').join(' | ') + ' |'
     const tableText = `\n${header}\n${separator}\n${Array.from({ length: rows }, () => row).join('\n')}\n`
-    editor.executeEdits('table-insert', [{ range: selection, text: tableText, forceMoveMarkers: true }])
-    editor.focus()
+    insertIntoContent(tableText)
     setShowTableModal(false)
   }
 
   const triggerMermaidUpload = () => {
-    if (!editorRef.current) return
-    const editor = editorRef.current
-    const selection = editor.getSelection()
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = '.mmd,.txt,.md'
@@ -440,15 +435,12 @@ export default function NotesPage() {
       setUploadingMermaid(true)
       try {
         const text = await file.text()
-        // strip ```mermaid ... ``` wrapper if already present
         const cleaned = text.trim()
           .replace(/^```mermaid\s*/i, '')
           .replace(/^```\s*/i, '')
           .replace(/\s*```$/, '')
           .trim()
-        const block = `\n\`\`\`mermaid\n${cleaned}\n\`\`\`\n`
-        editor.executeEdits('mermaid-upload', [{ range: selection, text: block, forceMoveMarkers: true }])
-        editor.focus()
+        insertIntoContent(`\n\`\`\`mermaid\n${cleaned}\n\`\`\`\n`)
         toast.success('Mermaid diagram inserted!')
       } catch {
         toast.error('Failed to read file')
@@ -457,90 +449,6 @@ export default function NotesPage() {
       }
     }
     input.click()
-  }
-
-  const handleEditorMount = (editor, monaco) => {
-    editorRef.current = editor
-
-    editor.onDidChangeModelContent(() => {
-      const pos = editor.getPosition()
-      if (!pos) return
-      const model = editor.getModel()
-      const line = model.getLineContent(pos.lineNumber)
-      const before = line.substring(0, pos.column - 1)
-      const match = before.match(/\/(\w*)$/)
-      if (match) {
-        const pixelPos = editor.getScrolledVisiblePosition(pos)
-        const domNode = editor.getDomNode()
-        const domRect = domNode.getBoundingClientRect()
-        updateSlash({ active: true, filter: match[1], index: 0, top: domRect.top + pixelPos.top + 24, left: domRect.left + pixelPos.left })
-      } else {
-        if (slashRef.current.active) closeSlash()
-      }
-      const value = model.getValue()
-      setDraft(prev => ({ ...prev, content: value }))
-      triggerAutosave()
-    })
-
-    editor.onKeyDown((e) => {
-      const s = slashRef.current
-      if (!s.active) return
-      if (e.keyCode === monaco.KeyCode.Escape) { e.preventDefault(); e.stopPropagation(); closeSlash(); return }
-      if (e.keyCode === monaco.KeyCode.DownArrow) { e.preventDefault(); e.stopPropagation(); updateSlash({ index: Math.min(s.index + 1, filteredCmds.length - 1) }); return }
-      if (e.keyCode === monaco.KeyCode.UpArrow) { e.preventDefault(); e.stopPropagation(); updateSlash({ index: Math.max(s.index - 1, 0) }); return }
-      if (e.keyCode === monaco.KeyCode.Enter || e.keyCode === monaco.KeyCode.Tab) {
-        const cmds = SLASH_COMMANDS.filter(c => c.label.toLowerCase().includes(s.filter.toLowerCase()) || c.id.toLowerCase().includes(s.filter.toLowerCase()))
-        if (cmds[s.index]) { e.preventDefault(); e.stopPropagation(); applySlashCommand(cmds[s.index]); return }
-      }
-    })
-
-    editor.onKeyDown((e) => {
-      if (e.keyCode !== monaco.KeyCode.Enter) return
-      const model = editor.getModel()
-      const sel = editor.getSelection()
-      if (!sel.isEmpty()) return
-      const line = model.getLineContent(sel.startLineNumber)
-      const listMatch = line.match(/^(\s*)([-*+]|\d+\.)\s(.*)$/)
-      if (!listMatch) return
-      const [, indent, bullet, content] = listMatch
-      e.preventDefault(); e.stopPropagation()
-      if (!content.trim()) {
-        const lineLen = model.getLineLength(sel.startLineNumber)
-        editor.executeEdits('list-exit', [{ range: { startLineNumber: sel.startLineNumber, endLineNumber: sel.startLineNumber, startColumn: 1, endColumn: lineLen + 1 }, text: '\n', forceMoveMarkers: true }])
-        return
-      }
-      const isOrdered = /^\d+$/.test(bullet.replace('.', ''))
-      const nextBullet = isOrdered ? `${parseInt(bullet, 10) + 1}.` : bullet
-      const isTask = /^\[([ xX])\] /.test(content)
-      editor.executeEdits('list-continue', [{ range: sel, text: `\n${indent}${nextBullet} ${isTask ? '[ ] ' : ''}`, forceMoveMarkers: true }])
-    })
-
-    editor.addAction({
-      id: 'md-list-tab', label: 'Indent list item', keybindings: [monaco.KeyCode.Tab],
-      run: (ed) => {
-        const model = ed.getModel(); const sel = ed.getSelection()
-        if (!sel.isEmpty()) { ed.trigger('', 'tab', null); return }
-        const line = model.getLineContent(sel.startLineNumber)
-        if (line.match(/^\s*[-*+]\s|^\s*\d+\.\s/)) {
-          ed.executeEdits('list-indent', [{ range: { startLineNumber: sel.startLineNumber, endLineNumber: sel.startLineNumber, startColumn: 1, endColumn: 1 }, text: '  ', forceMoveMarkers: true }])
-        } else {
-          ed.executeEdits('tab-spaces', [{ range: sel, text: '  ', forceMoveMarkers: true }])
-        }
-      }
-    })
-
-    editor.addAction({
-      id: 'md-list-shift-tab', label: 'Dedent list item', keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.Tab],
-      run: (ed) => {
-        const model = ed.getModel(); const sel = ed.getSelection()
-        if (!sel.isEmpty()) return
-        const line = model.getLineContent(sel.startLineNumber)
-        if (!line.match(/^\s*[-*+]\s|^\s*\d+\.\s/)) return
-        const stripped = line.replace(/^  /, '')
-        if (stripped === line) return
-        ed.executeEdits('list-dedent', [{ range: { startLineNumber: sel.startLineNumber, endLineNumber: sel.startLineNumber, startColumn: 1, endColumn: line.length + 1 }, text: stripped, forceMoveMarkers: true }])
-      }
-    })
   }
 
   const slugify = (text) => text.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_]+/g, '-').replace(/^-+|-+$/g, '')
@@ -557,636 +465,379 @@ export default function NotesPage() {
 
   const tocItems = parseTOC(draft.content)
 
+  // Easy drag & drop helpers for organizing (drop notes onto folders)
+  const handleNoteDragStart = (e, noteId) => {
+    e.dataTransfer.setData('text/plain', String(noteId))
+    e.dataTransfer.effectAllowed = 'move'
+  }
+  const handleFolderDragOver = (e) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+  const handleFolderDrop = (e, targetFolder) => {
+    e.preventDefault()
+    const id = parseInt(e.dataTransfer.getData('text/plain'), 10)
+    if (id) moveNoteToFolder(id, targetFolder)
+  }
+
+  // Open note = full dedicated page
+  const openFullNote = (n) => {
+    setSelected(n)
+    setMobileView('detail')
+  }
+  const closeFullNote = () => {
+    setSelected(null)
+    setShowPreview(false)
+  }
+
+  const markdownPreview = (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        h1: ({ children }) => <h1 id={`note-hd-${slugify(String(children))}`} className="font-heading">{children}</h1>,
+        h2: ({ children }) => <h2 id={`note-hd-${slugify(String(children))}`} className="font-heading">{children}</h2>,
+        h3: ({ children }) => <h3 id={`note-hd-${slugify(String(children))}`} className="font-heading">{children}</h3>,
+        h4: ({ children }) => <h4 id={`note-hd-${slugify(String(children))}`} className="font-heading">{children}</h4>,
+        a({ href, children, ...props }) {
+          return <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] inline-flex items-center gap-0.5 font-semibold" {...props}>{children}<ExternalLink size={10} /></a>
+        },
+        code({ inline, className, children, ...props }) {
+          const match = /language-(\w+)/.exec(className || '')
+          const codeText = String(children).replace(/\n$/, '')
+          if (!inline && match && match[1] === 'mermaid') return <Mermaid chart={codeText} />
+          return <code className={className} {...props}>{children}</code>
+        }
+      }}
+    >
+      {draft.content}
+    </ReactMarkdown>
+  )
+
   return (
     <PageTransition pageKey="notes">
-      <div className="flex flex-col gap-4 h-[calc(100vh-120px)] min-h-0">
-        {!selected ? (
-          /* GRID LIST VIEW */
-          <>
-            {/* Header Dashboard section */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-[var(--border)]/40 pb-5 shrink-0">
+      {!selected ? (
+        /* ========== LIBRARY VIEW (organize + browse) ========== */
+        <div className="flex flex-col h-[calc(100vh-80px)] gap-4">
+          {/* Top bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-teal-500/10 text-teal-400 flex items-center justify-center">
+                <FileText size={20} />
+              </div>
               <div>
-                <h1 className="font-heading text-2xl font-bold text-[var(--text)] flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-teal-500/10 text-teal-400 shrink-0">
-                    <FileText size={20} />
-                  </div>
-                  Personal Notes & Documentation
-                </h1>
-                <p className="text-[var(--text-secondary)] text-sm mt-1 font-sans">Capture ideas, draft notes, and organize projects.</p>
-              </div>
-
-              {/* Utility / Control Row */}
-              <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                <div className="relative flex-1 md:w-64 md:flex-initial">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
-                  <Input 
-                    className="pl-9 text-xs py-2 bg-[var(--glass)] border-[var(--glass-border)] placeholder:text-foreground-muted w-full" 
-                    placeholder="Search notes or tags…" 
-                    value={search} 
-                    onChange={e => setSearch(e.target.value)} 
-                  />
-                </div>
-
-                <div className="flex gap-2 shrink-0">
-                  <Button variant="primary" className="py-2 px-3.5 flex items-center gap-1.5 text-background font-bold text-xs" onClick={createNote}>
-                    <Plus size={14} /> Add Note
-                  </Button>
-                </div>
+                <div className="font-heading text-2xl font-semibold tracking-tight">Notes</div>
+                <div className="text-xs text-foreground-muted -mt-0.5">{notes.length} notes · organized by folders</div>
               </div>
             </div>
 
-            {/* Folder pills bar */}
-            <div className="flex flex-wrap items-center gap-2 select-none shrink-0 py-1 overflow-x-auto scrollbar-hide max-w-full">
-              {folders.map(f => {
-                const isActive = filterFolder === f
-                const isAll = f === 'All'
-                return (
-                  <div
-                    key={f}
-                    className={`group relative flex items-center rounded-xl transition-all border ${
-                      isActive
-                        ? 'bg-teal-500/10 text-teal-400 border-teal-500/30'
-                        : 'bg-[var(--glass)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--glass-hover)]'
-                    }`}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 md:w-72">
+                <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
+                <input
+                  className="w-full bg-[var(--glass)] border border-[var(--border)] rounded-2xl pl-9 pr-4 py-2 text-sm placeholder:text-foreground-muted focus:outline-none focus:border-[var(--accent)]/40"
+                  placeholder="Search notes..."
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
+              </div>
+              <Button variant="primary" onClick={createNote} className="px-4 py-2 text-sm font-semibold flex items-center gap-1.5">
+                <Plus size={16} /> New Note
+              </Button>
+            </div>
+          </div>
+
+          {/* Folder bar — easy organizing hub (click filters, drag target) */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide shrink-0">
+            {folders.map(f => {
+              const isAll = f === 'All'
+              const isActive = filterFolder === f
+              const count = isAll ? notes.length : notes.filter(n => n.folder === f).length
+              return (
+                <div
+                  key={f}
+                  draggable={false}
+                  onDragOver={!isAll ? handleFolderDragOver : undefined}
+                  onDrop={!isAll ? (e) => handleFolderDrop(e, f) : undefined}
+                  className={`group flex items-center rounded-2xl border transition text-sm font-semibold px-1 ${isActive
+                    ? 'bg-teal-500/10 border-teal-500/30 text-teal-400'
+                    : 'bg-[var(--glass)] border-[var(--border)] text-foreground-muted hover:text-[var(--text)] hover:border-[var(--accent)]/30'}`}
+                >
+                  <button
+                    onClick={() => setFilterFolder(f)}
+                    className="flex items-center gap-1.5 pl-3.5 pr-2 py-1.5 bg-transparent border-0 cursor-pointer"
                   >
-                    <button
-                      onClick={() => {
-                        setFilterFolder(f)
-                        setFilterTag('')
-                      }}
-                      className="px-3.5 py-1.5 text-xs font-bold transition-all border-0 bg-transparent cursor-pointer flex items-center gap-1.5"
-                    >
-                      {isAll ? <FileText size={12} /> : <Folder size={12} />}
-                      <span>{f}</span>
-                      <span className="text-[10px] opacity-50 font-mono font-bold">
-                        ({isAll ? notes.length : notes.filter(n => n.folder === f).length})
-                      </span>
-                    </button>
-                    {!isAll && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleDeleteFolder(f)
-                        }}
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity pr-2 hover:text-red-500 bg-transparent border-0 cursor-pointer flex items-center justify-center text-foreground-muted animate-fade-in"
-                        title="Delete Folder"
-                      >
-                        <Trash2 size={11} />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-              
-              <button
-                onClick={handleCreateFolderPrompt}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold text-teal-500 hover:bg-teal-500/10 transition-colors border border-dashed border-teal-500/30 cursor-pointer bg-transparent"
-              >
-                <Plus size={13} />
-                <span>New Folder</span>
-              </button>
-            </div>
+                    {isAll ? <FileText size={14} /> : <Folder size={14} />}
+                    <span>{f}</span>
+                    <span className="font-mono text-[10px] opacity-50">({count})</span>
+                  </button>
 
-            {/* Tag pills bar */}
-            {allTags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 py-1 select-none shrink-0 overflow-x-auto scrollbar-hide max-w-full">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-foreground-muted mr-1">Tags:</span>
-                {allTags.map(t => {
-                  const isActive = filterTag === t
-                  return (
+                  {!isAll && (
                     <button
-                      key={t}
-                      onClick={() => setFilterTag(isActive ? '' : t)}
-                      className={`tag-pill text-[10px] font-semibold cursor-pointer flex items-center gap-1 transition-all rounded-lg px-2.5 py-0.5 border ${
-                        isActive
-                          ? 'bg-teal-500 border-teal-500 text-white shadow-sm'
-                          : 'bg-[var(--glass)] border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--glass-hover)]'
-                      }`}
+                      onClick={(e) => { e.stopPropagation(); handleDeleteFolder(f) }}
+                      className="pr-3 pl-1 text-foreground-muted hover:text-red-400 opacity-70 group-hover:opacity-100"
+                      title="Delete folder"
                     >
-                      <Tag size={9} />
-                      <span>{t}</span>
+                      <Trash2 size={13} />
                     </button>
+                  )}
+                </div>
+              )
+            })}
+
+            <button
+              onClick={handleCreateFolderPrompt}
+              className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-2xl border border-dashed border-teal-500/30 text-teal-500 hover:bg-teal-500/5 transition font-medium shrink-0"
+            >
+              <FolderPlus size={15} /> New folder
+            </button>
+          </div>
+
+          {/* Notes list — clean for easy scanning + quick organize */}
+          <div className="flex-1 overflow-y-auto pr-1 pb-8 scrollbar-hide">
+            {filtered.length > 0 ? (
+              <div className="space-y-2">
+                {filtered.map(n => {
+                  const otherFolders = folders.filter(f => f !== 'All' && f !== n.folder)
+                  return (
+                    <div
+                      key={n.id}
+                      draggable
+                      onDragStart={(e) => handleNoteDragStart(e, n.id)}
+                      onClick={() => openFullNote(n)}
+                      className="group flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)]/30 hover:bg-[var(--glass-hover)] cursor-pointer transition"
+                    >
+                      <div className="text-teal-400 shrink-0">
+                        <FileText size={18} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-[15px] tracking-[-0.2px] truncate">{n.title || 'Untitled Note'}</div>
+                        <div className="text-xs text-foreground-muted line-clamp-1 mt-0.5">{getContentSnippet(n.content)}</div>
+                      </div>
+
+                      {/* Quick organize: change folder inline without leaving the list */}
+                      <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
+                        <select
+                          value={n.folder}
+                          onChange={(e) => moveNoteToFolder(n.id, e.target.value)}
+                          className="text-xs font-medium bg-[var(--glass)] border border-[var(--border)] rounded-xl px-2.5 py-1 cursor-pointer focus:outline-none hover:border-[var(--accent)]/40"
+                          title="Move to folder"
+                        >
+                          {folders.filter(f => f !== 'All').map(f => (
+                            <option key={f} value={f}>{f}</option>
+                          ))}
+                        </select>
+
+                        <div className="text-[10px] text-foreground-muted font-mono hidden sm:block">
+                          {formatRelativeTime(n.updated_at)}
+                        </div>
+
+                        <button
+                          onClick={(e) => { e.stopPropagation(); deleteNote(n.id, n.title) }}
+                          className="p-2 text-red-400/70 hover:text-red-400 opacity-0 group-hover:opacity-100 transition"
+                          title="Delete note"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
                   )
                 })}
               </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-20 text-center text-foreground-muted">
+                <Search size={28} className="mb-3 opacity-60" />
+                <p>No notes match your search or folder.</p>
+                <button onClick={() => { setSearch(''); setFilterFolder('All') }} className="mt-2 text-teal-400 text-sm hover:underline">Clear filters</button>
+              </div>
             )}
+          </div>
 
-            {/* Main List View */}
-            <div className="flex-1 overflow-y-auto pr-0.5 pb-8 scrollbar-hide">
-              {filtered.length > 0 ? (
-                <div className="flex flex-col gap-3">
-                  {filtered.map(n => {
-                    return (
-                      <div 
-                        key={n.id} 
-                        onClick={() => { setSelected(n); setIsEditing(false); setMobileView('detail') }}
-                        className="group relative flex flex-col sm:flex-row sm:items-center justify-between p-4.5 rounded-2xl cursor-pointer border border-[var(--border)]/60 bg-[var(--card)] hover:border-[var(--accent)]/40 hover:bg-[var(--glass-hover)] shadow-sm hover:shadow-md transition-all duration-200 gap-4"
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                          <div className="p-2 rounded-xl bg-[var(--bg-2)]/60 border border-[var(--border)]/30 shrink-0 text-teal-400">
-                            <FileText size={16} />
-                          </div>
-                          <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-                            <h3 className="text-sm font-bold text-[var(--text)] truncate sm:max-w-xs md:max-w-md">
-                              {n.title || 'Untitled Note'}
-                            </h3>
-                            
-                            {/* Folder Badge */}
-                            <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0">
-                              {n.folder}
-                            </span>
- 
-                            {/* Tags */}
-                            <div className="flex flex-wrap gap-1.5 overflow-hidden">
-                              {(n.tags || []).slice(0, 3).map(t => (
-                                <span key={t} className="text-[9px] font-mono text-[var(--text-muted)] bg-[var(--glass)] border border-[var(--border)] px-1.5 py-0.5 rounded-md">
-                                  #{t}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                        
-                        <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end">
-                          <div className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] font-mono shrink-0">
-                            <Clock size={10} />
-                            <span>{formatRelativeTime(n.updated_at)}</span>
-                          </div>
-                          
-                          <button 
-                            onClick={e => { e.stopPropagation(); deleteNote(n.id, n.title) }}
-                            className="opacity-0 group-hover:opacity-100 p-1.5 bg-transparent border-none cursor-pointer text-red-500 hover:text-red-600 transition-opacity flex items-center justify-center rounded-lg hover:bg-red-500/5"
-                            title="Delete Note"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-24 text-xs text-foreground-muted leading-relaxed font-sans select-none">
-                  <span>No notes found matching your filters.</span>
-                  <button onClick={() => { setSearch(''); setFilterFolder('All'); setFilterTag('') }} className="text-teal-400 font-bold hover:underline bg-transparent border-none cursor-pointer mt-2 mx-auto block font-heading">
-                    Clear Filters & Search
-                  </button>
-                </div>
-              )}
+          <div className="text-[10px] text-center text-foreground-muted/60 pb-1">Drag notes onto folders • Change folder from the dropdown • Click any note to open full page</div>
+        </div>
+      ) : (
+        /* ========== FULL NOTE PAGE — natural typing + optional preview ========== */
+        <div className="flex flex-col h-[calc(100vh-64px)] min-h-0 -mx-2 sm:-mx-4 md:-mx-6 overflow-hidden bg-[var(--surface)]">
+          {/* Top bar */}
+          <div className="h-12 px-4 flex items-center justify-between border-b border-[var(--border)] bg-[var(--glass)]/70 shrink-0">
+            <button
+              onClick={closeFullNote}
+              className="flex items-center gap-2 text-sm font-medium px-3 py-1.5 rounded-xl text-foreground-muted hover:text-[var(--text)] hover:bg-white/5"
+            >
+              <ChevronLeft size={18} /> Back to notes
+            </button>
+
+            <div className={`hidden sm:flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border font-mono select-none
+              ${saveStatus === 'pending' ? 'border-amber-400/30 bg-amber-400/5 text-amber-400' :
+                saveStatus === 'saving' ? 'border-blue-400/30 bg-blue-400/5 text-blue-400' :
+                saveStatus === 'saved' ? 'border-emerald-400/30 bg-emerald-400/5 text-emerald-400' :
+                'border-[var(--border)]/50 text-foreground-muted/70'}`}>
+              {saveStatus === 'pending' && <>● Unsaved</>}
+              {saveStatus === 'saving' && <><Loader2 size={11} className="animate-spin" /> Saving</>}
+              {(saveStatus === 'saved' || saveStatus === 'idle') && <>Saved</>}
             </div>
-          </>
-        ) : (
-          /* NOTE DETAILS / CANVAS VIEW */
-          <Card
-            hoverable={false}
-            className="flex-1 flex flex-col overflow-hidden p-0 border border-[var(--border)] bg-[var(--surface)] shadow-2xl rounded-2xl"
-          >
-            {/* Editor Edge Glow */}
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-teal-500 z-10" />
 
-            {/* Editor Header */}
-            <div className="flex flex-wrap items-center justify-between p-4 bg-[var(--glass)] border-b border-[var(--border)] gap-4 select-none">
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <Button
-                  variant="ghost"
-                  onClick={() => { setSelected(null); setIsEditing(false); setMobileView('list') }}
-                  className="flex items-center justify-center p-1.5 text-foreground-muted hover:text-foreground font-bold"
-                >
-                  <ChevronLeft size={20} /> Back
+            <div className="flex items-center gap-2">
+              {showPreview && tocItems.length > 0 && (
+                <Button variant={showTOC ? 'primary' : 'glass'} onClick={() => setShowTOC(t => !t)} className="text-xs py-1 px-3">
+                  <Hash size={13} /> <span className="hidden md:inline">TOC</span>
                 </Button>
-                
-                <div className="flex-grow min-w-0 ml-2">
-                  <div className="flex items-center gap-3 select-none">
-                    <span className="text-[10px] font-bold px-2.5 py-1 border border-[var(--border)] rounded-lg bg-[var(--glass)] text-foreground-muted font-heading flex items-center gap-1.5">
-                      <Folder size={11} className="text-teal-500" />
-                      <input
-                        list="folder-list-datalist"
-                        value={draft.folder}
-                        onChange={e => handleDraftChange('folder', e.target.value)}
-                        className="bg-transparent border-none outline-none font-bold text-foreground-secondary w-24 focus:text-foreground text-[10px]"
-                        placeholder="Folder"
-                      />
-                      <datalist id="folder-list-datalist">
-                        {folders.filter(f => f !== 'All').map(f => <option key={f} value={f} />)}
-                      </datalist>
-                    </span>
-
-                    {/* Save status */}
-                    <span className={`text-[10px] font-semibold flex items-center gap-1.5 transition-all duration-200 px-2.5 py-1 rounded-lg border font-mono select-none
-                      ${saveStatus === 'pending' ? 'text-amber-400 border-amber-400/20 bg-amber-400/5' :
-                        saveStatus === 'saving'  ? 'text-blue-400 border-blue-400/20 bg-blue-400/5 animate-pulse' :
-                        saveStatus === 'saved'   ? 'text-emerald-400 border-emerald-400/20 bg-emerald-400/5' :
-                        'text-foreground-muted/40 border-transparent'}`}>
-                      {saveStatus === 'pending' && <><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Unsaved</>}
-                      {saveStatus === 'saving'  && <><Loader2 size={10} className="animate-spin" />Saving…</>}
-                      {saveStatus === 'saved'   && <><Check size={10} />Saved</>}
-                      {saveStatus === 'idle'    && <><Check size={10} />Saved</>}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Header Action buttons */}
-              <div className="flex items-center gap-1.5">
-                {!isEditing && tocItems.length > 0 && (
-                  <Button
-                    variant={showTOC ? 'primary' : 'glass'}
-                    onClick={() => setShowTOC(t => !t)}
-                    className="text-xs py-1.5 px-3 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary"
-                    title="Table of Contents"
-                  >
-                    <BookMarked size={13} /> TOC
-                  </Button>
-                )}
-                {isEditing ? (
-                  <Button variant="primary" onClick={() => setIsEditing(false)} className="text-xs py-1.5 px-4 rounded-xl font-bold text-background flex items-center gap-1.5">
-                    <Check size={13} /> Done
-                  </Button>
-                ) : (
-                  <Button variant="secondary" onClick={() => setIsEditing(true)} className="text-xs py-1.5 px-3.5 rounded-xl font-bold flex items-center gap-1.5 text-foreground-secondary" title="Edit note">
-                    <Edit3 size={13} /> Edit Note
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Note Canvas Container */}
-            <div className="flex-1 flex overflow-hidden min-h-0 bg-background/5 relative">
-              
-              {/* Table of Contents Sidebar */}
-              {!isEditing && showTOC && tocItems.length > 0 && (
-                <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide flex flex-col gap-1 select-none">
-                  <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5 font-heading">
-                    <Hash size={9} /> Contents
-                  </p>
-                  {tocItems.map((item, i) => (
-                    <button
-                      key={i}
-                      onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="text-left text-xs text-foreground-muted hover:text-[var(--accent)] transition-colors rounded-lg py-1.5 px-2 hover:bg-white/5 truncate border-none bg-transparent font-medium font-sans"
-                      style={{ paddingLeft: `${(item.level - 1) * 8 + 8}px`, fontSize: item.level === 1 ? '11px' : '10px' }}
-                      title={item.text}
-                    >
-                      {item.level > 1 && <span className="opacity-30 mr-1">{'—'.repeat(item.level - 1)}</span>}
-                      {item.text}
-                    </button>
-                  ))}
-                </div>
               )}
-
-              {/* Main content area */}
-              <div className={`flex-1 p-6 min-h-0 select-text flex flex-col overflow-hidden`}>
-                
-                <div className={`flex-1 min-h-0 flex flex-col ${isEditing ? '' : 'overflow-y-auto scrollbar-hide'}`}>
-                  {/* Document Title input */}
-                  <div className="flex items-center gap-2 mb-2 select-none">
-                    <input
-                      type="text"
-                      className="flex-1 bg-transparent border-none outline-none text-2xl font-bold tracking-tight text-foreground font-sans placeholder-opacity-35 p-0 focus:ring-0 focus:border-none focus:outline-none"
-                      placeholder="Title"
-                      value={draft.title}
-                      onChange={e => handleDraftChange('title', e.target.value)}
-                      onFocus={() => setIsEditing(true)}
-                    />
-                  </div>
-
-                  {/* Document tags */}
-                  <div className="flex flex-wrap items-center gap-1.5 mb-4 pb-3.5 border-b border-border/10 select-none">
-                    {(draft.tags || []).map(t => (
-                      <Badge
-                        key={t}
-                        className="tag-pill text-[9.5px] cursor-pointer flex items-center gap-0.5 hover:bg-red-500/10 hover:text-red-500 border border-transparent hover:border-red-500/20 px-2.5 py-0.5 font-bold rounded-lg uppercase tracking-wide normal-case"
-                        onClick={() => handleDraftChange('tags', draft.tags.filter(x => x !== t))}
-                        title="Remove tag"
-                      >
-                        #{t}
-                      </Badge>
-                    ))}
-                    <input
-                      className="bg-transparent border-0 outline-none text-[9.5px] text-foreground-muted w-20 py-0.5 pl-1 focus:ring-0 focus:border-none focus:outline-none"
-                      placeholder="+ tag..."
-                      value={tagInput}
-                      onChange={e => setTagInput(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' && tagInput.trim()) {
-                          const cleanTag = tagInput.trim()
-                          if (!draft.tags.includes(cleanTag)) handleDraftChange('tags', [...draft.tags, cleanTag])
-                          setTagInput('')
-                        }
-                      }}
-                    />
-                  </div>
-
-                  {/* Editor view / Markdown Preview */}
-                  {isEditing ? (
-                    <div className="flex-1 flex flex-col gap-3 min-h-0">
-                      {/* Formatting Toolbar */}
-                      <div className="flex items-center gap-1.5 px-3 py-2 bg-[var(--glass)] border border-[var(--border)] rounded-xl overflow-x-auto scrollbar-hide flex-shrink-0 select-none">
-                        {SLASH_COMMANDS.map(cmd => {
-                          const Icon = cmd.icon
-                          return (
-                            <button
-                              key={cmd.id}
-                              type="button"
-                              onMouseDown={e => { e.preventDefault(); applyToolbarCommand(cmd) }}
-                              className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
-                              title={cmd.label}
-                            >
-                              <Icon size={14} />
-                            </button>
-                          )
-                        })}
-
-                        <div className="w-[1px] h-4 bg-[var(--border)]/45 shrink-0 mx-1" />
-
-                        {/* Insert Table */}
-                        <button
-                          type="button"
-                          onClick={() => setShowTableModal(true)}
-                          className="p-1.5 text-foreground-muted hover:text-teal-400 hover:bg-teal-400/10 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
-                          title="Insert Table"
-                        >
-                          <Table2 size={14} />
-                        </button>
-
-                        {/* Image Upload */}
-                        <button
-                          type="button"
-                          onClick={triggerImageUpload}
-                          disabled={uploadingImage}
-                          className="p-1.5 text-foreground-muted hover:text-[var(--accent)] hover:bg-white/5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 border-none bg-transparent"
-                          title="Upload Image"
-                        >
-                          {uploadingImage ? <Loader2 size={14} className="animate-spin text-[var(--accent)]" /> : <ImageIcon size={14} />}
-                        </button>
-
-                        {/* Mermaid Upload */}
-                        <button
-                          type="button"
-                          onClick={triggerMermaidUpload}
-                          disabled={uploadingMermaid}
-                          className="p-1.5 text-foreground-muted hover:text-violet-400 hover:bg-violet-400/10 rounded-lg transition-colors cursor-pointer disabled:opacity-50 border-none bg-transparent"
-                          title="Upload Mermaid diagram (.mmd)"
-                        >
-                          {uploadingMermaid ? <Loader2 size={14} className="animate-spin text-violet-400" /> : <GitBranch size={14} />}
-                        </button>
-
-                      </div>
-
-                      {/* Table Insert Modal */}
-                      {showTableModal && (
-                        <div
-                          className="fixed inset-0 z-[9999] flex items-center justify-center"
-                          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)' }}
-                          onClick={() => setShowTableModal(false)}
-                        >
-                          <div
-                            className="relative rounded-2xl border border-[var(--glass-border)] shadow-2xl p-6 w-72 flex flex-col gap-5"
-                            style={{ background: 'var(--surface)' }}
-                            onClick={e => e.stopPropagation()}
-                          >
-                            <button
-                              onClick={() => setShowTableModal(false)}
-                              className="absolute top-3 right-3 p-1 rounded-lg text-foreground-muted hover:text-foreground hover:bg-white/5 border-none bg-transparent cursor-pointer"
-                            >
-                              <X size={14} />
-                            </button>
-
-                            <div>
-                              <p className="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-0.5 font-heading flex items-center gap-1.5">
-                                <Table2 size={12} /> Insert Table
-                              </p>
-                              <p className="text-[10px] text-foreground-muted font-sans">Choose dimensions for your table.</p>
-                            </div>
-
-                            {/* Visual grid picker */}
-                            <div className="flex flex-col items-center gap-2">
-                              <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(6, 1.5rem)` }}>
-                                {Array.from({ length: 6 }, (_, r) =>
-                                  Array.from({ length: 6 }, (_, c) => (
-                                    <button
-                                      key={`${r}-${c}`}
-                                      onMouseEnter={() => { setTableRows(r + 1); setTableCols(c + 1) }}
-                                      onClick={() => insertTable(r + 1, c + 1)}
-                                      className="w-6 h-6 rounded border transition-all cursor-pointer"
-                                      style={{
-                                        background: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--glass)',
-                                        borderColor: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--border)',
-                                        opacity: r < tableRows && c < tableCols ? 0.85 : 0.35,
-                                      }}
-                                    />
-                                  ))
-                                )}
-                              </div>
-                              <span className="text-[10px] font-bold text-foreground-muted font-mono">
-                                {tableRows} × {tableCols}
-                              </span>
-                            </div>
-
-                            {/* Manual inputs */}
-                            <div className="flex items-center gap-3">
-                              <div className="flex flex-col gap-1 flex-1">
-                                <label className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted font-heading">Rows</label>
-                                <input
-                                  type="number" min={1} max={20} value={tableRows}
-                                  onChange={e => setTableRows(Math.max(1, Math.min(20, Number(e.target.value))))}
-                                  className="w-full text-center text-sm font-bold rounded-xl border border-[var(--border)] bg-[var(--glass)] px-2 py-2 outline-none focus:border-teal-400/60 transition-colors text-foreground font-sans"
-                                />
-                              </div>
-                              <span className="text-foreground-muted mt-4 font-bold">×</span>
-                              <div className="flex flex-col gap-1 flex-1">
-                                <label className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted font-heading">Cols</label>
-                                <input
-                                  type="number" min={1} max={10} value={tableCols}
-                                  onChange={e => setTableCols(Math.max(1, Math.min(10, Number(e.target.value))))}
-                                  className="w-full text-center text-sm font-bold rounded-xl border border-[var(--border)] bg-[var(--glass)] px-2 py-2 outline-none focus:border-teal-400/60 transition-colors text-foreground font-sans"
-                                />
-                              </div>
-                            </div>
-
-                            <button
-                              onClick={() => insertTable(tableRows, tableCols)}
-                              className="w-full py-2.5 rounded-xl font-bold text-xs text-background flex items-center justify-center gap-2 transition-all cursor-pointer border-none"
-                              style={{ background: 'var(--accent)' }}
-                            >
-                              <Table2 size={13} /> Insert {tableRows} × {tableCols} Table
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Monaco Editor Container */}
-                      <div className="flex-grow border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--bg-2)]/40 min-h-0 shadow-inner">
-                        <Editor
-                          height="100%"
-                          language="markdown"
-                          theme={isDarkTheme(theme) ? 'vs-dark' : 'light'}
-                          value={draft.content}
-                          onMount={handleEditorMount}
-                          options={{
-                            fontFamily: font,
-                            fontSize: 14,
-                            lineHeight: 24,
-                            wordWrap: 'on',
-                            minimap: { enabled: false },
-                            padding: { top: 16, bottom: 16 },
-                            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6 },
-                            renderLineHighlight: 'gutter',
-                            scrollBeyondLastLine: false,
-                            quickSuggestions: false,
-                            suggestOnTriggerCharacters: true,
-                            acceptSuggestionOnEnter: 'on',
-                            tabCompletion: 'off',
-                            wordBasedSuggestions: 'off',
-                            tabSize: 2,
-                            insertSpaces: true,
-                            detectIndentation: false,
-                            cursorBlinking: 'smooth',
-                            cursorSmoothCaretAnimation: 'on',
-                            smoothScrolling: true,
-                            bracketPairColorization: { enabled: false },
-                            guides: { bracketPairs: false, indentation: false },
-                            occurrencesHighlight: 'off',
-                            selectionHighlight: false,
-                            overviewRulerLanes: 0,
-                            hideCursorInOverviewRuler: true,
-                            renderLineHighlightOnlyWhenFocus: true,
-                          }}
-                        />
-                      </div>
-
-                      {/* Syntax hints */}
-                      <div className="flex items-center justify-between gap-3 px-3.5 py-2 bg-[var(--glass)] border border-border/25 rounded-xl text-[9.5px] text-foreground-muted flex-shrink-0 select-none">
-                        <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide font-sans">
-                          {[
-                            { sym: '#', label: 'H1' }, { sym: '##', label: 'H2' }, { sym: '-', label: 'list' },
-                            { sym: '**text**', label: 'bold' }, { sym: '`code`', label: 'code' }, { sym: '> text', label: 'quote' },
-                          ].map(h => (
-                            <span key={h.sym} className="flex items-center gap-1.5 shrink-0 font-sans">
-                              <code className="font-mono bg-background/50 border border-border/30 px-1 py-0.2 rounded text-[8.5px] text-foreground/70 font-semibold">{h.sym}</code>
-                              <span className="opacity-50">{h.label}</span>
-                            </span>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0 opacity-60 font-sans">
-                          <span>Type / for commands</span>
-                        </div>
-                      </div>
-
-                      {/* Slash commands list */}
-                      {slashMenu.active && filteredCmds.length > 0 && (
-                        <div
-                          className="slash-menu"
-                          style={{
-                            position: 'fixed',
-                            top: Math.min(slashMenu.top, window.innerHeight - 320),
-                            left: Math.min(slashMenu.left, window.innerWidth - 240),
-                            zIndex: 9999, width: 232,
-                            background: 'var(--surface)', border: '1px solid var(--glass-border)',
-                            borderRadius: 14, boxShadow: 'var(--glass-shadow-lg)', overflow: 'hidden',
-                          }}
-                          onMouseDown={e => e.preventDefault()}
-                        >
-                          <div className="px-3 py-1.5 border-b border-border/10 bg-background/10">
-                            <span className="text-[9px] font-black tracking-widest uppercase text-foreground-muted font-heading">
-                              /commands {slashMenu.filter && `· "${slashMenu.filter}"`}
-                            </span>
-                          </div>
-                          <div className="max-h-[240px] overflow-y-auto pr-0.5">
-                            {filteredCmds.map((cmd, i) => {
-                              const Icon = cmd.icon
-                              const isActive = i === slashMenu.index
-                              return (
-                                <button
-                                  key={cmd.id}
-                                  onMouseDown={() => applySlashCommand(cmd)}
-                                  className="flex items-center gap-2.5 w-full border-none py-2 px-3 transition-colors cursor-pointer text-left"
-                                  style={{ 
-                                    background: isActive ? 'var(--accent-light)' : 'transparent',
-                                    color: isActive ? 'var(--accent)' : 'var(--text-secondary)'
-                                  }}
-                                  onMouseEnter={() => updateSlash({ index: i })}
-                                >
-                                  <span className="w-6 h-6 flex items-center justify-center rounded-lg flex-shrink-0 border transition-all"
-                                    style={{
-                                      background: isActive ? 'var(--accent)' : 'var(--glass)',
-                                      color: isActive ? '#fff' : 'var(--text-muted)',
-                                      borderColor: isActive ? 'transparent' : 'var(--border)'
-                                    }}
-                                  >
-                                    <Icon size={12} />
-                                  </span>
-                                  <span className="text-xs font-bold font-sans">{cmd.label}</span>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    /* Preview Mode */
-                    <div
-                      onClick={() => setIsEditing(true)}
-                      title="Click to edit"
-                      className="notes-md-preview flex-grow cursor-text min-h-[380px] p-5 rounded-2xl border border-border/20 bg-background/5 hover:border-border/30 transition-all font-sans"
-                    >
-                      {draft.content ? (
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          components={{
-                            h1: ({ children }) => {
-                              const text = String(children)
-                              return <h1 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h1>
-                            },
-                            h2: ({ children }) => {
-                              const text = String(children)
-                              return <h2 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h2>
-                            },
-                            h3: ({ children }) => {
-                              const text = String(children)
-                              return <h3 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h3>
-                            },
-                            h4: ({ children }) => {
-                              const text = String(children)
-                              return <h4 id={`note-hd-${slugify(text)}`} className="font-heading">{children}</h4>
-                            },
-                            a({ href, children, ...props }) {
-                              return <a href={href} className="text-accent hover:underline inline-flex items-center gap-0.5 font-bold" target="_blank" rel="noopener noreferrer" {...props}>{children} <ExternalLink size={10} /></a>
-                            },
-                            code({ inline, className, children, ...props }) {
-                              const match = /language-(\w+)/.exec(className || '')
-                              const codeText = String(children).replace(/\n$/, '')
-                              if (!inline && match && match[1] === 'mermaid') return <Mermaid chart={codeText} />
-                              return <code className={className} {...props}>{children}</code>
-                            }
-                          }}
-                        >
-                          {draft.content}
-                        </ReactMarkdown>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center text-foreground-muted opacity-75 h-full italic select-none font-sans">
-                          <Edit3 size={32} className="opacity-40" />
-                          <p className="text-sm font-bold text-foreground-secondary font-heading">Nothing written yet</p>
-                          <p className="text-[10px] max-w-xs leading-normal">Click here to start typing your thoughts, or trigger AI to write for you.</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <button
+                onClick={() => setShowPreview(p => !p)}
+                className={`text-xs px-3 py-1.5 rounded-xl border font-medium flex items-center gap-1.5 transition ${
+                  showPreview
+                    ? 'border-teal-500/40 bg-teal-500/10 text-teal-400'
+                    : 'border-[var(--border)] hover:bg-[var(--glass-hover)]'
+                }`}
+              >
+                {showPreview ? <><Edit3 size={13} /> Edit</> : <><FileText size={13} /> Preview</>}
+              </button>
             </div>
+          </div>
 
-            {/* Footer */}
-            {!isEditing && (
-              <div className="px-5 py-2.5 flex items-center gap-1.5 select-none text-[10px] text-foreground-muted opacity-60 border-t flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-                <Calendar size={10} />
-                <span className="font-semibold">Updated {new Date(selected.updated_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+          {/* Formatting toolbar — inserts at cursor while typing */}
+          {!showPreview && (
+          <div className="flex items-center gap-1 px-6 py-2 bg-[var(--glass)] border-b border-[var(--border)]/60 overflow-x-auto shrink-0 select-none">
+            {SLASH_COMMANDS.map(cmd => {
+              const Icon = cmd.icon
+              return (
+                <button
+                  key={cmd.id}
+                  type="button"
+                  onMouseDown={e => { e.preventDefault(); applyToolbarCommand(cmd) }}
+                  title={cmd.label}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-foreground-muted hover:bg-[var(--glass-hover)] hover:text-[var(--text)] transition"
+                >
+                  <Icon size={15} />
+                  <span className="hidden md:inline text-[10px]">{cmd.label}</span>
+                </button>
+              )
+            })}
+            <div className="w-px h-5 bg-[var(--border)]/60 mx-1" />
+            <button onClick={() => setShowTableModal(true)} title="Insert table" className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-foreground-muted hover:bg-teal-500/10 hover:text-teal-400 transition">
+              <Table2 size={15} /> <span className="hidden md:inline">Table</span>
+            </button>
+            <button onClick={triggerImageUpload} disabled={uploadingImage} title="Insert image" className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-foreground-muted hover:bg-[var(--glass-hover)] hover:text-[var(--text)] transition disabled:opacity-50">
+              {uploadingImage ? <Loader2 size={15} className="animate-spin" /> : <ImageIcon size={15} />} <span className="hidden md:inline">Image</span>
+            </button>
+            <button onClick={triggerMermaidUpload} disabled={uploadingMermaid} title="Insert Mermaid diagram" className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-foreground-muted hover:bg-violet-500/10 hover:text-violet-400 transition disabled:opacity-50">
+              {uploadingMermaid ? <Loader2 size={15} className="animate-spin" /> : <GitBranch size={15} />} <span className="hidden md:inline">Diagram</span>
+            </button>
+          </div>
+          )}
+
+          {/* Note body — type freely like a normal notes app */}
+          <div className="flex-1 overflow-hidden flex min-h-0">
+            {showPreview && showTOC && tocItems.length > 0 && (
+              <div className="w-52 shrink-0 border-r border-[var(--border)] overflow-y-auto p-4 bg-[var(--glass)]/40 scrollbar-hide hidden md:flex flex-col gap-1">
+                <p className="text-[9px] font-bold uppercase tracking-widest text-foreground-muted mb-2 flex items-center gap-1.5">
+                  <Hash size={9} /> Contents
+                </p>
+                {tocItems.map((item, i) => (
+                  <button
+                    key={i}
+                    onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="text-left text-xs text-foreground-muted hover:text-[var(--accent)] transition-colors rounded-lg py-1.5 px-2 hover:bg-white/5 truncate border-none bg-transparent"
+                    style={{ paddingLeft: `${(item.level - 1) * 8 + 8}px` }}
+                    title={item.text}
+                  >
+                    {item.text}
+                  </button>
+                ))}
               </div>
             )}
-          </Card>
-        )}
-      </div>
+
+            <div className="flex-1 overflow-y-auto px-2 sm:px-4 py-4 pb-8 bg-[#f8f7f4] dark:bg-[#0f0f12] flex justify-center items-start">
+              <div className="notes-note-card w-full max-w-6xl bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-lg p-6 sm:p-8 md:p-10 notes-fullpage shrink-0">
+                <input
+                  type="text"
+                  value={draft.title}
+                  onChange={e => handleDraftChange('title', e.target.value)}
+                  placeholder="Untitled note"
+                  className="w-full bg-transparent border-none outline-none text-[28px] sm:text-[32px] font-semibold tracking-[-1.1px] placeholder:text-foreground-muted/40 pb-2"
+                />
+
+                <div className="flex items-center gap-2 text-xs pb-4 mb-4 border-b border-[var(--border)]/50 text-foreground-muted">
+                  <Folder size={13} className="text-[var(--accent)]" />
+                  <select
+                    value={draft.folder}
+                    onChange={e => handleDraftChange('folder', e.target.value)}
+                    className="bg-transparent border border-[var(--border)]/60 rounded px-2 py-0.5 text-xs font-medium focus:outline-none"
+                  >
+                    {folders.filter(f => f !== 'All').map(f => <option key={f} value={f}>{f}</option>)}
+                  </select>
+                  <span className="ml-auto flex items-center gap-1 text-[10px]">
+                    <Calendar size={12} /> {selected && new Date(selected.updated_at).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                  </span>
+                </div>
+
+                {showPreview ? (
+                  <div className="notes-md-preview">
+                    {draft.content?.trim() ? markdownPreview : (
+                      <div className="py-16 flex items-center justify-center text-center opacity-60">
+                        <div>
+                          <div className="text-lg mb-2">Nothing to preview yet</div>
+                          <button onClick={() => setShowPreview(false)} className="text-sm text-teal-400 hover:underline">Start writing</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <textarea
+                    ref={contentRef}
+                    value={draft.content}
+                    onChange={e => handleDraftChange('content', e.target.value)}
+                    onInput={e => resizeEditor(e.currentTarget)}
+                    placeholder="Start typing..."
+                    spellCheck
+                    rows={1}
+                    className="notes-editor-textarea w-full bg-transparent border-none outline-none text-[15.5px] leading-[1.75] text-[var(--text)] placeholder:text-foreground-muted/50"
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[10px] px-4 py-1 border-t text-foreground-muted/60 bg-[var(--glass)]/50 flex items-center justify-between">
+            <span>Autosaves as you type</span>
+            <span className="hidden sm:inline">{showPreview ? 'Click Edit to keep writing' : 'Use Preview to see formatted markdown'}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Table modal + slash menu (unchanged) */}
+      {showTableModal && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)' }} onClick={() => setShowTableModal(false)}>
+          <div className="relative rounded-3xl border border-[var(--glass-border)] shadow-2xl p-6 w-72 flex flex-col gap-5 bg-[var(--surface)]" onClick={e => e.stopPropagation()}>
+            <button onClick={() => setShowTableModal(false)} className="absolute top-3 right-3 p-1 rounded-lg text-foreground-muted hover:text-foreground"><X size={15} /></button>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-widest text-teal-400 mb-1 flex items-center gap-1.5"><Table2 size={13} /> Insert Table</p>
+              <p className="text-xs text-foreground-muted">Pick dimensions</p>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(6, 1.5rem)' }}>
+                {Array.from({ length: 6 }, (_, r) => Array.from({ length: 6 }, (_, c) => (
+                  <button key={`${r}-${c}`} onMouseEnter={() => { setTableRows(r + 1); setTableCols(c + 1) }} onClick={() => insertTable(r + 1, c + 1)} className="w-6 h-6 rounded border transition-all" style={{ background: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--glass)', borderColor: r < tableRows && c < tableCols ? 'var(--accent)' : 'var(--border)', opacity: r < tableRows && c < tableCols ? 0.9 : 0.35 }} />
+                )))}
+              </div>
+              <span className="font-mono text-xs text-foreground-muted font-bold">{tableRows} × {tableCols}</span>
+            </div>
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted mb-1">Rows</div>
+                <input type="number" min={1} max={20} value={tableRows} onChange={e => setTableRows(Math.max(1, Math.min(20, +e.target.value)))} className="w-full text-center font-semibold rounded-2xl border border-[var(--border)] bg-[var(--glass)] py-2" />
+              </div>
+              <div className="flex-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted mb-1">Cols</div>
+                <input type="number" min={1} max={10} value={tableCols} onChange={e => setTableCols(Math.max(1, Math.min(10, +e.target.value)))} className="w-full text-center font-semibold rounded-2xl border border-[var(--border)] bg-[var(--glass)] py-2" />
+              </div>
+            </div>
+            <button onClick={() => insertTable(tableRows, tableCols)} className="w-full py-[10px] rounded-2xl font-bold text-sm bg-[var(--accent)] text-white">Insert table</button>
+          </div>
+        </div>
+      )}
+
     </PageTransition>
   )
 }
