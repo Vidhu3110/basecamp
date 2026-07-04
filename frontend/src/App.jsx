@@ -2,6 +2,8 @@ import { useState, useEffect, lazy, Suspense, memo } from 'react'
 import { useAuth } from './hooks/AuthContext'
 import { useToast } from './components/Toast'
 import FloatingNav from './components/FloatingNav'
+import FloatingAI from './components/FloatingAI'
+import DailyLeetCodeGate from './components/DailyLeetCodeGate'
 import PomodoroTimer from './components/PomodoroTimer'
 import GlobalSearch from './components/GlobalSearch'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -12,8 +14,10 @@ import { APP_SHORT } from './constants/branding'
 const HomePage       = lazy(() => import('./pages/HomePage'))
 const NotesPage      = lazy(() => import('./pages/NotesPage'))
 const HLDPage        = lazy(() => import('./pages/HLDPage'))
-const LeetCodePage   = lazy(() => import('./pages/LeetCodePage'))
-const CodeEditorPage = lazy(() => import('./pages/CodeEditorPage'))
+const LeetCodePage      = lazy(() => import('./pages/LeetCodePage'))
+const FlashcardsPage    = lazy(() => import('./pages/FlashcardsPage'))
+const CodingPatternsPage = lazy(() => import('./pages/CodingPatternsPage'))
+const CodeEditorPage    = lazy(() => import('./pages/CodeEditorPage'))
 const JobTrackerPage = lazy(() => import('./pages/JobTrackerPage'))
 const BookmarksPage  = lazy(() => import('./pages/BookmarksPage'))
 const ResumePage     = lazy(() => import('./pages/ResumePage'))
@@ -24,8 +28,10 @@ const PAGES = {
   notes:     NotesPage,
   hld:       HLDPage,
   lld:       HLDPage,
-  leetcode:  LeetCodePage,
-  editor:    CodeEditorPage,
+  leetcode:   LeetCodePage,
+  patterns:   CodingPatternsPage,
+  flashcards: FlashcardsPage,
+  editor:     CodeEditorPage,
   bookmarks: BookmarksPage,
   jobs:      JobTrackerPage,
   resume:    ResumePage,
@@ -93,15 +99,18 @@ export default function App() {
         <PomodoroTimer />
       </div>
       <FloatingNav active={active} setActive={setActive} user={user} logout={logout} />
+      <FloatingAI />
 
       <main className={`min-h-screen pl-14 sm:pl-16 ${isHome ? '' : 'pr-4 sm:pr-6 py-5 md:py-7 max-w-[1320px] mx-auto'}`}>
-        <ErrorBoundary key={active}>
-          <Suspense fallback={<PageLoader />}>
-            <PageTransition pageKey={active}>
-              <Page setActive={setActive} {...pageProps} />
-            </PageTransition>
-          </Suspense>
-        </ErrorBoundary>
+        <DailyLeetCodeGate setActive={setActive}>
+          <ErrorBoundary key={active}>
+            <Suspense fallback={<PageLoader />}>
+              <PageTransition pageKey={active}>
+                <Page setActive={setActive} {...pageProps} />
+              </PageTransition>
+            </Suspense>
+          </ErrorBoundary>
+        </DailyLeetCodeGate>
       </main>
     </div>
   )

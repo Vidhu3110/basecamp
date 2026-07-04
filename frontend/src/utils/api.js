@@ -21,7 +21,7 @@ export function invalidateCache(...prefixes) {
 }
 
 // ─── Core fetch helpers ─────────────────────────────────────────────────────
-function getToken() { return localStorage.getItem('dashboard_token') }
+export function getToken() { return localStorage.getItem('dashboard_token') }
 
 function isOfflineError(err) {
   if (!navigator.onLine) return true
@@ -451,6 +451,18 @@ export const api = {
   deleteLeetcode: (id)       => mutate(`/leetcode/${id}`,  { method: 'DELETE' }, '/leetcode', '/stats'),
   autoOrganizeLeetcode:()    => mutate('/leetcode/auto-organize', { method: 'POST' }, '/leetcode', '/stats'),
   fetchLCMeta:    (url)      => request(`/leetcode/fetch-meta?url=${encodeURIComponent(url)}`),
+  getDailyLeetcode: ()       => request('/leetcode/daily'),
+  completeDailyLeetcode: (problem_id) => mutate('/leetcode/daily/complete', { method: 'POST', body: JSON.stringify({ problem_id }) }, '/leetcode', '/stats'),
+
+  // Coding Patterns
+  getCodingPatterns:   ()         => cachedGet('/coding-patterns'),
+  createCodingPattern: (data)     => mutate('/coding-patterns',       { method: 'POST',  body: JSON.stringify(data) }, '/coding-patterns'),
+  updateCodingPattern: (id, data) => mutate(`/coding-patterns/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, '/coding-patterns'),
+  deleteCodingPattern: (id)       => mutate(`/coding-patterns/${id}`, { method: 'DELETE' }, '/coding-patterns'),
+  getPatternFolders:   ()         => cachedGet('/pattern-folders'),
+  createPatternFolder: (data)    => mutate('/pattern-folders',       { method: 'POST',  body: JSON.stringify(data) }, '/pattern-folders'),
+  updatePatternFolder: (id, data) => mutate(`/pattern-folders/${id}`, { method: 'PATCH', body: JSON.stringify(data) }, '/pattern-folders', '/coding-patterns'),
+  deletePatternFolder: (id)       => mutate(`/pattern-folders/${id}`, { method: 'DELETE' }, '/pattern-folders', '/coding-patterns'),
 
   // Bookmarks
   getBookmarks:   ()     => cachedGet('/bookmarks'),

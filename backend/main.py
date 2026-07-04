@@ -646,11 +646,21 @@ def migrate_db():
                 )
         conn.commit()
 
-    # Migrate leetcode table to add description
+    # Migrate leetcode table to add description + solution workspace fields
     lc_cols = {row[1] for row in conn.execute("PRAGMA table_info(leetcode)").fetchall()}
     if "description" not in lc_cols:
         conn.execute("ALTER TABLE leetcode ADD COLUMN description TEXT DEFAULT ''")
         conn.commit()
+    for col, ddl in [
+        ("solution_code", "ALTER TABLE leetcode ADD COLUMN solution_code TEXT DEFAULT ''"),
+        ("language", "ALTER TABLE leetcode ADD COLUMN language TEXT DEFAULT 'cpp'"),
+        ("line_notes", "ALTER TABLE leetcode ADD COLUMN line_notes TEXT DEFAULT '{}'"),
+        ("highlights", "ALTER TABLE leetcode ADD COLUMN highlights TEXT DEFAULT '[]'"),
+        ("problem_number", "ALTER TABLE leetcode ADD COLUMN problem_number INTEGER"),
+    ]:
+        if col not in lc_cols:
+            conn.execute(ddl)
+            conn.commit()
     # Create cook tracker tables if they don't exist
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS households (
@@ -922,6 +932,78 @@ def _ensure_feature_tables():
         conn.execute("ALTER TABLE daily_recaps ADD COLUMN ai_generated INTEGER DEFAULT 1")
     except sqlite3.OperationalError:
         pass
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS coding_patterns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            category TEXT DEFAULT '',
+            description TEXT DEFAULT '',
+            code TEXT DEFAULT '',
+            examples TEXT DEFAULT '',
+            difficulty TEXT DEFAULT 'Medium',
+            language TEXT DEFAULT 'python',
+            line_notes TEXT DEFAULT '{}',
+            highlights TEXT DEFAULT '[]',
+            created_at TEXT DEFAULT (datetime('now')),
+            updated_at TEXT DEFAULT (datetime('now'))
+        )""")
+    for col, ddl in (
+        ("language", "ALTER TABLE coding_patterns ADD COLUMN language TEXT DEFAULT 'python'"),
+        ("line_notes", "ALTER TABLE coding_patterns ADD COLUMN line_notes TEXT DEFAULT '{}'"),
+        ("highlights", "ALTER TABLE coding_patterns ADD COLUMN highlights TEXT DEFAULT '[]'"),
+    ):
+        try:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(coding_patterns)").fetchall()}
+            if col not in cols:
+                conn.execute(ddl)
+        except sqlite3.OperationalError:
+            pass
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_coding_patterns_user ON coding_patterns(user_id, category)""")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS pattern_folders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            sort_order INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT (datetime('now')),
+            UNIQUE(user_id, name)
+        )""")
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(coding_patterns)").fetchall()}
+        if "folder_id" not in cols:
+            conn.execute("ALTER TABLE coding_patterns ADD COLUMN folder_id INTEGER")
+    except sqlite3.OperationalError:
+        pass
+    # Migrate legacy category strings into pattern_folders
+    for row in conn.execute(
+        "SELECT DISTINCT user_id, category FROM coding_patterns WHERE category IS NOT NULL AND TRIM(category) != ''"
+    ).fetchall():
+        uid, cat = row[0], (row[1] or "General").strip()
+        existing = conn.execute(
+            "SELECT id FROM pattern_folders WHERE user_id=? AND name=?", (uid, cat)
+        ).fetchone()
+        if existing:
+            fid = existing[0]
+        else:
+            cur = conn.execute(
+                "INSERT INTO pattern_folders (user_id, name) VALUES (?,?)", (uid, cat)
+            )
+            fid = cur.lastrowid
+        conn.execute(
+            "UPDATE coding_patterns SET folder_id=? WHERE user_id=? AND category=? AND (folder_id IS NULL OR folder_id=0)",
+            (fid, uid, row[1]),
+        )
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS daily_leetcode (
+            user_id INTEGER NOT NULL,
+            challenge_date TEXT NOT NULL,
+            problem_id INTEGER NOT NULL,
+            completed INTEGER DEFAULT 0,
+            completed_at TEXT,
+            PRIMARY KEY (user_id, challenge_date)
+        )""")
 
     # ── Global FTS5 search index table ──
     conn.execute("""
@@ -1035,7 +1117,7 @@ def _ensure_feature_tables():
     CREATE TRIGGER IF NOT EXISTS leetcode_after_insert AFTER INSERT ON leetcode BEGIN
         INSERT INTO global_search_index(item_id, user_id, type, title, content)
         VALUES (new.id, new.user_id, 'leetcode', new.title,
-                COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,''));
+                COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,'') || ' ' || COALESCE(CAST(new.problem_number AS TEXT),''));
     END""")
     conn.execute("""
     CREATE TRIGGER IF NOT EXISTS leetcode_after_delete AFTER DELETE ON leetcode BEGIN
@@ -1044,7 +1126,7 @@ def _ensure_feature_tables():
     conn.execute("""
     CREATE TRIGGER IF NOT EXISTS leetcode_after_update AFTER UPDATE ON leetcode BEGIN
         UPDATE global_search_index SET title = new.title,
-            content = COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,'')
+            content = COALESCE(new.notes,'') || ' ' || COALESCE(new.description,'') || ' ' || COALESCE(new.tags,'') || ' ' || COALESCE(new.difficulty,'') || ' ' || COALESCE(CAST(new.problem_number AS TEXT),'')
         WHERE item_id = new.id AND type = 'leetcode';
     END""")
 
@@ -1697,6 +1779,11 @@ class LCCreate(BaseModel):
     tags: List[str] = []
     notes: str = ""
     description: str = ""
+    solution_code: str = ""
+    language: str = "cpp"
+    line_notes: Optional[dict] = None
+    highlights: Optional[list] = None
+    problem_number: Optional[int] = None
 
 class LCUpdate(BaseModel):
     title: Optional[str] = None
@@ -1706,18 +1793,18 @@ class LCUpdate(BaseModel):
     tags: Optional[List[str]] = None
     notes: Optional[str] = None
     description: Optional[str] = None
+    solution_code: Optional[str] = None
+    language: Optional[str] = None
+    line_notes: Optional[dict] = None
+    highlights: Optional[list] = None
+    problem_number: Optional[int] = None
 
 @app.get("/api/leetcode")
 def get_lc(uid: int = Depends(verify_token)):
     conn = get_db()
     rows = conn.execute("SELECT * FROM leetcode WHERE user_id=? ORDER BY created_at DESC", (uid,)).fetchall()
     conn.close()
-    result = []
-    for r in rows:
-        d = dict(r)
-        d["tags"] = json.loads(d["tags"])
-        result.append(d)
-    return result
+    return [_lc_row_to_dict(r) for r in rows]
 
 @app.post("/api/leetcode/auto-organize")
 async def auto_organize_leetcode(uid: int = Depends(verify_token)):
@@ -1781,15 +1868,17 @@ Do not include any Markdown formatting, code block markers, or extra text.
 def create_lc(lc: LCCreate, uid: int = Depends(verify_token)):
     conn = get_db()
     cur = conn.execute(
-        "INSERT INTO leetcode (user_id,title,url,difficulty,status,tags,notes,description) VALUES (?,?,?,?,?,?,?,?)",
-        (uid, lc.title, lc.url, lc.difficulty, lc.status, json.dumps(lc.tags), lc.notes, lc.description)
+        "INSERT INTO leetcode (user_id,title,url,difficulty,status,tags,notes,description,solution_code,language,line_notes,highlights,problem_number) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            uid, lc.title, lc.url, lc.difficulty, lc.status, json.dumps(lc.tags), lc.notes, lc.description,
+            lc.solution_code, lc.language, json.dumps(lc.line_notes or {}), json.dumps(lc.highlights or []),
+            lc.problem_number,
+        ),
     )
     conn.commit()
     row = conn.execute("SELECT * FROM leetcode WHERE id=?", (cur.lastrowid,)).fetchone()
     conn.close()
-    d = dict(row)
-    d["tags"] = json.loads(d["tags"])
-    return d
+    return _lc_row_to_dict(row)
 
 @app.patch("/api/leetcode/{lc_id}")
 def update_lc(lc_id: int, update: LCUpdate, uid: int = Depends(verify_token)):
@@ -1800,17 +1889,139 @@ def update_lc(lc_id: int, update: LCUpdate, uid: int = Depends(verify_token)):
     fields = {k: v for k, v in update.dict().items() if v is not None}
     if "tags" in fields:
         fields["tags"] = json.dumps(fields["tags"])
+    if "line_notes" in fields:
+        fields["line_notes"] = json.dumps(fields["line_notes"])
+    if "highlights" in fields:
+        fields["highlights"] = json.dumps(fields["highlights"])
     fields["updated_at"] = datetime.now().isoformat()
     sets = ", ".join(f"{k}=?" for k in fields)
     conn.execute(f"UPDATE leetcode SET {sets} WHERE id=?", (*fields.values(), lc_id))
     conn.commit()
     row = conn.execute("SELECT * FROM leetcode WHERE id=?", (lc_id,)).fetchone()
     conn.close()
-    d = dict(row)
-    d["tags"] = json.loads(d["tags"])
+    d = _lc_row_to_dict(row)
     if update.status == "done":
         _touch_patterns(uid, _canonical_patterns_from_tags(d["tags"]))
     return d
+
+def _lc_row_to_dict(row) -> dict:
+    d = dict(row)
+    d["tags"] = json.loads(d.get("tags") or "[]")
+    raw_notes = d.get("line_notes") or "{}"
+    try:
+        d["line_notes"] = json.loads(raw_notes) if isinstance(raw_notes, str) else (raw_notes or {})
+    except json.JSONDecodeError:
+        d["line_notes"] = {}
+    raw_hl = d.get("highlights") or "[]"
+    try:
+        d["highlights"] = json.loads(raw_hl) if isinstance(raw_hl, str) else (raw_hl or [])
+    except json.JSONDecodeError:
+        d["highlights"] = []
+    return d
+
+
+def _pick_daily_leetcode_problem(conn, uid: int, today: str):
+    """Deterministically pick one unsolved problem from the user's LeetCode list."""
+    challenge = conn.execute(
+        "SELECT * FROM daily_leetcode WHERE user_id=? AND challenge_date=?",
+        (uid, today),
+    ).fetchone()
+    if challenge:
+        problem = conn.execute(
+            "SELECT * FROM leetcode WHERE id=? AND user_id=?",
+            (challenge["problem_id"], uid),
+        ).fetchone()
+        if problem:
+            return _lc_row_to_dict(problem), bool(challenge["completed"])
+        conn.execute(
+            "DELETE FROM daily_leetcode WHERE user_id=? AND challenge_date=?",
+            (uid, today),
+        )
+
+    eligible = conn.execute(
+        "SELECT * FROM leetcode WHERE user_id=? AND status != 'done' ORDER BY id",
+        (uid,),
+    ).fetchall()
+    if not eligible:
+        return None, True
+
+    seed = int(hashlib.md5(f"{uid}:{today}".encode()).hexdigest(), 16)
+    picked = eligible[seed % len(eligible)]
+    conn.execute(
+        "INSERT INTO daily_leetcode (user_id, challenge_date, problem_id, completed) VALUES (?,?,?,0)",
+        (uid, today, picked["id"]),
+    )
+    conn.commit()
+    return _lc_row_to_dict(picked), False
+
+
+@app.get("/api/leetcode/daily")
+def get_daily_leetcode(uid: int = Depends(verify_token)):
+    today = datetime.now().date().isoformat()
+    conn = get_db()
+    try:
+        total = conn.execute("SELECT COUNT(*) as c FROM leetcode WHERE user_id=?", (uid,)).fetchone()["c"]
+        if total == 0:
+            return {
+                "required": False,
+                "completed": True,
+                "problem": None,
+                "message": "Add LeetCode problems to unlock daily challenges.",
+            }
+        problem, completed = _pick_daily_leetcode_problem(conn, uid, today)
+        if not problem:
+            return {
+                "required": False,
+                "completed": True,
+                "problem": None,
+                "message": "All problems solved — you're caught up!",
+            }
+        return {
+            "required": True,
+            "completed": completed,
+            "challenge_date": today,
+            "problem": problem,
+            "message": "Complete today's challenge to unlock the dashboard.",
+        }
+    finally:
+        conn.close()
+
+
+class DailyLeetcodeCompleteBody(BaseModel):
+    problem_id: int
+
+
+@app.post("/api/leetcode/daily/complete")
+def complete_daily_leetcode(body: DailyLeetcodeCompleteBody, uid: int = Depends(verify_token)):
+    today = datetime.now().date().isoformat()
+    conn = get_db()
+    try:
+        challenge = conn.execute(
+            "SELECT * FROM daily_leetcode WHERE user_id=? AND challenge_date=?",
+            (uid, today),
+        ).fetchone()
+        if not challenge:
+            raise HTTPException(status_code=404, detail="No daily challenge for today")
+        if challenge["problem_id"] != body.problem_id:
+            raise HTTPException(status_code=400, detail="Problem does not match today's challenge")
+        now = datetime.now().isoformat()
+        conn.execute(
+            "UPDATE daily_leetcode SET completed=1, completed_at=? WHERE user_id=? AND challenge_date=?",
+            (now, uid, today),
+        )
+        conn.execute(
+            "UPDATE leetcode SET status='done', updated_at=? WHERE id=? AND user_id=?",
+            (now, body.problem_id, uid),
+        )
+        conn.commit()
+        row = conn.execute("SELECT * FROM leetcode WHERE id=? AND user_id=?", (body.problem_id, uid)).fetchone()
+        problem = _lc_row_to_dict(row) if row else None
+        if problem:
+            _touch_patterns(uid, _canonical_patterns_from_tags(problem["tags"]))
+        return {"completed": True, "problem": problem}
+    finally:
+        conn.close()
+
 
 @app.delete("/api/leetcode/{lc_id}")
 def delete_lc(lc_id: int, uid: int = Depends(verify_token)):
@@ -2229,13 +2440,51 @@ def delete_resume_legacy(uid: int = Depends(verify_token)):
         delete_resume(row["id"], uid)
     conn.close()
 
+_lc_number_index: dict[int, str] = {}
+_lc_number_index_loaded = False
+
+
+async def _load_lc_number_index(client: httpx.AsyncClient) -> None:
+    """Cache LeetCode frontend problem id → title slug."""
+    global _lc_number_index, _lc_number_index_loaded
+    if _lc_number_index_loaded:
+        return
+    try:
+        resp = await client.get(
+            "https://leetcode.com/api/problems/all/",
+            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://leetcode.com"},
+            timeout=15.0,
+        )
+        if resp.status_code == 200:
+            for pair in resp.json().get("stat_status_pairs", []):
+                stat = pair.get("stat") or {}
+                num = stat.get("frontend_question_id")
+                slug = stat.get("question__title_slug")
+                if num and slug:
+                    _lc_number_index[int(num)] = slug
+            _lc_number_index_loaded = True
+    except Exception as e:
+        print("LeetCode number index load error:", e)
+
+
+async def _slug_from_problem_number(client: httpx.AsyncClient, number: int) -> Optional[str]:
+    await _load_lc_number_index(client)
+    return _lc_number_index.get(number)
+
+
 @app.get("/api/leetcode/fetch-meta")
 async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
     """Fetch LeetCode problem metadata (title, difficulty, tags, description) from the public GraphQL API."""
-    m = re.search(r'leetcode\.com/problems/([^/?#]+)', url)
+    raw = url.strip()
+    m = re.search(r'leetcode\.com/problems/([^/?#]+)', raw)
     slug = None
     if m:
         slug = m.group(1).strip("/")
+    elif re.fullmatch(r'#?\d+', raw):
+        async with httpx.AsyncClient() as client:
+            slug = await _slug_from_problem_number(client, int(raw.lstrip('#')))
+        if not slug:
+            raise HTTPException(status_code=404, detail=f"LeetCode problem #{raw.lstrip('#')} not found")
     else:
         # Search by keyword using LeetCode search API
         search_query = """
@@ -2291,6 +2540,7 @@ async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
         title
         difficulty
         content
+        questionFrontendId
         topicTags { name }
       }
     }
@@ -2318,12 +2568,20 @@ async def fetch_lc_meta(url: str, uid: int = Depends(verify_token)):
     if not data:
         raise HTTPException(status_code=404, detail="Problem not found — check the URL or search query")
 
+    problem_number = data.get("questionFrontendId")
+    if problem_number is not None:
+        try:
+            problem_number = int(problem_number)
+        except (TypeError, ValueError):
+            problem_number = None
+
     return {
         "title": data["title"],
         "difficulty": data["difficulty"],
         "tags": [t["name"] for t in data.get("topicTags", [])],
         "description": data.get("content") or "",
-        "url": f"https://leetcode.com/problems/{slug}"
+        "url": f"https://leetcode.com/problems/{slug}",
+        "problem_number": problem_number,
     }
 
 # ─── BOOKMARKS ────────────────────────────────────────────────────────────────
@@ -4255,6 +4513,250 @@ def delete_flashcard(card_id: int, uid: int = Depends(verify_token)):
     conn = get_db()
     conn.execute("DELETE FROM flashcards WHERE id=? AND user_id=?", (card_id, uid))
     conn.commit(); conn.close()
+
+
+# ── Coding Patterns ────────────────────────────────────────────────────────────
+
+class CodingPatternBody(BaseModel):
+    name: str
+    category: str = ''
+    folder_id: Optional[int] = None
+    description: str = ''
+    code: str = ''
+    examples: str = ''
+    difficulty: str = 'Medium'
+    language: str = 'python'
+    line_notes: Optional[dict] = None
+    highlights: Optional[list] = None
+
+class CodingPatternUpdate(BaseModel):
+    name: Optional[str] = None
+    category: Optional[str] = None
+    folder_id: Optional[int] = None
+    description: Optional[str] = None
+    code: Optional[str] = None
+    examples: Optional[str] = None
+    difficulty: Optional[str] = None
+    language: Optional[str] = None
+    line_notes: Optional[dict] = None
+    highlights: Optional[list] = None
+
+class PatternFolderBody(BaseModel):
+    name: str
+
+class PatternFolderUpdate(BaseModel):
+    name: Optional[str] = None
+
+
+def _pattern_row_to_dict(row) -> dict:
+    d = dict(row)
+    raw_notes = d.get("line_notes") or "{}"
+    try:
+        d["line_notes"] = json.loads(raw_notes) if isinstance(raw_notes, str) else (raw_notes or {})
+    except json.JSONDecodeError:
+        d["line_notes"] = {}
+    raw_hl = d.get("highlights") or "[]"
+    try:
+        d["highlights"] = json.loads(raw_hl) if isinstance(raw_hl, str) else (raw_hl or [])
+    except json.JSONDecodeError:
+        d["highlights"] = []
+    return d
+
+def _get_or_create_general_folder(conn, uid: int) -> int:
+    row = conn.execute(
+        "SELECT id FROM pattern_folders WHERE user_id=? AND name='General'", (uid,)
+    ).fetchone()
+    if row:
+        return row[0]
+    cur = conn.execute(
+        "INSERT INTO pattern_folders (user_id, name) VALUES (?, 'General')", (uid,)
+    )
+    return cur.lastrowid
+
+def _fetch_pattern(conn, pattern_id: int) -> dict:
+    row = conn.execute("""
+        SELECT p.*, f.name AS folder_name
+        FROM coding_patterns p
+        LEFT JOIN pattern_folders f ON f.id = p.folder_id
+        WHERE p.id=?
+    """, (pattern_id,)).fetchone()
+    return _pattern_row_to_dict(row) if row else None
+
+@app.get("/api/pattern-folders")
+def get_pattern_folders(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT f.id, f.name, f.sort_order, f.created_at,
+               COUNT(p.id) AS pattern_count
+        FROM pattern_folders f
+        LEFT JOIN coding_patterns p ON p.folder_id = f.id AND p.user_id = f.user_id
+        WHERE f.user_id=?
+        GROUP BY f.id
+        ORDER BY f.sort_order, f.name
+    """, (uid,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/pattern-folders")
+def create_pattern_folder(body: PatternFolderBody, uid: int = Depends(verify_token)):
+    name = (body.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Folder name is required")
+    conn = get_db()
+    existing = conn.execute(
+        "SELECT id FROM pattern_folders WHERE user_id=? AND name=?", (uid, name)
+    ).fetchone()
+    if existing:
+        conn.close()
+        raise HTTPException(status_code=409, detail="Folder already exists")
+    cur = conn.execute(
+        "INSERT INTO pattern_folders (user_id, name) VALUES (?,?)", (uid, name)
+    )
+    conn.commit()
+    row = conn.execute(
+        "SELECT id, name, sort_order, created_at, 0 AS pattern_count FROM pattern_folders WHERE id=?",
+        (cur.lastrowid,),
+    ).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.patch("/api/pattern-folders/{folder_id}")
+def update_pattern_folder(folder_id: int, body: PatternFolderUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    folder = conn.execute(
+        "SELECT * FROM pattern_folders WHERE id=? AND user_id=?", (folder_id, uid)
+    ).fetchone()
+    if not folder:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Folder not found")
+    if body.name is not None:
+        new_name = body.name.strip()
+        if not new_name:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Folder name is required")
+        dup = conn.execute(
+            "SELECT id FROM pattern_folders WHERE user_id=? AND name=? AND id!=?",
+            (uid, new_name, folder_id),
+        ).fetchone()
+        if dup:
+            conn.close()
+            raise HTTPException(status_code=409, detail="Folder already exists")
+        conn.execute("UPDATE pattern_folders SET name=? WHERE id=?", (new_name, folder_id))
+        conn.execute(
+            "UPDATE coding_patterns SET category=? WHERE folder_id=? AND user_id=?",
+            (new_name, folder_id, uid),
+        )
+    conn.commit()
+    row = conn.execute("""
+        SELECT f.id, f.name, f.sort_order, f.created_at,
+               COUNT(p.id) AS pattern_count
+        FROM pattern_folders f
+        LEFT JOIN coding_patterns p ON p.folder_id = f.id
+        WHERE f.id=?
+        GROUP BY f.id
+    """, (folder_id,)).fetchone()
+    conn.close()
+    return dict(row)
+
+@app.delete("/api/pattern-folders/{folder_id}", status_code=204)
+def delete_pattern_folder(folder_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    folder = conn.execute(
+        "SELECT * FROM pattern_folders WHERE id=? AND user_id=?", (folder_id, uid)
+    ).fetchone()
+    if not folder:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Folder not found")
+    general_id = _get_or_create_general_folder(conn, uid)
+    if folder_id == general_id:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Cannot delete the General folder")
+    conn.execute(
+        "UPDATE coding_patterns SET folder_id=?, category='General' WHERE folder_id=? AND user_id=?",
+        (general_id, folder_id, uid),
+    )
+    conn.execute("DELETE FROM pattern_folders WHERE id=? AND user_id=?", (folder_id, uid))
+    conn.commit()
+    conn.close()
+
+@app.get("/api/coding-patterns")
+def get_coding_patterns(uid: int = Depends(verify_token)):
+    conn = get_db()
+    rows = [_pattern_row_to_dict(r) for r in conn.execute("""
+        SELECT p.*, f.name AS folder_name
+        FROM coding_patterns p
+        LEFT JOIN pattern_folders f ON f.id = p.folder_id
+        WHERE p.user_id=?
+        ORDER BY COALESCE(f.name, p.category, ''), p.name
+    """, (uid,)).fetchall()]
+    conn.close()
+    return rows
+
+@app.post("/api/coding-patterns")
+def create_coding_pattern(body: CodingPatternBody, uid: int = Depends(verify_token)):
+    conn = get_db()
+    folder_id = body.folder_id
+    category = body.category or ""
+    if folder_id:
+        folder = conn.execute(
+            "SELECT id, name FROM pattern_folders WHERE id=? AND user_id=?", (folder_id, uid)
+        ).fetchone()
+        if not folder:
+            conn.close()
+            raise HTTPException(status_code=404, detail="Folder not found")
+        category = folder["name"]
+    elif not category:
+        folder_id = _get_or_create_general_folder(conn, uid)
+        category = "General"
+    notes_json = json.dumps(body.line_notes or {})
+    hl_json = json.dumps(body.highlights or [])
+    cur = conn.execute(
+        "INSERT INTO coding_patterns (user_id, name, category, folder_id, description, code, examples, difficulty, language, line_notes, highlights) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (uid, body.name, category, folder_id, body.description, body.code, body.examples, body.difficulty, body.language, notes_json, hl_json),
+    )
+    conn.commit()
+    result = _fetch_pattern(conn, cur.lastrowid)
+    conn.close()
+    return result
+
+@app.patch("/api/coding-patterns/{pattern_id}")
+def update_coding_pattern(pattern_id: int, body: CodingPatternUpdate, uid: int = Depends(verify_token)):
+    conn = get_db()
+    existing = conn.execute("SELECT * FROM coding_patterns WHERE id=? AND user_id=?", (pattern_id, uid)).fetchone()
+    if not existing:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Pattern not found")
+    fields = {k: v for k, v in body.dict().items() if v is not None}
+    if "folder_id" in fields:
+        if fields["folder_id"]:
+            folder = conn.execute(
+                "SELECT id, name FROM pattern_folders WHERE id=? AND user_id=?",
+                (fields["folder_id"], uid),
+            ).fetchone()
+            if not folder:
+                conn.close()
+                raise HTTPException(status_code=404, detail="Folder not found")
+            fields["category"] = folder["name"]
+        else:
+            fields["category"] = ""
+    if "line_notes" in fields:
+        fields["line_notes"] = json.dumps(fields["line_notes"])
+    if "highlights" in fields:
+        fields["highlights"] = json.dumps(fields["highlights"])
+    fields["updated_at"] = datetime.now().isoformat()
+    sets = ", ".join(f"{k}=?" for k in fields)
+    conn.execute(f"UPDATE coding_patterns SET {sets} WHERE id=?", (*fields.values(), pattern_id))
+    conn.commit()
+    result = _fetch_pattern(conn, pattern_id)
+    conn.close()
+    return result
+
+@app.delete("/api/coding-patterns/{pattern_id}", status_code=204)
+def delete_coding_pattern(pattern_id: int, uid: int = Depends(verify_token)):
+    conn = get_db()
+    conn.execute("DELETE FROM coding_patterns WHERE id=? AND user_id=?", (pattern_id, uid))
+    conn.commit()
+    conn.close()
 
 class FlashcardSummaryRequest(BaseModel):
     cards: list  # list of {front, back, tags}

@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import { consumeSearchJump } from '../hooks/useSearchJump'
 import { useToast } from '../components/Toast'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import {
   Plus, ExternalLink, Trash2, Search, Tag, X, CheckCircle, Clock, Circle,
-  Code2, Loader, BookOpen, Edit3, Check, CornerDownLeft,
-  RotateCcw, ChevronLeft, Sparkles,
+  Code2, Loader, BookOpen, Edit3, Check,
+  RotateCcw, ChevronLeft, Sparkles, Highlighter, MessageSquarePlus,
 } from 'lucide-react'
+import LeetCodeEditorModal from '../components/LeetCodeEditorModal'
 
 const STATUS_MAP = {
   todo:        { label: 'To Do',       icon: Circle,      next: 'in_progress' },
@@ -20,6 +19,21 @@ const DIFF_CLASS = {
   Easy: 'lc-diff-easy',
   Medium: 'lc-diff-medium',
   Hard: 'lc-diff-hard',
+}
+
+function matchesProblemSearch(problem, search) {
+  if (!search) return true
+  const s = search.trim().toLowerCase()
+  const tags = problem.tags || []
+  const numMatch = s.match(/^#?(\d+)$/)
+  if (numMatch) {
+    const n = parseInt(numMatch[1], 10)
+    return problem.problem_number != null && problem.problem_number === n
+  }
+  return (
+    problem.title.toLowerCase().includes(s) ||
+    tags.some(t => t.toLowerCase().includes(s))
+  )
 }
 
 // ── Premium sub-components ───────────────────────────────────────────────────
@@ -93,7 +107,7 @@ function FilterBar({ search, setSearch, filterDiff, setFilterDiff, filterStatus,
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--lc-text-muted)] pointer-events-none" />
             <input
               className="lc-search"
-              placeholder="Search problems or tags…"
+              placeholder="Search by #, title, or tags…"
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
@@ -193,6 +207,9 @@ function ProblemRow({ problem, onOpen, onToggleStatus, onDelete }) {
 
       <div className="flex-1 min-w-0">
         <h3 className={`text-[15px] font-semibold tracking-tight truncate transition-colors ${isDone ? 'text-[var(--lc-text-secondary)]' : 'text-[var(--lc-text)] group-hover:text-[var(--lc-text)]'}`}>
+          {problem.problem_number != null && (
+            <span className="text-[var(--lc-text-muted)] font-mono font-medium mr-1.5">#{problem.problem_number}</span>
+          )}
           {problem.title}
         </h3>
         <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -241,7 +258,7 @@ function AddProblemForm({ form, setForm, tagInput, setTagInput, fetching, showFo
             <div className="relative flex-1">
               <input
                 className="lc-search !pl-3"
-                placeholder="Paste LeetCode URL or enter title…"
+                placeholder="URL, #number, or title…"
                 value={form.url || form.title}
                 onChange={e => onUrlInput(e.target.value)}
                 autoFocus
@@ -328,7 +345,7 @@ export default function LeetCodePage({ setActive }) {
   const toast = useToast()
   const [problems, setProblems] = useState([])
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '' })
+  const [form, setForm] = useState({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '', problem_number: null })
   const [tagInput, setTagInput] = useState('')
   const [detailTagInput, setDetailTagInput] = useState('')
   const [search, setSearch] = useState('')
@@ -336,12 +353,11 @@ export default function LeetCodePage({ setActive }) {
   const [filterStatus, setFilterStatus] = useState('All')
   const [filterTag, setFilterTag] = useState('All')
   const [selected, setSelected] = useState(null)
-  const [editNotes, setEditNotes] = useState(false)
-  const [notesDraft, setNotesDraft] = useState('')
   const [fetching, setFetching] = useState(false)
   const [view, setView] = useState('list')
   const [activeTab, setActiveTab] = useState('description')
   const [dryRunLoading, setDryRunLoading] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
 
   useEffect(() => {
     const onStart = (e) => {
@@ -358,7 +374,7 @@ export default function LeetCodePage({ setActive }) {
         setSelected(prev => ({ ...prev, notes }))
         setDryRunLoading(false)
         setActiveTab('notes')
-        setEditNotes(false)
+        setEditorOpen(true)
       }
     }
     window.addEventListener('leetcode-dry-run-start', onStart)
@@ -386,9 +402,8 @@ export default function LeetCodePage({ setActive }) {
   }, [])
 
   useEffect(() => {
-    setEditNotes(false)
-    setNotesDraft('')
     setDetailTagInput('')
+    setEditorOpen(false)
     setActiveTab(selected?.description ? 'description' : 'notes')
   }, [selected?.id])
 
@@ -396,10 +411,9 @@ export default function LeetCodePage({ setActive }) {
   const allTags = [...new Set(problems.flatMap(p => p.tags || []))].sort()
 
   const filtered = problems.filter(p => {
-    const s = search.toLowerCase()
     const tags = p.tags || []
     return (
-      (!search || p.title.toLowerCase().includes(s) || tags.some(t => t.toLowerCase().includes(s))) &&
+      matchesProblemSearch(p, search) &&
       (filterDiff === 'All' || p.difficulty === filterDiff) &&
       (filterStatus === 'All' || p.status === filterStatus) &&
       (filterTag === 'All' || tags.includes(filterTag))
@@ -447,56 +461,61 @@ export default function LeetCodePage({ setActive }) {
     await updateProblemTags(selected.id, (selected.tags || []).filter(t => t !== tag))
   }
 
+  const applyFetchedMeta = (meta, prevForm) => ({
+    ...prevForm,
+    url: meta.url || prevForm.url,
+    title: meta.title || prevForm.title,
+    difficulty: meta.difficulty || prevForm.difficulty,
+    tags: [...new Set([...(prevForm.tags || []), ...(meta.tags?.slice(0, 5).map(normalizeTag) || [])])],
+    description: meta.description || '',
+    problem_number: meta.problem_number ?? prevForm.problem_number ?? null,
+  })
+
   const handleUrlInput = async (v) => {
-    const lcUrlMatch = v.match(/leetcode\.com\/problems\/([^/?]+)/)
-    if (lcUrlMatch) {
-      const slug = lcUrlMatch[1]
-      const titleFromSlug = slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-      setForm(f => ({ ...f, url: v, title: titleFromSlug }))
+    const trimmed = v.trim()
+    const lcUrlMatch = trimmed.match(/leetcode\.com\/problems\/([^/?]+)/)
+    const numMatch = trimmed.match(/^#?(\d+)$/)
+    if (lcUrlMatch || numMatch) {
+      const slug = lcUrlMatch?.[1]
+      const titleFromSlug = slug
+        ? slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+        : `Problem #${numMatch[1]}`
+      setForm(f => ({ ...f, url: lcUrlMatch ? trimmed : '', title: titleFromSlug }))
       setFetching(true)
       try {
-        const meta = await api.fetchLCMeta(v)
-        setForm(f => ({
-          ...f,
-          url: meta.url || v,
-          title: meta.title,
-          difficulty: meta.difficulty,
-          tags: [...new Set([...(f.tags || []), ...(meta.tags?.slice(0, 5).map(normalizeTag) || [])])],
-          description: meta.description || '',
-        }))
+        const meta = await api.fetchLCMeta(trimmed)
+        setForm(f => applyFetchedMeta(meta, f))
         toast.success(`Fetched: ${meta.title} (${meta.difficulty})`)
-      } catch { /* keep slug title */ }
+      } catch { /* keep placeholder title */ }
       finally { setFetching(false) }
     } else {
-      setForm(f => ({ ...f, title: v }))
+      setForm(f => ({ ...f, title: v, url: '' }))
     }
   }
 
   const searchAndFetchProblem = async () => {
-    let query = form.url || form.title
-    if (!query.trim()) return
+    const query = (form.url || form.title).trim()
+    if (!query) return
+    const numMatch = query.match(/^#?(\d+)$/)
     let url = query
     let slug = query
-    if (!query.startsWith('http')) {
+    if (numMatch) {
+      url = query
+    } else if (!query.startsWith('http')) {
       slug = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
       url = `https://leetcode.com/problems/${slug}`
     } else {
       const match = query.match(/leetcode\.com\/problems\/([^/?]+)/)
       if (match) slug = match[1]
     }
-    const formattedTitle = slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-    setForm(f => ({ ...f, url, title: formattedTitle }))
+    const formattedTitle = numMatch
+      ? `Problem #${numMatch[1]}`
+      : slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+    setForm(f => ({ ...f, url: numMatch ? '' : url, title: formattedTitle }))
     setFetching(true)
     try {
-      const meta = await api.fetchLCMeta(url)
-      setForm(f => ({
-        ...f,
-        url: meta.url || url,
-        title: meta.title || formattedTitle,
-        difficulty: meta.difficulty || 'Medium',
-        tags: meta.tags?.slice(0, 5).map(normalizeTag) || [],
-        description: meta.description || '',
-      }))
+      const meta = await api.fetchLCMeta(numMatch ? query : url)
+      setForm(f => applyFetchedMeta(meta, f))
       toast.success(`Found: ${meta.title} (${meta.difficulty})`)
     } catch {
       toast.warning('Could not auto-fetch metadata from LeetCode.')
@@ -508,7 +527,7 @@ export default function LeetCodePage({ setActive }) {
     try {
       const p = await api.createLeetcode(form)
       setProblems(prev => [p, ...prev])
-      setForm({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '' })
+      setForm({ title: '', url: '', difficulty: 'Medium', status: 'todo', tags: [], notes: '', description: '', problem_number: null })
       setTagInput('')
       setShowForm(false)
       setSelected(p)
@@ -533,20 +552,9 @@ export default function LeetCodePage({ setActive }) {
     updateStatus(problem.id, next)
   }
 
-  const saveNotes = async (content) => {
-    try {
-      const p = await api.updateLeetcode(selected.id, { notes: content })
-      setProblems(prev => prev.map(x => x.id === p.id ? p : x))
-      setSelected(p)
-      setEditNotes(false)
-      toast.success('Notes saved')
-    } catch { toast.error('Failed to save notes') }
-  }
-
-  const startEditing = () => {
-    setNotesDraft(selected.notes || '')
-    setEditNotes(true)
-    setTimeout(() => document.getElementById('leetcode-notes-textarea')?.focus(), 50)
+  const handleEditorSaved = (updated) => {
+    setProblems(prev => prev.map(x => x.id === updated.id ? updated : x))
+    setSelected(updated)
   }
 
   const deleteProblem = async (id, title) => {
@@ -587,7 +595,12 @@ export default function LeetCodePage({ setActive }) {
                   </a>
                 )}
               </div>
-              <h2 className="text-2xl font-bold tracking-tight text-[var(--lc-text)] font-heading">{selected.title}</h2>
+              <h2 className="text-2xl font-bold tracking-tight text-[var(--lc-text)] font-heading">
+                {selected.problem_number != null && (
+                  <span className="text-[var(--lc-text-muted)] font-mono font-semibold mr-2">#{selected.problem_number}</span>
+                )}
+                {selected.title}
+              </h2>
             </div>
             <button
               type="button"
@@ -666,8 +679,15 @@ export default function LeetCodePage({ setActive }) {
               ['description', 'Description', BookOpen],
               ['notes', 'Approach & Notes', Edit3],
             ].map(([tab, label, Icon]) => (
-              <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-                className={`lc-segment-btn flex items-center gap-1.5 !px-3.5 ${activeTab === tab ? 'active' : ''}`}>
+              <button
+                key={tab}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab)
+                  if (tab === 'notes') setEditorOpen(true)
+                }}
+                className={`lc-segment-btn flex items-center gap-1.5 !px-3.5 ${activeTab === tab ? 'active' : ''}`}
+              >
                 <Icon size={12} /> {label}
               </button>
             ))}
@@ -690,7 +710,12 @@ export default function LeetCodePage({ setActive }) {
                       try {
                         const meta = await api.fetchLCMeta(selected.url)
                         const mergedTags = [...new Set([...(selected.tags || []), ...(meta.tags || []).map(normalizeTag)])]
-                        const updated = await api.updateLeetcode(selected.id, { description: meta.description, difficulty: meta.difficulty, tags: mergedTags })
+                        const updated = await api.updateLeetcode(selected.id, {
+                          description: meta.description,
+                          difficulty: meta.difficulty,
+                          tags: mergedTags,
+                          problem_number: meta.problem_number ?? selected.problem_number,
+                        })
                         setProblems(prev => prev.map(x => x.id === selected.id ? updated : x))
                         setSelected(updated)
                         toast.success('Synced metadata!')
@@ -705,68 +730,47 @@ export default function LeetCodePage({ setActive }) {
               </div>
             )
           ) : (
-            <div className="flex flex-col min-h-[300px]">
-              <div className="flex justify-between items-center mb-3">
-                <div className="flex items-center gap-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--lc-text-faint)]">Approach & Analysis</p>
-                  {dryRunLoading && (
-                    <span className="flex items-center gap-1 text-[10px] font-semibold text-[var(--lc-indigo-light)]">
-                      <Loader size={11} className="animate-spin" /> Generating dry run…
-                    </span>
-                  )}
-                </div>
-                <div className="flex gap-1.5">
-                  {editNotes ? (
-                    <>
-                      <button type="button" onClick={() => setEditNotes(false)}
-                        className="px-3 py-1.5 text-[10px] font-semibold rounded-lg border border-[var(--lc-border-strong)] text-[var(--lc-text-secondary)] hover:text-[var(--lc-text)] cursor-pointer">
-                        Cancel
-                      </button>
-                      <button type="button" onClick={() => saveNotes(notesDraft)} className="lc-btn-primary !py-1.5 !px-3 text-[10px]">
-                        <Check size={11} /> Save
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" onClick={startEditing}
-                      className="px-3 py-1.5 text-[10px] font-semibold rounded-lg border border-[var(--lc-border-strong)] bg-[var(--lc-overlay)] text-[var(--lc-text-secondary)] hover:text-[var(--lc-text)] cursor-pointer flex items-center gap-1">
-                      <Edit3 size={10} /> Edit
-                    </button>
-                  )}
-                </div>
+            <div className="flex flex-col items-center justify-center gap-5 py-16 text-center min-h-[320px]">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--lc-indigo)]/10 border border-[var(--lc-indigo)]/20 flex items-center justify-center">
+                <Code2 size={26} className="text-[var(--lc-indigo-light)]" />
               </div>
-              {editNotes ? (
-                <div className="relative flex-1">
-                  <textarea id="leetcode-notes-textarea"
-                    className="w-full min-h-[300px] resize-none font-mono text-xs leading-relaxed p-4 rounded-xl border border-[var(--lc-border-strong)] bg-[var(--lc-surface)] text-[var(--lc-text)] outline-none focus:border-[var(--lc-search-focus)] focus:shadow-[0_0_0_3px_var(--lc-search-focus-ring)]"
-                    placeholder="Approach, complexity, patterns… (Markdown supported)"
-                    value={notesDraft} onChange={e => setNotesDraft(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveNotes(notesDraft) }} />
-                  <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 text-[9px] text-[var(--lc-text-faint)] pointer-events-none bg-[var(--lc-elevated)] border border-[var(--lc-border)] px-2 py-0.5 rounded">
-                    <CornerDownLeft size={8} /> Ctrl+Enter
-                  </div>
-                </div>
-              ) : (
-                <div onClick={startEditing}
-                  className="leetcode-md-preview flex-1 overflow-y-auto p-5 rounded-xl border border-[var(--lc-border)] bg-[var(--lc-surface)] hover:border-[var(--lc-border-strong)] transition-all cursor-text min-h-[300px] text-[var(--lc-text-secondary)]">
-                  {dryRunLoading && !selected.notes?.includes('<!-- dry-run:auto -->') ? (
-                    <div className="h-full flex flex-col justify-center items-center gap-3 text-center py-12">
-                      <Sparkles size={24} className="text-[var(--lc-indigo-light)] animate-pulse" />
-                      <p className="text-sm font-semibold text-[var(--lc-text-secondary)]">AI dry run in progress…</p>
-                      <p className="text-xs text-[var(--lc-text-muted)] max-w-sm">Tracing your code step-by-step with all variable values. This will appear here automatically.</p>
-                    </div>
-                  ) : selected.notes ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{selected.notes.replace(/<!--\s*dry-run:auto\s*-->|<!--\s*\/dry-run:auto\s*-->/g, '')}</ReactMarkdown>
-                  ) : (
-                    <div className="h-full flex flex-col justify-center items-center gap-2 text-[var(--lc-text-faint)] text-center py-12">
-                      <Edit3 size={22} />
-                      <p className="text-xs font-semibold text-[var(--lc-text-muted)]">No notes yet — click to write</p>
-                    </div>
-                  )}
-                </div>
+              <div>
+                <p className="text-sm font-semibold text-[var(--lc-text)] mb-1">Solution workspace</p>
+                <p className="text-xs text-[var(--lc-text-muted)] max-w-sm mx-auto leading-relaxed">
+                  Code on the left, notes on the right — highlight what you learn without duplicating code in the panel.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-[var(--lc-text-faint)]">
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--lc-border)]">
+                  <Highlighter size={11} /> Highlight & learn
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--lc-border)]">
+                  <MessageSquarePlus size={11} /> Line notes
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--lc-border)]">
+                  <Sparkles size={11} /> AI dry run
+                </span>
+              </div>
+              {dryRunLoading && (
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--lc-indigo-light)]">
+                  <Loader size={13} className="animate-spin" /> Dry run generating…
+                </span>
               )}
+              <button type="button" onClick={() => setEditorOpen(true)} className="lc-btn-primary px-5 py-2.5">
+                <Edit3 size={13} /> Open Workspace
+              </button>
             </div>
           )}
         </div>
+
+        {editorOpen && (
+          <LeetCodeEditorModal
+            problem={selected}
+            dryRunLoading={dryRunLoading}
+            onClose={() => setEditorOpen(false)}
+            onSaved={handleEditorSaved}
+          />
+        )}
       </div>
     )
   }

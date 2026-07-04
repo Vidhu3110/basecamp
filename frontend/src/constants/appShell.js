@@ -1,5 +1,6 @@
 import {
   Sparkles, FileText, Layers, Boxes, Code2, Terminal, Briefcase, PenLine, Bookmark, UserCircle,
+  Layers2, GitBranch,
 } from 'lucide-react'
 
 export const PAGE_META = {
@@ -8,6 +9,8 @@ export const PAGE_META = {
   hld:       { label: 'HLD',               icon: Layers },
   lld:       { label: 'LLD',               icon: Boxes },
   leetcode:  { label: 'LeetCode',          icon: Code2 },
+  patterns:  { label: 'Patterns',          icon: GitBranch },
+  flashcards:{ label: 'Flashcards',        icon: Layers2 },
   editor:    { label: 'Code Editor',       icon: Terminal },
   bookmarks: { label: 'Bookmarks',         icon: Bookmark },
   jobs:      { label: 'Job Tracker',       icon: Briefcase },

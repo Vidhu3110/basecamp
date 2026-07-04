@@ -1895,29 +1895,32 @@ export default function HLDPage({ setActive, lockedFolder, pageTitle }) {
           color: var(--text-secondary) !important;
         }
         .hld-md-preview code { 
-          background: var(--accent-light) !important; 
-          color: var(--accent) !important; 
-          padding: 3px 6px !important; 
+          background: var(--md-code-inline-bg) !important; 
+          color: var(--md-code-inline-fg) !important; 
+          border: 1px solid var(--md-code-inline-border) !important;
+          padding: 3px 7px !important; 
           border-radius: 6px !important; 
           font-family: 'JetBrains Mono', monospace !important; 
           font-size: 0.88em !important; 
           font-weight: 600 !important;
         }
         .hld-md-preview pre { 
-          background: rgba(12, 12, 16, 0.4) !important; 
-          border: 1px solid var(--glass-border) !important; 
+          background: var(--md-code-block-bg) !important; 
+          border: 1px solid var(--md-code-block-border) !important; 
           border-radius: 12px !important; 
-          padding: 16px !important; 
+          padding: 16px 18px !important; 
           overflow-x: auto !important; 
           margin: 1.2em 0 !important; 
-          box-shadow: inset 0 2px 8px rgba(0,0,0,0.15) !important;
+          box-shadow: var(--md-code-block-shadow) !important;
         }
         .hld-md-preview pre code { 
           background: none !important; 
-          color: var(--text) !important; 
+          color: var(--md-code-block-fg) !important; 
           padding: 0 !important; 
           font-size: 0.84em !important; 
           font-weight: 400 !important;
+          border: none !important;
+          line-height: 1.65 !important;
         }
         .hld-md-preview blockquote { 
           border-left: 4px solid var(--accent) !important; 
