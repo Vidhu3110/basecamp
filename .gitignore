@@ -11,17 +11,37 @@ build/
 .venv/
 venv/
 env/
-.env
-*.env
 
-# ── Database & sensitive data ─────────────────────────────────────────────────
-# backend/dashboard.db   # intentionally tracked so DB state can be shared/pushed
+# ── Secrets / environment ─────────────────────────────────────────────────────
+# Real keys live in backend/.env (or a root .env). Only the template is tracked.
+.env
+.env.*
+*.env
+!.env.example
+
+# ── Local data (never commit) ─────────────────────────────────────────────────
+# SQLite database + WAL/SHM/journal side files (backend/dashboard.db, backups, …)
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+# User uploads and generated files written by the backend at runtime
 backend/backups/
 backend/user_documents/
+backend/user_resumes/
+backend/user_wallpapers/
+backend/hld_images/
+backend/latex_build/
+.logs/
+
+# ── Tooling output ────────────────────────────────────────────────────────────
+graphify-out/
+.claude/
 
 # ── Node / Frontend ───────────────────────────────────────────────────────────
 node_modules/
-dist/
 .cache/
 *.local
 package-lock.json
@@ -46,4 +66,3 @@ Desktop.ini
 # ── Logs ──────────────────────────────────────────────────────────────────────
 *.log
 npm-debug.log*
-frontend/package-lock.json
