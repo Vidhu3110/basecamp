@@ -155,7 +155,7 @@ start "BaseCamp Backend" /D "%BACKEND%" cmd /k ^
 timeout /t 2 /nobreak >nul
 
 :: ── Start Frontend ────────────────────────────────────────────────────────────
-echo  Starting Frontend (http://localhost:5174)  ...
+echo  Starting Frontend (https://localhost:5174)  ...
 start "BaseCamp Frontend" /D "%FRONTEND%" cmd /k ^
     ""title BaseCamp Frontend && color 0D && set PATH=%NODE_DIR%;%PATH% && %NPM_EXEC% run dev""
 
@@ -164,13 +164,13 @@ echo.
 echo  Waiting for servers to be ready...
 timeout /t 4 /nobreak >nul
 echo  Opening browser...
-start "" "http://localhost:5174"
+start "" "https://localhost:5174"
 
 echo.
 echo  ==========================================
 echo   Both servers are running!
 echo   Backend  : http://127.0.0.1:8000
-echo   Frontend : http://localhost:5174
+echo   Frontend : https://localhost:5174
 echo   API Docs : http://127.0.0.1:8000/docs
 echo  ==========================================
 echo.

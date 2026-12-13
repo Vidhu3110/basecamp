@@ -177,7 +177,7 @@ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoExit','-ExecutionPo
 
 Write-Host ''
 Write-Host 'Base Camp is booting up.' -ForegroundColor Green
-Write-Host 'Frontend: http://localhost:5174' -ForegroundColor Green
+Write-Host 'Frontend: https://localhost:5174 (self-signed dev certificate)' -ForegroundColor Green
 Write-Host 'Backend:  http://localhost:8000' -ForegroundColor Green
 Write-Host ''
 Write-Host 'Tip: Use ./start.ps1 -NoInstall for faster restarts.' -ForegroundColor DarkGray

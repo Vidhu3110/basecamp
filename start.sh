@@ -74,16 +74,6 @@ if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
 fi
 ok "Node packages ready (Node $(node --version))"
 
-# ── DB auto-sync to git (every 10 min, macOS) ─────────────────────────────────
-if [[ "$(uname)" == "Darwin" ]]; then
-  step "Ensuring DB auto-sync to git..."
-  if bash "$SCRIPT_DIR/scripts/install-db-sync.sh" >/dev/null 2>&1; then
-    ok "DB sync active — pushes dashboard.db every 10 min when changed"
-  else
-    warn "DB sync job not installed (run: bash scripts/install-db-sync.sh)"
-  fi
-fi
-
 # ── Start Backend ─────────────────────────────────────────────────────────────
 step "Starting backend  → http://localhost:8000"
 cd "$BACKEND_DIR"
@@ -93,7 +83,7 @@ BACKEND_PID=$!
 sleep 2
 
 # ── Start Frontend ────────────────────────────────────────────────────────────
-step "Starting frontend → http://localhost:5174"
+step "Starting frontend → https://localhost:5174"
 cd "$FRONTEND_DIR"
 npm run dev &
 FRONTEND_PID=$!
@@ -111,18 +101,18 @@ fi
 # ── Open browser ──────────────────────────────────────────────────────────────
 sleep 1
 if [[ "$(uname)" == "Darwin" ]]; then
-  open "http://localhost:5174" 2>/dev/null || true
+  open "https://localhost:5174" 2>/dev/null || true
 else
-  xdg-open "http://localhost:5174" 2>/dev/null || true
+  xdg-open "https://localhost:5174" 2>/dev/null || true
 fi
 
 echo ""
 echo "  ╔══════════════════════════════════════╗"
 echo "  ║       BaseCamp is running! 🚀        ║"
 echo "  ╠══════════════════════════════════════╣"
-echo "  ║  Local:   http://localhost:5174      ║"
+echo "  ║  Local:   https://localhost:5174     ║"
 if [ -n "$LOCAL_IP" ]; then
-printf   "  ║  Network: http://%-20s║\n" "$LOCAL_IP:5174"
+printf   "  ║  Network: https://%-19s║\n" "$LOCAL_IP:5174"
 fi
 echo "  ║  API:     http://localhost:8000      ║"
 echo "  ╚══════════════════════════════════════╝"
